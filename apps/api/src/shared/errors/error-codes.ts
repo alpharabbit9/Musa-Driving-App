@@ -80,7 +80,19 @@ export const ERROR_CATALOGUE = {
   UNPROCESSABLE: { status: 422, description: 'The request is valid but cannot be applied.' },
   INVALID_STATE_TRANSITION: {
     status: 422,
-    description: 'The resource is not in a state that allows this action.',
+    description:
+      'The resource is not in a state that allows this action. details.from and details.to ' +
+      'name the states for account status changes.',
+  },
+  SELF_ACTION_NOT_ALLOWED: {
+    status: 422,
+    description:
+      "Admins can't suspend or deactivate their own account, remove their own admin role, or " +
+      'revoke the session they are using. Another admin must do it (or sign out instead).',
+  },
+  LAST_ADMIN: {
+    status: 422,
+    description: 'The platform must keep at least one active admin.',
   },
 
   // Availability -----------------------------------------------------------------------------

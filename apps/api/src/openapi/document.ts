@@ -2,7 +2,9 @@
  * The complete OpenAPI document: the registry plus every module's path registrations.
  * Import `generateOpenApiDocument` from here (not from registry.ts), so no module is missed.
  */
+// Registration order is document order: keep new modules last, so the contract diff stays small.
 import '../modules/auth/auth.openapi.js';
 import '../modules/users/users.openapi.js';
+import '../modules/admin/admin.openapi.js';
 
 export { generateOpenApiDocument } from './registry.js';

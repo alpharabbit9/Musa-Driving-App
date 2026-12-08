@@ -7,7 +7,7 @@ import { OTP_PATTERN } from './otp-code.js';
  * OpenAPI contract (auth.openapi.ts), so the two cannot drift.
  */
 
-const isoDateTime = z.iso.datetime().meta({ example: '2026-12-08T10:15:00.000Z' });
+export const isoDateTime = z.iso.datetime().meta({ example: '2026-12-08T10:15:00.000Z' });
 
 export const AccountStatusSchema = z
   .enum(['PENDING_APPROVAL', 'ACTIVE', 'REJECTED', 'SUSPENDED', 'DEACTIVATED'])

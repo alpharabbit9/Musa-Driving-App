@@ -198,6 +198,39 @@ Backend only; the mobile app is unchanged.
     second could sign in.
   - The suspended seed student got `403 ACCOUNT_SUSPENDED` with the reason.
 
+## Phase 4: Admin accounts, sessions and audit (in progress; not committed)
+
+### Backend (`apps/api`): done
+- `src/modules/admin/`: schemas, views, `AdminUsersService` (registrations, users, status,
+  roles), `AdminSessionsService`, `AdminReportsService` (dashboard and audit log), routes and
+  OpenAPI. Mounted at `/api/v1/admin` behind `protect` + `requireRole('ADMIN')` + the `admin`
+  rate limit.
+- Endpoints: dashboard; registrations (list, approve, reject with a reason); users (list with
+  search, filter and sort, detail, create, update, suspend, reactivate, deactivate, assign and
+  remove roles); sessions (platform-wide, per user, revoke); audit logs (filter by actor,
+  action or `group.*`, target and date range).
+- `setAccountStatus` now locks the user row (`FOR NO KEY UPDATE`), enforces the allowed
+  transitions (422 `INVALID_STATE_TRANSITION` with `details.from`/`to`), and stores the request
+  id. Approving a rejected account is allowed, to correct a mistake.
+- Safeguards: `SELF_ACTION_NOT_ALLOWED` (an admin suspending or deactivating themselves,
+  removing their own admin role, or revoking their own current session) and `LAST_ADMIN` (the
+  ADMIN role row is locked, so two admins removing each other at once can't leave nobody).
+- Outbox events: `account.approved`, `account.rejected` and `account.suspended`. Audit rows
+  for every change; phone numbers in `user.updated` rows are masked.
+- Tests: `tests/integration/admin.test.ts` (28 tests). They cover: non-admins are denied every
+  route, approving twice or concurrently has no duplicate side effects, suspension revokes the
+  session, the onboarding loop works, D4 device revocation works, and the last-admin and
+  self-action guards hold. Results: API 107 unit and 123 integration tests pass; lint,
+  typecheck, build and format pass; the OpenAPI contract is regenerated.
+
+### Mobile (`apps/mobile`): not started
+Still to do: A1 dashboard (summary card, stats, theme toggle in the app bar), A14 Pending
+Accounts, A2 User Management, A3 Create User, A15 User Details (with an edit-details screen),
+A8 Device & Session Management, and A6 Activity Logs. Routes go under `/admin/...`, so the
+existing `authRedirect` allows them. Then come the widget tests, the design-skills pass
+(plan §2.4), the exit demo (register → approve → sign in in the app), and this section's
+limitations, including removing the "Account status changes have no endpoints" row below.
+
 ## Decisions to confirm
 
 | Item | Notes |

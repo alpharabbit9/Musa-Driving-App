@@ -13,6 +13,10 @@ import {
   type SmsProvider,
 } from './infrastructure/sms/sms-provider.js';
 import { authenticate, protect, type AuthenticateDeps } from './middleware/authenticate.js';
+import { AdminReportsService } from './modules/admin/admin-reports.service.js';
+import { AdminSessionsService } from './modules/admin/admin-sessions.service.js';
+import { AdminUsersService } from './modules/admin/admin-users.service.js';
+import { adminRouter } from './modules/admin/admin.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { OtpHasher } from './modules/auth/otp-code.js';
 import { OtpService } from './modules/auth/otp.service.js';
@@ -70,6 +74,11 @@ export interface ApiServices {
   otp: OtpService;
   sessions: SessionService;
   users: UsersService;
+  admin: {
+    users: AdminUsersService;
+    sessions: AdminSessionsService;
+    reports: AdminReportsService;
+  };
   sms: SmsProvider;
   /** Set when SMS_PROVIDER is `dev_mailbox`: the dev SMS route is mounted. */
   devMailbox: DevMailboxSmsProvider | null;
@@ -102,6 +111,8 @@ export function createApiServices(input: ApiServicesInput): ApiServices {
   if (sms.name === 'none') {
     logger.error('No SMS provider is configured: sign-in codes cannot be sent (plan.md A7)');
   }
+
+  const outbox = new OutboxWriter(input.outboxPublisher);
 
   const authDeps: AuthenticateDeps = {
     tokens: accessTokens,
@@ -137,13 +148,24 @@ export function createApiServices(input: ApiServicesInput): ApiServices {
       logger,
       accessTokens,
       refreshTokens: new RefreshTokenHasher(env.REFRESH_TOKEN_HASH_SECRET),
-      outbox: new OutboxWriter(input.outboxPublisher),
+      outbox,
       securityEvents,
       limiter,
       settings: { refreshTokenTtlDays: env.REFRESH_TOKEN_TTL_DAYS },
       now,
     }),
     users: new UsersService({ db, logger }),
+    admin: {
+      users: new AdminUsersService({
+        db,
+        logger,
+        outbox,
+        settings: { allowFictionalPhones: env.ALLOW_FICTIONAL_PHONES },
+        now,
+      }),
+      sessions: new AdminSessionsService({ db, logger, now }),
+      reports: new AdminReportsService({ db, now }),
+    },
   };
 }
 
@@ -164,6 +186,14 @@ export function mountApiRoutes(v1: Router, services: ApiServices): void {
     '/users',
     usersRouter({
       users: services.users,
+      limiter: services.limiter,
+      protect: protect(services.authDeps),
+    }),
+  );
+  v1.use(
+    '/admin',
+    adminRouter({
+      ...services.admin,
       limiter: services.limiter,
       protect: protect(services.authDeps),
     }),
