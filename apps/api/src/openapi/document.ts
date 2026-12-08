@@ -6,5 +6,6 @@
 import '../modules/auth/auth.openapi.js';
 import '../modules/users/users.openapi.js';
 import '../modules/admin/admin.openapi.js';
+import '../modules/courses/courses.openapi.js';
 
 export { generateOpenApiDocument } from './registry.js';

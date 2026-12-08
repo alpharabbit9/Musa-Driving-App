@@ -21,6 +21,8 @@ import { authRouter } from './modules/auth/auth.routes.js';
 import { OtpHasher } from './modules/auth/otp-code.js';
 import { OtpService } from './modules/auth/otp.service.js';
 import { SessionService } from './modules/auth/session.service.js';
+import { CoursesService } from './modules/courses/courses.service.js';
+import { coursesRouter, groupsRouter, instructorRouter } from './modules/courses/courses.routes.js';
 import { devRouter } from './modules/dev/dev.routes.js';
 import { usersRouter } from './modules/users/users.routes.js';
 import { UsersService } from './modules/users/users.service.js';
@@ -74,6 +76,7 @@ export interface ApiServices {
   otp: OtpService;
   sessions: SessionService;
   users: UsersService;
+  courses: CoursesService;
   admin: {
     users: AdminUsersService;
     sessions: AdminSessionsService;
@@ -155,6 +158,7 @@ export function createApiServices(input: ApiServicesInput): ApiServices {
       now,
     }),
     users: new UsersService({ db, logger }),
+    courses: new CoursesService({ db, logger, outbox, now }),
     admin: {
       users: new AdminUsersService({
         db,
@@ -186,6 +190,7 @@ export function mountApiRoutes(v1: Router, services: ApiServices): void {
     '/users',
     usersRouter({
       users: services.users,
+      courses: services.courses,
       limiter: services.limiter,
       protect: protect(services.authDeps),
     }),
@@ -198,6 +203,14 @@ export function mountApiRoutes(v1: Router, services: ApiServices): void {
       protect: protect(services.authDeps),
     }),
   );
+  const coursesDeps = {
+    courses: services.courses,
+    limiter: services.limiter,
+    protect: protect(services.authDeps),
+  };
+  v1.use('/courses', coursesRouter(coursesDeps));
+  v1.use('/groups', groupsRouter(coursesDeps));
+  v1.use('/instructor', instructorRouter(coursesDeps));
   if (services.devMailbox) {
     v1.use('/dev', devRouter({ mailbox: services.devMailbox }));
   }

@@ -20,6 +20,8 @@ export const OutboxEventType = {
   ACCOUNT_APPROVED: 'account.approved',
   ACCOUNT_REJECTED: 'account.rejected',
   ACCOUNT_SUSPENDED: 'account.suspended',
+  ENROLLMENT_ADDED: 'enrollment.added',
+  INSTRUCTOR_ASSIGNED: 'instructor.assigned',
   MEETING_CREATED: 'meeting.created',
   MEETING_UPDATED: 'meeting.updated',
   MEETING_CANCELLED: 'meeting.cancelled',
