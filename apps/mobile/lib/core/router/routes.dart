@@ -26,6 +26,23 @@ abstract final class Routes {
   static const adminPeople = '/admin/people';
   static const adminProfile = '/admin/profile';
 
+  // Admin tools, opened on top of the admin tabs (plan.md Phase 4–5).
+  static const adminRegistrations = '/admin/registrations';
+  static const adminUserNew = '/admin/users/new';
+  static String adminUser(String userId) => '/admin/users/$userId';
+  static String adminUserEdit(String userId) => '/admin/users/$userId/edit';
+  static const adminSessions = '/admin/sessions';
+  static String adminSessionsFor(String userId, String name) => Uri(
+    path: adminSessions,
+    queryParameters: {'userId': userId, 'name': name},
+  ).toString();
+  static const adminActivity = '/admin/activity';
+  static String adminActivityFor(String targetId, String name) => Uri(
+    path: adminActivity,
+    queryParameters: {'targetId': targetId, 'name': name},
+  ).toString();
+  static const adminCourses = '/admin/courses';
+
   /// Shared by every role, opened on top of the role's tabs.
   static const settings = '/settings';
   static const editName = '/profile/name';

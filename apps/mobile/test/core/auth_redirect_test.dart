@@ -89,6 +89,23 @@ void main() {
     expect(go(student, Routes.instructorClasses), Routes.studentHome);
     expect(go(instructor, Routes.adminHome), Routes.instructorHome);
     expect(go(admin, Routes.studentClasses), Routes.adminHome);
+    // Admin tools (Phase 4) open on top of the tabs, for admins only.
+    expect(go(student, Routes.adminUser('u-1')), Routes.studentHome);
+    expect(go(instructor, Routes.adminSessions), Routes.instructorHome);
+    expect(go(instructor, Routes.adminRegistrations), Routes.instructorHome);
+  });
+
+  test('admins reach every admin tool', () {
+    for (final location in [
+      Routes.adminRegistrations,
+      Routes.adminUserNew,
+      Routes.adminUser('u-1'),
+      Routes.adminUserEdit('u-1'),
+      Routes.adminSessions,
+      Routes.adminActivity,
+    ]) {
+      expect(go(admin, location), isNull, reason: location);
+    }
   });
 
   test('inside the shell, Settings and Edit name are allowed', () {

@@ -208,7 +208,11 @@ Future<void> settle() async {
 
 extension PumpRealApp on WidgetTester {
   /// The real app (router, guards, theme) over a fake API and keystore.
-  Future<void> pumpMusaApp(FakeAuthApi api, FakeSecureStore store) async {
+  Future<void> pumpMusaApp(
+    FakeAuthApi api,
+    FakeSecureStore store, {
+    List<Override> overrides = const [],
+  }) async {
     final preferences = await testPreferences();
     await pumpWidget(
       ProviderScope(
@@ -216,6 +220,7 @@ extension PumpRealApp on WidgetTester {
           appConfigProvider.overrideWithValue(testConfig),
           sharedPreferencesProvider.overrideWithValue(preferences),
           ...authOverrides(api, store),
+          ...overrides,
         ],
         child: const MusaApp(),
       ),

@@ -3,6 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../features/admin/activity_log_screen.dart';
+import '../../features/admin/admin_home_screen.dart';
+import '../../features/admin/create_user_screen.dart';
+import '../../features/admin/edit_user_screen.dart';
+import '../../features/admin/registrations_screen.dart';
+import '../../features/admin/sessions_screen.dart';
+import '../../features/admin/user_details_screen.dart';
+import '../../features/admin/users_screen.dart';
 import '../../features/auth/blocked_screen.dart';
 import '../../features/auth/otp_screen.dart';
 import '../../features/auth/phone_screen.dart';
@@ -130,22 +138,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           _Tab(
             Routes.adminHome,
             AppNavItem(label: 'Home', icon: LucideIcons.house),
-            PlaceholderTab(
-              title: 'Home',
-              message:
-                  'Registrations to review and today’s classes will '
-                  'appear here.',
-              icon: LucideIcons.house,
-            ),
+            AdminHomeScreen(),
           ),
           _Tab(
             Routes.adminPeople,
             AppNavItem(label: 'People', icon: LucideIcons.users),
-            PlaceholderTab(
-              title: 'People',
-              message: 'Students and instructors will appear here.',
-              icon: LucideIcons.users,
-            ),
+            UsersScreen(),
           ),
           _Tab(
             Routes.adminProfile,
@@ -154,6 +152,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
+      ..._adminRoutes(),
       GoRoute(
         path: Routes.settings,
         builder: (context, state) => const SettingsScreen(),
@@ -171,6 +170,45 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   ref.onDispose(router.dispose);
   return router;
 });
+
+/// Admin tools opened on top of the admin tabs. The redirect keeps them to
+/// admins (they sit under `/admin/`), and the API re-checks every call.
+List<RouteBase> _adminRoutes() => [
+  GoRoute(
+    path: Routes.adminRegistrations,
+    builder: (context, state) => const RegistrationsScreen(),
+  ),
+  GoRoute(
+    path: Routes.adminUserNew,
+    builder: (context, state) => const CreateUserScreen(),
+  ),
+  GoRoute(
+    path: '/admin/users/:userId',
+    builder: (context, state) =>
+        UserDetailsScreen(userId: state.pathParameters['userId']!),
+    routes: [
+      GoRoute(
+        path: 'edit',
+        builder: (context, state) =>
+            EditUserScreen(userId: state.pathParameters['userId']!),
+      ),
+    ],
+  ),
+  GoRoute(
+    path: Routes.adminSessions,
+    builder: (context, state) => SessionsScreen(
+      userId: state.uri.queryParameters['userId'],
+      userName: state.uri.queryParameters['name'],
+    ),
+  ),
+  GoRoute(
+    path: Routes.adminActivity,
+    builder: (context, state) => ActivityLogScreen(
+      targetId: state.uri.queryParameters['targetId'],
+      targetName: state.uri.queryParameters['name'],
+    ),
+  ),
+];
 
 @immutable
 class _Tab {

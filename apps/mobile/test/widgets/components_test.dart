@@ -243,10 +243,20 @@ void main() {
               error: 'Enter a number.',
             ),
             const ProfileHeader(name: 'Amira Khan', subtitle: 'Student'),
+            FilterChips<int>(
+              selected: 1,
+              onSelected: (_) {},
+              options: const [
+                FilterOption(1, 'Everyone'),
+                FilterOption(2, 'Students'),
+              ],
+            ),
+            AppSearchField(hint: 'Name or phone number', onChanged: (_) {}),
           ],
         ),
       );
       await expectLater(tester, meetsGuideline(textContrastGuideline));
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
     });
   }
 }
