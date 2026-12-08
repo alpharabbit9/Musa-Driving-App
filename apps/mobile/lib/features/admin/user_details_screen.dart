@@ -11,6 +11,7 @@ import '../../core/theme/tokens/app_tokens.dart';
 import '../../core/utils/uk_time.dart';
 import '../../core/widgets/widgets.dart';
 import '../auth/phone_number.dart';
+import '../courses/instructors_screen.dart';
 import 'admin_actions.dart';
 import 'admin_labels.dart';
 import 'data/admin_api.dart';
@@ -346,6 +347,22 @@ class _DetailsState extends ConsumerState<_Details> {
               ),
           ],
         ),
+        for (final instructor in [
+          if (user.roles.contains(Role.student)) false,
+          if (user.roles.contains(Role.instructor)) true,
+        ]) ...[
+          const SizedBox(height: AppSpace.sectionGap),
+          PersonGroupsSection(
+            key: ValueKey('groups-$instructor'),
+            userId: user.id,
+            name: user.displayName,
+            instructor: instructor,
+            canAdd: instructor
+                ? user.status == AccountStatus.active
+                : user.status == AccountStatus.active ||
+                      user.status == AccountStatus.pendingApproval,
+          ),
+        ],
         const SizedBox(height: AppSpace.sectionGap),
         GroupedSection(
           header: 'Device',

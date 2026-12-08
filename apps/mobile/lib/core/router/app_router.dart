@@ -12,10 +12,17 @@ import '../../features/admin/sessions_screen.dart';
 import '../../features/admin/user_details_screen.dart';
 import '../../features/admin/users_screen.dart';
 import '../../features/auth/blocked_screen.dart';
+import '../../features/courses/course_detail_screen.dart';
+import '../../features/courses/course_forms.dart';
+import '../../features/courses/courses_screen.dart';
+import '../../features/courses/group_screen.dart';
+import '../../features/courses/instructors_screen.dart';
+import '../../features/courses/pickers.dart';
 import '../../features/auth/otp_screen.dart';
 import '../../features/auth/phone_screen.dart';
 import '../../features/auth/splash_screen.dart';
 import '../../features/dev/gallery_screen.dart';
+import '../../features/home/home_screens.dart';
 import '../../features/profile/edit_name_screen.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/registration/registration_details_screen.dart';
@@ -23,6 +30,7 @@ import '../../features/registration/registration_pending_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../../features/shell/role_shell.dart';
 import '../auth/auth_controller.dart';
+import '../auth/auth_models.dart';
 import '../network/api_client.dart';
 import '../widgets/widgets.dart';
 import 'auth_redirect.dart';
@@ -84,11 +92,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           _Tab(
             Routes.studentHome,
             AppNavItem(label: 'Home', icon: LucideIcons.house),
-            PlaceholderTab(
-              title: 'Home',
-              message: 'Your upcoming classes and messages will appear here.',
-              icon: LucideIcons.house,
-            ),
+            StudentHomeScreen(),
+            routes: _groupRoutes,
           ),
           _Tab(
             Routes.studentClasses,
@@ -111,11 +116,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           _Tab(
             Routes.instructorHome,
             AppNavItem(label: 'Home', icon: LucideIcons.house),
-            PlaceholderTab(
-              title: 'Home',
-              message: 'Your classes for today will appear here.',
-              icon: LucideIcons.house,
-            ),
+            InstructorHomeScreen(),
+            routes: _groupRoutes,
           ),
           _Tab(
             Routes.instructorClasses,
@@ -208,14 +210,82 @@ List<RouteBase> _adminRoutes() => [
       targetName: state.uri.queryParameters['name'],
     ),
   ),
+  GoRoute(
+    path: Routes.adminCourses,
+    builder: (context, state) => const CoursesScreen(),
+    routes: [
+      GoRoute(
+        path: 'new',
+        builder: (context, state) => const NewCourseScreen(),
+      ),
+      GoRoute(
+        path: ':courseId',
+        builder: (context, state) =>
+            CourseDetailScreen(courseId: state.pathParameters['courseId']!),
+        routes: [
+          GoRoute(
+            path: 'edit',
+            builder: (context, state) =>
+                EditCourseScreen(courseId: state.pathParameters['courseId']!),
+          ),
+          GoRoute(
+            path: 'groups/new',
+            builder: (context, state) =>
+                NewGroupScreen(courseId: state.pathParameters['courseId']!),
+          ),
+        ],
+      ),
+    ],
+  ),
+  GoRoute(
+    path: '/admin/groups/:groupId',
+    builder: (context, state) =>
+        GroupScreen(groupId: state.pathParameters['groupId']!),
+    routes: [
+      GoRoute(
+        path: 'edit',
+        builder: (context, state) =>
+            EditGroupScreen(groupId: state.pathParameters['groupId']!),
+      ),
+    ],
+  ),
+  GoRoute(
+    path: Routes.adminInstructors,
+    builder: (context, state) => const InstructorsScreen(),
+  ),
+  GoRoute(
+    path: Routes.adminPickGroup,
+    builder: (context, state) => const GroupPickerScreen(),
+  ),
+  GoRoute(
+    path: '/admin/pick/person',
+    builder: (context, state) => PersonPickerScreen(
+      role: state.uri.queryParameters['role'] == Role.instructor.wire
+          ? Role.instructor
+          : Role.student,
+    ),
+  ),
+];
+
+/// A group opened from Home, kept inside the Home tab so the bottom bar
+/// stays (`/student/groups/:id`, `/instructor/groups/:id`).
+List<RouteBase> _groupRoutes() => [
+  GoRoute(
+    path: 'groups/:groupId',
+    builder: (context, state) =>
+        GroupScreen(groupId: state.pathParameters['groupId']!),
+  ),
 ];
 
 @immutable
 class _Tab {
-  const _Tab(this.path, this.item, this.screen);
+  const _Tab(this.path, this.item, this.screen, {this.routes});
   final String path;
   final AppNavItem item;
   final Widget screen;
+
+  /// Screens opened on top of this tab, keeping the bottom bar.
+  final List<RouteBase> Function()? routes;
 }
 
 /// One bottom-navigation shell; each tab keeps its own navigation stack.
@@ -229,7 +299,11 @@ StatefulShellRoute _roleShell({required List<_Tab> tabs}) {
       for (final tab in tabs)
         StatefulShellBranch(
           routes: [
-            GoRoute(path: tab.path, builder: (context, state) => tab.screen),
+            GoRoute(
+              path: tab.path,
+              builder: (context, state) => tab.screen,
+              routes: tab.routes?.call() ?? const [],
+            ),
           ],
         ),
     ],

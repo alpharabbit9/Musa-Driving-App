@@ -198,9 +198,9 @@ Backend only; the mobile app is unchanged.
     second could sign in.
   - The suspended seed student got `403 ACCOUNT_SUSPENDED` with the reason.
 
-## Phase 4: Admin accounts, sessions and audit (in progress; not committed)
+## Phase 4: Admin accounts, sessions and audit (complete)
 
-### Backend (`apps/api`): done
+### Backend (`apps/api`)
 - `src/modules/admin/`: schemas, views, `AdminUsersService` (registrations, users, status,
   roles), `AdminSessionsService`, `AdminReportsService` (dashboard and audit log), routes and
   OpenAPI. Mounted at `/api/v1/admin` behind `protect` + `requireRole('ADMIN')` + the `admin`
@@ -223,13 +223,73 @@ Backend only; the mobile app is unchanged.
   self-action guards hold. Results: API 107 unit and 123 integration tests pass; lint,
   typecheck, build and format pass; the OpenAPI contract is regenerated.
 
-### Mobile (`apps/mobile`): not started
-Still to do: A1 dashboard (summary card, stats, theme toggle in the app bar), A14 Pending
-Accounts, A2 User Management, A3 Create User, A15 User Details (with an edit-details screen),
-A8 Device & Session Management, and A6 Activity Logs. Routes go under `/admin/...`, so the
-existing `authRedirect` allows them. Then come the widget tests, the design-skills pass
-(plan §2.4), the exit demo (register → approve → sign in in the app), and this section's
-limitations, including removing the "Account status changes have no endpoints" row below.
+### Mobile (`apps/mobile`)
+- **A1 dashboard**: greeting, a registrations summary card, platform stats, the theme toggle,
+  and a Manage list (courses and groups, instructors, registrations, people, devices, activity).
+- **A14 Registrations** (waiting and rejected), **A2 People** (search by name or phone digits,
+  role and status filters), **A3 Add a person**, **A15 Person** (approve, reject with a reason,
+  suspend, reactivate, deactivate, roles, the signed-in device, links to sessions and activity),
+  **Edit details**, **A8 Devices and sessions** (platform-wide or one person's, sign out a
+  device) and **A6 Activity log** (readable entries, filters by kind).
+- Shared pieces in `core/widgets/`: a paged list (one grouped container, loads more as you
+  scroll, drops stale answers), a debounced search field, filter chips (48dp, selected state
+  announced) and a reason dialog. `dataVersionProvider` reloads every list after a change.
+- Destructive actions are confirmed and name the person. Admins can't suspend, deactivate or
+  sign out themselves, or remove their own admin role (the API refuses as well).
+- Tests: admin flows over a fake API (onboarding approval, rejection reason, search, status
+  changes, roles, device sign-out, activity filters), the paged list, and redirects for every
+  admin route. Mobile total 121 tests at the end of Phase 4.
+
+## Phase 5: Courses, groups, enrolments and assignments (complete; device demo outstanding)
+
+### Backend (`apps/api`)
+- `src/modules/courses/`: schemas, views, `CoursesService`, routes and OpenAPI.
+- Endpoints: `/courses` (list with search and status, detail with groups, create, update,
+  archive, restore), `/groups` (list with course, student and instructor filters, detail with
+  `viewer.canManage`/`canTeach`, create, update, archive, restore), `/groups/:id/enrollments`
+  (list, enrol, remove with an optional reason), `/groups/:id/instructors` (assign, remove),
+  `GET /users/me/groups` (students) and `GET /instructor/groups` (instructors).
+- Scope: admins see everything; instructors see the active groups they teach, with the class
+  list (no phone numbers); students see the active groups they are in, without the class list.
+  A group someone can't see answers 404, not 403.
+- Rules: archiving a course archives its active groups (restoring the course doesn't restore
+  them); groups can't be added to or restored in an archived course; only students who are
+  active or waiting for approval can be enrolled, and only active instructors assigned.
+- Enrol and assign are idempotent (`changed: false`, 200) and safe under concurrency (row locks
+  and partial unique indexes on the active rows). Removal keeps the row as history (`REMOVED`,
+  reason, who and when). Audit rows for every change; outbox events `enrollment.added` and
+  `instructor.assigned`.
+- Tests: `tests/integration/courses.test.ts` (14 tests): access control per role, pending and
+  suspended students, unassigned instructors, concurrent enrolment, removal ending access but
+  keeping history, eligibility, archiving and restoring, edit diffs in the audit log, search.
+
+### Mobile (`apps/mobile`)
+- **A13 Course Management**: Courses (search, active/archived) → Course (groups, add a group,
+  edit, archive or restore) → Group.
+- **Group** (one screen for every role, driven by `viewer`): students see the course, the
+  description and their instructors; instructors also see the class list; admins also enrol
+  students and assign instructors through searchable pickers, remove either (a reason is
+  optional for students), edit, and archive or restore. People who can't be enrolled or
+  assigned are listed with the reason.
+- **A12 Instructors**: every instructor → their record, where **A15** now lists the groups a
+  student is in or an instructor teaches, with "Enrol in a group" / "Assign to a group".
+- **Student Home** ("Your groups") and **Instructor Home** ("Groups you teach"). A group opens
+  inside the Home tab (`/student/groups/:id`, `/instructor/groups/:id`), so the bottom bar stays.
+- Tests: `test/features/courses_flow_test.dart` (8 tests): the exit criterion (add a course and
+  a group, enrol, assign), removal with a reason, archiving, enrolling from a person record, the
+  instructor and student views, the empty Home, and tap-target, label and contrast guidelines on
+  the admin group screen. Redirect tests cover every new route.
+
+### Checks
+- API: 107 unit and 137 integration tests; lint, typecheck, build and format pass; the OpenAPI
+  contract is regenerated.
+- Mobile: 130 tests; `flutter analyze` and `dart format` clean.
+- Design pass (Design.md §14 with the ui-ux-pro-max guidance): grouped white sections, outline
+  icons, black primary buttons, confirmations that say what happens, 48dp remove buttons with
+  names for screen readers, status as text plus pill, loading and error rows inside sections.
+- Outstanding: the exit demo on a phone against the real API (admin builds a course and group,
+  enrols a student and assigns an instructor; the student and instructor see it after signing
+  in).
 
 ## Decisions to confirm
 
@@ -244,7 +304,7 @@ limitations, including removing the "Account status changes have no endpoints" r
 | Rate-limit values | Starting values in `apps/api/src/config/rate-limits.ts`, for example 5 OTP requests per phone per hour and 10 per day. Tune them against real usage before release. |
 | School contact details | Settings → Help says "speak to your instructor or the school office" because the docs give no phone number or email. The blocked screens also say "contact the school". Add the real details once the client provides them. |
 | Country list | The phone screen lists the UK first, then 22 countries chosen as likely for students. Typing `+` and the full number works for any other country. Confirm the list with the client. |
-| Lost sign-in reply | If the app never receives the answer to a correct code (connection drops at that moment), the server has a full session the phone doesn't know about, and D4 blocks the next sign-in until an admin ends it. Admin session tools arrive in Phase 4. This follows D4 strictly; the alternative is to let a new sign-in replace a session that has never been refreshed. |
+| Lost sign-in reply | If the app never receives the answer to a correct code (connection drops at that moment), the server has a full session the phone doesn't know about, and D4 blocks the next sign-in until an admin ends it from Devices and sessions. This follows D4 strictly; the alternative is to let a new sign-in replace a session that has never been refreshed. |
 | Approval needs a new sign-in | A waiting user's limited session isn't upgraded on approval. The app sees ACTIVE and asks the person to sign in again, which gives a full session through the normal one-device check. |
 
 ## Known limitations
@@ -259,7 +319,6 @@ limitations, including removing the "Account status changes have no endpoints" r
 | Attendance rules | Assumption A4 needs the client's confirmation before Phase 11. |
 | No SMS in production yet | Production defaults to `SMS_PROVIDER=none`: the API starts and logs an error, and sign-in codes return `503` until a real provider is added (plan.md A7, Phase 8). |
 | Dev mailbox is in memory | Texts in `GET /api/v1/dev/sms` are lost on restart and are per process. Dev and test only. |
-| Account status changes have no endpoints | `setAccountStatus` (approve, reject, suspend, deactivate, ending sessions) is in place and tested, but the admin endpoints and screens come in Phase 4. Until then, change status in the database or the seed. |
 | Lost refresh reply | If a refresh reply is lost, the next refresh uses the old token, which looks like reuse (ADR-006). The session ends and the person signs in again with a code. |
 | Android SMS autofill | The code field uses the one-time-code autofill hint (iOS Messages, and Android autofill services). The Android SMS Retriever / User Consent API isn't used; it needs the app's hash in the text and comes with the real SMS provider (Phase 8). |
 | Offline launch | With no connection at launch, the app shows "Couldn't connect" and a retry instead of opening. Tokens are kept. |
@@ -269,3 +328,7 @@ limitations, including removing the "Account status changes have no endpoints" r
 | Outbox not dispatched | Events are written and queued, but nothing processes the `outbox` queue or re-sends stuck rows yet (Phase 7). |
 | Append-only is not tamper-proof | The trigger stops the app from editing audit rows. It doesn't stop the database owner, who can drop the trigger. |
 | Pre-existing format warning | `prettier --check` flags `.github/modernize/.runtime/agent-hooks/guardModernizeDelegation.mjs`, which isn't part of this project's code. Add `.github/modernize/` to `.prettierignore` or delete the folder. |
+| pg warning in course tests | Some course integration tests log a `client.query() when the client is already executing a query` deprecation warning from `pg`. Prisma's pg adapter loads relations in parallel inside a transaction; results are correct. Revisit when the adapter changes. |
+| Group search | Searching groups matches the group's name only, not its course's name. |
+| Removed students in the app | The API keeps removed enrolments and lists them with `status=ALL`, but the app shows only current students. |
+| Classes tabs | The student and instructor Classes tabs are still placeholders until the timetable (Phase 6). |

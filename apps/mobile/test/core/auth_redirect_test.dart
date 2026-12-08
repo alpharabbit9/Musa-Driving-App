@@ -93,6 +93,17 @@ void main() {
     expect(go(student, Routes.adminUser('u-1')), Routes.studentHome);
     expect(go(instructor, Routes.adminSessions), Routes.instructorHome);
     expect(go(instructor, Routes.adminRegistrations), Routes.instructorHome);
+    // Phase 5: course management is admin-only; each role opens a group
+    // from its own Home, never through another role's path.
+    expect(go(instructor, Routes.adminGroup('g-1')), Routes.instructorHome);
+    expect(go(student, Routes.adminCourses), Routes.studentHome);
+    expect(go(student, Routes.instructorGroup('g-1')), Routes.studentHome);
+    expect(go(instructor, Routes.studentGroup('g-1')), Routes.instructorHome);
+  });
+
+  test('students and instructors open their groups from Home', () {
+    expect(go(student, Routes.studentGroup('g-1')), isNull);
+    expect(go(instructor, Routes.instructorGroup('g-1')), isNull);
   });
 
   test('admins reach every admin tool', () {
@@ -103,6 +114,16 @@ void main() {
       Routes.adminUserEdit('u-1'),
       Routes.adminSessions,
       Routes.adminActivity,
+      Routes.adminCourses,
+      Routes.adminCourseNew,
+      Routes.adminCourse('c-1'),
+      Routes.adminCourseEdit('c-1'),
+      Routes.adminGroupNew('c-1'),
+      Routes.adminGroup('g-1'),
+      Routes.adminGroupEdit('g-1'),
+      Routes.adminInstructors,
+      Routes.adminPickGroup,
+      '/admin/pick/person',
     ]) {
       expect(go(admin, location), isNull, reason: location);
     }

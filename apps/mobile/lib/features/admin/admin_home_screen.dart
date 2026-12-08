@@ -140,6 +140,12 @@ class _Dashboard extends StatelessWidget {
               onTap: () => context.push(Routes.adminCourses),
             ),
             ListRow(
+              title: 'Instructors',
+              subtitle: 'Who teaches which group',
+              leadingIcon: LucideIcons.graduationCap,
+              onTap: () => context.push(Routes.adminInstructors),
+            ),
+            ListRow(
               title: 'Registrations',
               leadingIcon: LucideIcons.userCheck,
               value: '${data.pendingRegistrations}',

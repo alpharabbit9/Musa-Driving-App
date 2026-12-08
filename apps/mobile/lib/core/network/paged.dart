@@ -86,13 +86,21 @@ mixin EnvelopeCalls {
     }
   }
 
-  /// A list returned in full (no paging), e.g. a group's students.
-  Future<List<T>> callList<T>(
+  /// A list returned in full, without paging (`{ data: [...] }`).
+  Future<List<T>> callDataList<T>(
     String path,
-    T Function(Map<String, dynamic> json) parse, {
-    Map<String, Object?> query = const {},
-  }) async {
-    final page = await callPage(path, query, parse);
-    return page.items;
+    T Function(Map<String, dynamic> json) parse,
+  ) async {
+    try {
+      final response = await dio.get<dynamic>(path);
+      final body = response.data;
+      final data = body is Map ? body['data'] : null;
+      if (data is! List) {
+        throw const UnexpectedFailure('Response without a data list');
+      }
+      return [for (final item in data) parse(item as Map<String, dynamic>)];
+    } catch (error) {
+      throw mapDioException(error);
+    }
   }
 }

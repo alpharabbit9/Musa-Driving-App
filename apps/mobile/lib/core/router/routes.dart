@@ -42,6 +42,27 @@ abstract final class Routes {
     queryParameters: {'targetId': targetId, 'name': name},
   ).toString();
   static const adminCourses = '/admin/courses';
+  static const adminCourseNew = '/admin/courses/new';
+  static String adminCourse(String courseId) => '/admin/courses/$courseId';
+  static String adminCourseEdit(String courseId) =>
+      '/admin/courses/$courseId/edit';
+  static String adminGroupNew(String courseId) =>
+      '/admin/courses/$courseId/groups/new';
+  static String adminGroup(String groupId) => '/admin/groups/$groupId';
+  static String adminGroupEdit(String groupId) => '/admin/groups/$groupId/edit';
+  static const adminInstructors = '/admin/instructors';
+
+  /// Pickers return what was picked to the screen that pushed them.
+  static const adminPickGroup = '/admin/pick/group';
+  static String adminPickPerson(Role role) => Uri(
+    path: '/admin/pick/person',
+    queryParameters: {'role': role.wire},
+  ).toString();
+
+  /// A group as its instructor or student sees it, on top of their Home tab.
+  static String instructorGroup(String groupId) =>
+      '$instructorHome/groups/$groupId';
+  static String studentGroup(String groupId) => '$studentHome/groups/$groupId';
 
   /// Shared by every role, opened on top of the role's tabs.
   static const settings = '/settings';
