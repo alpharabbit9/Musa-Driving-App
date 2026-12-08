@@ -2,7 +2,7 @@ import type { Database } from '../infrastructure/database/prisma.js';
 import { withTransaction } from '../infrastructure/database/transaction.js';
 import type { AppLogger } from '../infrastructure/logger/logger.js';
 import { AuditAction, AuditTarget, writeAuditLog } from '../shared/audit/audit-log.js';
-import { normalizePhone } from '../shared/phone/phone.js';
+import { maskPhone, normalizePhone } from '../shared/phone/phone.js';
 
 /**
  * Creates the first admin (plan.md A1). After that, admins create instructors and other
@@ -107,7 +107,4 @@ export async function createAdmin(
   );
 }
 
-/** For terminal output: "+44•••••••123". */
-export function maskPhone(e164: string): string {
-  return `${e164.slice(0, 3)}${'•'.repeat(Math.max(0, e164.length - 6))}${e164.slice(-3)}`;
-}
+export { maskPhone };

@@ -64,6 +64,9 @@ enum SessionRevocationReason {
   ACCOUNT_STATUS_CHANGED
   REFRESH_TOKEN_REUSE
   EXPIRED
+  /// A STATUS_ONLY session replaced by a newer sign-in. Status-only sessions grant no platform
+  /// access, so they never block signing in (only FULL sessions do, ADR-002).
+  SUPERSEDED
 }
 
 enum DevicePlatform {

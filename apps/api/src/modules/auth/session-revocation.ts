@@ -1,0 +1,49 @@
+import type { SessionRevocationReason } from '../../generated/prisma/client.js';
+import type { DbClient } from '../../infrastructure/database/transaction.js';
+
+/**
+ * Ending sessions (ADR-002, AUTHENTICATION §8). Revocation only ever sets `revoked_at`, so the
+ * history stays for the admin's Device & Session view (Phase 4). The next request with that
+ * session's access token fails in `authenticate`, and its refresh token stops working.
+ */
+
+export interface RevokeOptions {
+  reason: SessionRevocationReason;
+  now: Date;
+  /** The admin who did it, for ADMIN_REVOKED (Phase 4). */
+  revokedById?: string;
+}
+
+/** Revokes one session. Returns false if it was already revoked (idempotent). */
+export async function revokeSession(
+  client: DbClient,
+  sessionId: string,
+  options: RevokeOptions,
+): Promise<boolean> {
+  const result = await client.session.updateMany({
+    where: { id: sessionId, revokedAt: null },
+    data: {
+      revokedAt: options.now,
+      revocationReason: options.reason,
+      revokedById: options.revokedById ?? null,
+    },
+  });
+  return result.count === 1;
+}
+
+/** Revokes the user's active session, if any (there is at most one). Returns how many. */
+export async function revokeUserSessions(
+  client: DbClient,
+  userId: string,
+  options: RevokeOptions,
+): Promise<number> {
+  const result = await client.session.updateMany({
+    where: { userId, revokedAt: null },
+    data: {
+      revokedAt: options.now,
+      revocationReason: options.reason,
+      revokedById: options.revokedById ?? null,
+    },
+  });
+  return result.count;
+}

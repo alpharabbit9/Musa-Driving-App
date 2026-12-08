@@ -1,8 +1,12 @@
+import { Queue } from 'bullmq';
 import { createApp } from './app.js';
+import { createApiServices } from './composition.js';
 import { EnvValidationError, loadEnv } from './config/env.js';
 import { createRedis, redisReadinessCheck } from './infrastructure/cache/redis.js';
 import { createDatabase, databaseReadinessCheck } from './infrastructure/database/prisma.js';
 import { createLogger } from './infrastructure/logger/logger.js';
+import { BullMqOutboxPublisher, type OutboxJobData } from './infrastructure/outbox/outbox.js';
+import { defaultJobOptions, queueConnection, QueueName } from './infrastructure/queue/queues.js';
 import { registerGracefulShutdown } from './shared/lifecycle/shutdown.js';
 
 async function main(): Promise<void> {
@@ -17,14 +21,32 @@ async function main(): Promise<void> {
     logger.warn({ err }, 'Redis is not reachable yet; /ready will report not ready');
   });
 
+  // Outbox fast path: events are enqueued after their transaction commits (plan.md §3).
+  const outboxQueue = new Queue<OutboxJobData>(QueueName.OUTBOX, {
+    connection: queueConnection(env.REDIS_URL),
+    defaultJobOptions,
+  });
+
+  const services = createApiServices({
+    env,
+    db,
+    redis,
+    logger,
+    outboxPublisher: new BullMqOutboxPublisher(outboxQueue),
+  });
+
   const app = createApp({
     env,
     logger,
     readinessChecks: [databaseReadinessCheck(db), redisReadinessCheck(redis)],
+    services,
   });
 
   const server = app.listen(env.PORT, env.HOST, () => {
-    logger.info({ port: env.PORT, host: env.HOST, docs: env.API_DOCS_ENABLED }, 'API listening');
+    logger.info(
+      { port: env.PORT, host: env.HOST, docs: env.API_DOCS_ENABLED, sms: services.sms.name },
+      'API listening',
+    );
   });
 
   registerGracefulShutdown(logger, [
@@ -39,6 +61,7 @@ async function main(): Promise<void> {
           server.closeIdleConnections();
         }),
     },
+    { name: 'outbox-queue', run: () => outboxQueue.close() },
     { name: 'redis', run: () => redis.quit() },
     { name: 'database', run: () => db.$disconnect() },
   ]);

@@ -1,4 +1,9 @@
-import type { AccountStatus, RoleName, SessionScope } from '../../generated/prisma/client.js';
+import type {
+  AccountStatus,
+  RoleName,
+  SessionRevocationReason,
+  SessionScope,
+} from '../../generated/prisma/client.js';
 import type { Database } from '../../infrastructure/database/prisma.js';
 
 /** The session and account facts `authenticate` needs, in one read. */
@@ -8,6 +13,7 @@ export interface LoadedSession {
   scope: SessionScope;
   expiresAt: Date;
   revokedAt: Date | null;
+  revocationReason: SessionRevocationReason | null;
   user: { status: AccountStatus; roles: RoleName[] };
 }
 
@@ -31,6 +37,7 @@ export class PrismaSessionLoader implements SessionLoader {
         scope: true,
         expiresAt: true,
         revokedAt: true,
+        revocationReason: true,
         user: {
           select: { status: true, roles: { select: { role: { select: { name: true } } } } },
         },
@@ -43,6 +50,7 @@ export class PrismaSessionLoader implements SessionLoader {
       scope: row.scope,
       expiresAt: row.expiresAt,
       revokedAt: row.revokedAt,
+      revocationReason: row.revocationReason,
       user: { status: row.user.status, roles: row.user.roles.map((entry) => entry.role.name) },
     };
   }

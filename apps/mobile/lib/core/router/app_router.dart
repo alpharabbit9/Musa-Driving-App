@@ -1,31 +1,166 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../features/auth/blocked_screen.dart';
+import '../../features/auth/otp_screen.dart';
+import '../../features/auth/phone_screen.dart';
+import '../../features/auth/splash_screen.dart';
 import '../../features/dev/gallery_screen.dart';
-import '../../features/start/start_screen.dart';
+import '../../features/profile/edit_name_screen.dart';
+import '../../features/profile/profile_screen.dart';
+import '../../features/registration/registration_details_screen.dart';
+import '../../features/registration/registration_pending_screen.dart';
+import '../../features/settings/settings_screen.dart';
+import '../../features/shell/role_shell.dart';
+import '../auth/auth_controller.dart';
 import '../network/api_client.dart';
+import '../widgets/widgets.dart';
+import 'auth_redirect.dart';
 import 'routes.dart';
 
-/// App router. Phase 3 adds the auth redirect (signed out → sign-in,
-/// pending approval → waiting screen) and role-based shells for student,
-/// instructor and admin.
+/// App router. Every navigation passes [authRedirect], and the router
+/// re-checks when something it depends on changes ([authRouteKey], or a
+/// code being sent or dropped).
 final appRouterProvider = Provider<GoRouter>((ref) {
   final config = ref.watch(appConfigProvider);
 
+  final refresh = _RouterRefresh();
+  ref.listen(
+    authControllerProvider.select(authRouteKey),
+    (_, _) => refresh.ping(),
+  );
+  ref.listen(
+    otpChallengeProvider.select((challenge) => challenge != null),
+    (_, _) => refresh.ping(),
+  );
+  ref.onDispose(refresh.dispose);
+
   final router = GoRouter(
-    initialLocation: Routes.start,
+    initialLocation: Routes.splash,
     debugLogDiagnostics: config.showDevTools,
-    redirect: (context, state) {
-      // Dev tools never open outside dev builds, even by deep link.
-      if (state.matchedLocation.startsWith('/dev') && !config.showDevTools) {
-        return Routes.start;
-      }
-      return null;
-    },
+    refreshListenable: refresh,
+    redirect: (context, state) => authRedirect(
+      auth: ref.read(authControllerProvider),
+      location: state.matchedLocation,
+      devTools: config.showDevTools,
+      hasChallenge: ref.read(otpChallengeProvider) != null,
+    ),
     routes: [
       GoRoute(
-        path: Routes.start,
-        builder: (context, state) => const StartScreen(),
+        path: Routes.splash,
+        builder: (context, state) => const SplashScreen(),
+      ),
+      GoRoute(
+        path: Routes.signIn,
+        builder: (context, state) => const PhoneScreen(),
+        routes: [
+          GoRoute(path: 'code', builder: (context, state) => const OtpScreen()),
+        ],
+      ),
+      GoRoute(
+        path: Routes.blocked,
+        builder: (context, state) => const BlockedScreen(),
+      ),
+      GoRoute(
+        path: Routes.registrationDetails,
+        builder: (context, state) => const RegistrationDetailsScreen(),
+      ),
+      GoRoute(
+        path: Routes.registrationPending,
+        builder: (context, state) => const RegistrationPendingScreen(),
+      ),
+      _roleShell(
+        tabs: const [
+          _Tab(
+            Routes.studentHome,
+            AppNavItem(label: 'Home', icon: LucideIcons.house),
+            PlaceholderTab(
+              title: 'Home',
+              message: 'Your upcoming classes and messages will appear here.',
+              icon: LucideIcons.house,
+            ),
+          ),
+          _Tab(
+            Routes.studentClasses,
+            AppNavItem(label: 'Classes', icon: LucideIcons.calendarDays),
+            PlaceholderTab(
+              title: 'Classes',
+              message: 'Your theory classes will appear here.',
+              icon: LucideIcons.calendarDays,
+            ),
+          ),
+          _Tab(
+            Routes.studentProfile,
+            AppNavItem(label: 'Profile', icon: LucideIcons.circleUser),
+            ProfileScreen(),
+          ),
+        ],
+      ),
+      _roleShell(
+        tabs: const [
+          _Tab(
+            Routes.instructorHome,
+            AppNavItem(label: 'Home', icon: LucideIcons.house),
+            PlaceholderTab(
+              title: 'Home',
+              message: 'Your classes for today will appear here.',
+              icon: LucideIcons.house,
+            ),
+          ),
+          _Tab(
+            Routes.instructorClasses,
+            AppNavItem(label: 'Classes', icon: LucideIcons.calendarDays),
+            PlaceholderTab(
+              title: 'Classes',
+              message: 'Classes you teach will appear here.',
+              icon: LucideIcons.calendarDays,
+            ),
+          ),
+          _Tab(
+            Routes.instructorProfile,
+            AppNavItem(label: 'Profile', icon: LucideIcons.circleUser),
+            ProfileScreen(),
+          ),
+        ],
+      ),
+      _roleShell(
+        tabs: const [
+          _Tab(
+            Routes.adminHome,
+            AppNavItem(label: 'Home', icon: LucideIcons.house),
+            PlaceholderTab(
+              title: 'Home',
+              message:
+                  'Registrations to review and today’s classes will '
+                  'appear here.',
+              icon: LucideIcons.house,
+            ),
+          ),
+          _Tab(
+            Routes.adminPeople,
+            AppNavItem(label: 'People', icon: LucideIcons.users),
+            PlaceholderTab(
+              title: 'People',
+              message: 'Students and instructors will appear here.',
+              icon: LucideIcons.users,
+            ),
+          ),
+          _Tab(
+            Routes.adminProfile,
+            AppNavItem(label: 'Profile', icon: LucideIcons.circleUser),
+            ProfileScreen(),
+          ),
+        ],
+      ),
+      GoRoute(
+        path: Routes.settings,
+        builder: (context, state) => const SettingsScreen(),
+      ),
+      GoRoute(
+        path: Routes.editName,
+        builder: (context, state) => const EditNameScreen(),
       ),
       GoRoute(
         path: Routes.gallery,
@@ -36,3 +171,33 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   ref.onDispose(router.dispose);
   return router;
 });
+
+@immutable
+class _Tab {
+  const _Tab(this.path, this.item, this.screen);
+  final String path;
+  final AppNavItem item;
+  final Widget screen;
+}
+
+/// One bottom-navigation shell; each tab keeps its own navigation stack.
+StatefulShellRoute _roleShell({required List<_Tab> tabs}) {
+  return StatefulShellRoute.indexedStack(
+    builder: (context, state, shell) => RoleShell(
+      navigationShell: shell,
+      items: [for (final tab in tabs) tab.item],
+    ),
+    branches: [
+      for (final tab in tabs)
+        StatefulShellBranch(
+          routes: [
+            GoRoute(path: tab.path, builder: (context, state) => tab.screen),
+          ],
+        ),
+    ],
+  );
+}
+
+class _RouterRefresh extends ChangeNotifier {
+  void ping() => notifyListeners();
+}

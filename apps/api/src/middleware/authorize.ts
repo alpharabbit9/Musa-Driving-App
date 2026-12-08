@@ -39,12 +39,28 @@ export function requireActive(): RequestHandler {
       throw new AccountNotActiveError(auth.status);
     }
     if (auth.sessionScope !== 'FULL') {
-      // A status-only session from before approval. Approval revokes it (Phase 4); this is the
-      // backstop. Signing in again gives a full session.
+      // A status-only session from before approval. Signing in again replaces it with a full
+      // session (SessionService.signIn).
       throw new UnauthenticatedError(
         'Your account has changed. Please sign in again.',
         ErrorCode.SESSION_REVOKED,
+        { reason: 'ACCOUNT_STATUS_CHANGED' },
       );
+    }
+    next();
+  };
+}
+
+/**
+ * For the few routes a waiting applicant may use (GET /auth/me, registration details): an
+ * ACTIVE or PENDING_APPROVAL account, with any session scope. Everyone else is refused with
+ * their account-status code.
+ */
+export function requireSignedIn(): RequestHandler {
+  return (req, _res, next) => {
+    const auth = requireAuth(req);
+    if (auth.status !== 'ACTIVE' && auth.status !== 'PENDING_APPROVAL') {
+      throw new AccountNotActiveError(auth.status);
     }
     next();
   };

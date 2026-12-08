@@ -22,6 +22,7 @@ function session(overrides: Partial<LoadedSession> = {}): LoadedSession {
     scope: 'FULL',
     expiresAt: new Date('2027-01-07T10:00:00Z'),
     revokedAt: null,
+    revocationReason: null,
     user: { status: 'ACTIVE', roles: ['STUDENT'] },
     ...overrides,
   };
@@ -113,20 +114,27 @@ describe('authenticate', () => {
   });
 
   it('rejects a revoked session even though the token is still valid (ADR-006)', async () => {
-    stored = session({ revokedAt: new Date('2026-12-08T09:59:00Z') });
+    stored = session({
+      revokedAt: new Date('2026-12-08T09:59:00Z'),
+      revocationReason: 'ACCOUNT_SUSPENDED',
+    });
     const res = await request(buildApp())
       .get('/me')
       .set('authorization', await bearer());
     expect(res.status).toBe(401);
-    expect(res.body.error.code).toBe('SESSION_REVOKED');
+    // The reason lets the app say "your account was suspended" instead of a bare sign-out.
+    expect(res.body.error).toMatchObject({
+      code: 'SESSION_REVOKED',
+      details: { reason: 'ACCOUNT_SUSPENDED' },
+    });
   });
 
-  it('treats an unknown session like a revoked one', async () => {
+  it('treats an unknown session like a revoked one, without a reason', async () => {
     stored = null;
     const res = await request(buildApp())
       .get('/me')
       .set('authorization', await bearer());
-    expect(res.body.error.code).toBe('SESSION_REVOKED');
+    expect(res.body.error).toMatchObject({ code: 'SESSION_REVOKED', details: null });
   });
 
   it('rejects an expired session with SESSION_EXPIRED', async () => {

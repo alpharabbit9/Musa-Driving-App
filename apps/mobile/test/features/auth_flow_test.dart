@@ -1,0 +1,351 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:musa_theory/core/auth/auth_models.dart';
+import 'package:musa_theory/core/network/app_failure.dart';
+
+import '../helpers/fake_auth.dart';
+
+/// The real app, router and guards over a fake API: the Phase 3 exit
+/// criteria, plus the phone, code and state screens.
+void main() {
+  late FakeAuthApi api;
+  late FakeSecureStore store;
+
+  setUp(() {
+    api = FakeAuthApi();
+    store = FakeSecureStore();
+  });
+
+  Future<void> enterNumberAndSend(WidgetTester tester, String number) async {
+    await tester.enterText(find.byType(TextField), number);
+    await tapLabel(tester, 'Send code');
+  }
+
+  Future<void> enterCode(WidgetTester tester, String code) async {
+    await tester.enterText(find.byType(TextField), code);
+    await tester.pumpSteps();
+  }
+
+  group('exit criteria', () {
+    testWidgets('a new number registers and lands on "waiting for approval"', (
+      tester,
+    ) async {
+      api.onVerify = (_) => SignInResult(
+        newAccount: true,
+        tokens: tokens(),
+        me: fakeMe(
+          status: AccountStatus.pendingApproval,
+          scope: SessionScope.statusOnly,
+          name: null,
+        ),
+      );
+      await tester.pumpMusaApp(api, store);
+      expect(find.text('Sign in'), findsOneWidget);
+
+      await enterNumberAndSend(tester, '07700 900123');
+      expect(api.requestedPhones, ['+447700900123']);
+      expect(find.text('Enter your code'), findsOneWidget);
+      expect(find.textContaining('+44 7700 900123'), findsOneWidget);
+
+      // Six digits submit on their own.
+      await enterCode(tester, '123456');
+      expect(api.verifiedCodes, ['123456']);
+      expect(find.text('Welcome'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'Amelia  Clarke');
+      await tapLabel(tester, 'Send registration');
+      expect(api.submittedNames, ['Amelia Clarke']);
+      expect(find.text('Waiting for approval'), findsOneWidget);
+      expect(find.text('Pending approval'), findsOneWidget);
+    });
+
+    testWidgets('the admin lands in the admin shell', (tester) async {
+      api.onVerify = (_) => SignInResult(
+        newAccount: false,
+        tokens: tokens(),
+        me: fakeMe(roles: [Role.admin], name: 'Alex Morgan'),
+      );
+      await tester.pumpMusaApp(api, store);
+      await enterNumberAndSend(tester, '07700 900001');
+      await enterCode(tester, '123456');
+
+      expect(find.text('People'), findsOneWidget);
+      expect(find.text('Home'), findsWidgets);
+
+      await tapLabel(tester, 'Profile');
+      expect(find.text('My profile'), findsOneWidget);
+      expect(find.text('Alex Morgan'), findsWidgets);
+      expect(find.text('Admin'), findsWidgets);
+    });
+
+    testWidgets('a second device is told to contact the school (D4)', (
+      tester,
+    ) async {
+      api.onVerify = (_) => throw apiFailure(409, 'ACTIVE_SESSION_EXISTS');
+      await tester.pumpMusaApp(api, store);
+      await enterNumberAndSend(tester, '07700 900123');
+      await enterCode(tester, '123456');
+
+      expect(find.text('Already signed in elsewhere'), findsOneWidget);
+      expect(
+        find.textContaining('Contact the school to sign out your other device'),
+        findsOneWidget,
+      );
+      expect(store.hasTokens, isFalse);
+
+      await tapLabel(tester, 'Back to sign in');
+      expect(find.text('Sign in'), findsOneWidget);
+    });
+  });
+
+  group('phone screen', () {
+    testWidgets('asks for a number before sending', (tester) async {
+      await tester.pumpMusaApp(api, store);
+      await tapLabel(tester, 'Send code');
+      expect(find.text('Enter your mobile number.'), findsOneWidget);
+      expect(api.requestedPhones, isEmpty);
+    });
+
+    testWidgets('shows the server’s answer for a number it refuses', (
+      tester,
+    ) async {
+      api.onRequestCode = (_) => throw const ApiFailure(
+        statusCode: 400,
+        code: 'PHONE_INVALID',
+        message: 'Enter a valid mobile number.',
+      );
+      await tester.pumpMusaApp(api, store);
+      await enterNumberAndSend(tester, '07700 9001');
+      expect(find.text('Enter a valid mobile number.'), findsOneWidget);
+      expect(find.text('Sign in'), findsOneWidget);
+    });
+
+    testWidgets('another country from the picker', (tester) async {
+      await tester.pumpMusaApp(api, store);
+      await tapLabel(tester, 'United Kingdom (+44)');
+      await tapLabel(tester, 'Bangladesh');
+      expect(find.text('Bangladesh (+880)'), findsOneWidget);
+
+      await enterNumberAndSend(tester, '01712 345678');
+      expect(api.requestedPhones, ['+8801712345678']);
+    });
+
+    testWidgets('says why the app signed the person out', (tester) async {
+      store.seedTokens();
+      api.onMe = () => throw apiFailure(
+        401,
+        'SESSION_REVOKED',
+        details: {'reason': 'ADMIN_REVOKED'},
+      );
+      await tester.pumpMusaApp(api, store);
+      expect(find.text('Sign in'), findsOneWidget);
+      expect(
+        find.text('The school signed you out. Sign in again to continue.'),
+        findsOneWidget,
+      );
+    });
+  });
+
+  group('code screen', () {
+    Future<void> openCodeScreen(WidgetTester tester) async {
+      await tester.pumpMusaApp(api, store);
+      await enterNumberAndSend(tester, '07700 900123');
+    }
+
+    testWidgets('a wrong code says how many attempts are left', (tester) async {
+      api.onVerify = (_) => throw apiFailure(
+        400,
+        'OTP_INVALID',
+        details: {'attemptsRemaining': 3},
+      );
+      await openCodeScreen(tester);
+      await enterCode(tester, '000000');
+      expect(
+        find.text("That code isn't right. You have 3 attempts left."),
+        findsOneWidget,
+      );
+      expect(find.text('Enter your code'), findsOneWidget);
+    });
+
+    testWidgets('too many wrong codes → only a new code helps', (tester) async {
+      api.onVerify = (_) => throw apiFailure(400, 'OTP_ATTEMPTS_EXCEEDED');
+      await openCodeScreen(tester);
+      await enterCode(tester, '000000');
+      expect(
+        find.text('Too many wrong codes. Send a new code to continue.'),
+        findsOneWidget,
+      );
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.enabled, isFalse);
+    });
+
+    testWidgets('resend waits for the countdown', (tester) async {
+      await openCodeScreen(tester);
+      expect(find.textContaining('Send a new code in '), findsOneWidget);
+      await tester.tap(find.textContaining('Send a new code in'));
+      await tester.pumpSteps();
+      expect(api.requestedPhones, hasLength(1));
+    });
+
+    testWidgets('resend sends a new code once allowed', (tester) async {
+      api.onRequestCode = (phone) =>
+          challenge(phone: phone, resendAfterSeconds: 0);
+      await openCodeScreen(tester);
+      await tapLabel(tester, 'Send a new code');
+      expect(api.requestedPhones, hasLength(2));
+      expect(find.text('We sent you a new code.'), findsOneWidget);
+    });
+
+    testWidgets('offers one-time-code autofill', (tester) async {
+      await openCodeScreen(tester);
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.autofillHints, contains(AutofillHints.oneTimeCode));
+      expect(field.keyboardType, TextInputType.number);
+    });
+
+    testWidgets('"Change number" goes back to the phone screen', (
+      tester,
+    ) async {
+      await openCodeScreen(tester);
+      await tapLabel(tester, 'Change number');
+      expect(find.text('Sign in'), findsOneWidget);
+    });
+  });
+
+  group('state screens', () {
+    testWidgets('a stored session reopens the student shell', (tester) async {
+      store.seedTokens();
+      await tester.pumpMusaApp(api, store);
+      expect(find.text('Classes'), findsWidgets);
+      expect(find.text('People'), findsNothing);
+    });
+
+    testWidgets('offline at launch → retry without signing out', (
+      tester,
+    ) async {
+      store.seedTokens();
+      api.onMe = () => throw const NetworkFailure();
+      await tester.pumpMusaApp(api, store);
+      expect(find.text("Couldn't connect"), findsOneWidget);
+      expect(store.hasTokens, isTrue);
+
+      api.onMe = () => fakeMe();
+      await tapLabel(tester, 'Try again');
+      expect(find.text('Classes'), findsWidgets);
+    });
+
+    testWidgets('suspended → the school’s reason is shown', (tester) async {
+      api.onVerify = (_) => throw apiFailure(
+        403,
+        'ACCOUNT_SUSPENDED',
+        details: {'reason': 'Unpaid fees'},
+      );
+      await tester.pumpMusaApp(api, store);
+      await enterNumberAndSend(tester, '07700 900123');
+      await enterCode(tester, '123456');
+      expect(find.text('Account suspended'), findsOneWidget);
+      expect(find.text('Unpaid fees'), findsOneWidget);
+    });
+
+    testWidgets('rejected and deactivated screens', (tester) async {
+      api.onVerify = (_) => throw apiFailure(403, 'ACCOUNT_REJECTED');
+      await tester.pumpMusaApp(api, store);
+      await enterNumberAndSend(tester, '07700 900123');
+      await enterCode(tester, '123456');
+      expect(find.text('Registration not approved'), findsOneWidget);
+
+      await tapLabel(tester, 'Back to sign in');
+      api.onVerify = (_) => throw apiFailure(403, 'ACCOUNT_DEACTIVATED');
+      await enterNumberAndSend(tester, '07700 900123');
+      await enterCode(tester, '123456');
+      expect(find.text('Account deactivated'), findsOneWidget);
+    });
+
+    testWidgets('pending: "Check status" while still waiting', (tester) async {
+      store.seedTokens();
+      api.onMe = () => fakeMe(
+        status: AccountStatus.pendingApproval,
+        scope: SessionScope.statusOnly,
+      );
+      await tester.pumpMusaApp(api, store);
+      expect(find.text('Waiting for approval'), findsOneWidget);
+
+      await tapLabel(tester, 'Check status');
+      expect(
+        find.text('Still waiting for the school to approve your registration.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('pending: approved → sign in again', (tester) async {
+      store.seedTokens();
+      api.onMe = () => fakeMe(
+        status: AccountStatus.pendingApproval,
+        scope: SessionScope.statusOnly,
+      );
+      await tester.pumpMusaApp(api, store);
+      api.onRegistrationStatus = () => RegistrationStatus(
+        status: AccountStatus.active,
+        name: 'Amelia Clarke',
+        submittedAt: DateTime(2026, 12, 1),
+      );
+      await tapLabel(tester, 'Check status');
+      expect(find.text('Sign in'), findsOneWidget);
+      expect(
+        find.text('Your registration is approved. Sign in to get started.'),
+        findsOneWidget,
+      );
+    });
+  });
+
+  group('profile and settings', () {
+    Future<void> openSettings(WidgetTester tester) async {
+      store.seedTokens();
+      await tester.pumpMusaApp(api, store);
+      await tapLabel(tester, 'Profile');
+      await tapLabel(tester, 'Settings');
+    }
+
+    testWidgets('settings shows appearance, help and the app version', (
+      tester,
+    ) async {
+      await openSettings(tester);
+      expect(find.text('Appearance'), findsOneWidget);
+      expect(find.text('Contact the school'), findsOneWidget);
+      expect(find.text('0.1.0 (1)'), findsOneWidget);
+    });
+
+    testWidgets('sign out asks first, then returns to sign-in', (tester) async {
+      await openSettings(tester);
+      await tapLabel(tester, 'Sign out');
+      expect(find.text('Sign out?'), findsOneWidget);
+      // The dialog's confirm button.
+      await tapLabel(tester, 'Sign out');
+      expect(api.logoutCalls, 1);
+      expect(find.text('Sign in'), findsOneWidget);
+      expect(store.hasTokens, isFalse);
+    });
+
+    testWidgets('sign out offline keeps the person signed in', (tester) async {
+      api.onLogout = () => throw const NetworkFailure();
+      await openSettings(tester);
+      await tapLabel(tester, 'Sign out');
+      await tapLabel(tester, 'Sign out');
+      expect(find.textContaining("Couldn't sign out."), findsOneWidget);
+      expect(find.text('Settings'), findsOneWidget);
+      expect(store.hasTokens, isTrue);
+    });
+
+    testWidgets('edit name', (tester) async {
+      store.seedTokens();
+      await tester.pumpMusaApp(api, store);
+      await tapLabel(tester, 'Profile');
+      await tapLabel(tester, 'Name');
+      await tester.enterText(find.byType(TextField), 'Amelia Clarke-Jones');
+      await tapLabel(tester, 'Save');
+      expect(api.updatedNames, ['Amelia Clarke-Jones']);
+      expect(find.text('My profile'), findsOneWidget);
+      expect(find.text('Amelia Clarke-Jones'), findsWidgets);
+    });
+  });
+}

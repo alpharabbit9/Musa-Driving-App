@@ -5,7 +5,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { generateOpenApiDocument } from '../src/openapi/registry.js';
+import { generateOpenApiDocument } from '../src/openapi/document.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const target = resolve(here, '../../../packages/api-contract/openapi.json');

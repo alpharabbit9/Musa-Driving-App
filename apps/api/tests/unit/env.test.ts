@@ -6,6 +6,8 @@ const valid = {
   REDIS_URL: 'redis://localhost:6379',
   ACCESS_TOKEN_SECRET: 'a'.repeat(32),
   IDENTIFIER_HASH_SECRET: 'b'.repeat(32),
+  REFRESH_TOKEN_HASH_SECRET: 'c'.repeat(32),
+  OTP_HASH_SECRET: 'd'.repeat(32),
 };
 
 describe('loadEnv', () => {
@@ -72,5 +74,33 @@ describe('loadEnv', () => {
     });
     expect(env.API_DOCS_ENABLED).toBe(false);
     expect(env.LOG_PRETTY).toBe(false);
+  });
+
+  it('defaults the sign-in settings from ADR-006', () => {
+    const env = loadEnv(valid);
+    expect(env).toMatchObject({
+      REFRESH_TOKEN_TTL_DAYS: 30,
+      OTP_TTL_SECONDS: 300,
+      OTP_MAX_ATTEMPTS: 5,
+      OTP_RESEND_COOLDOWN_SECONDS: 60,
+    });
+    expect(() => loadEnv({ ...valid, OTP_HASH_SECRET: 'short' })).toThrow(/OTP_HASH_SECRET/);
+    expect(() => loadEnv({ ...valid, REFRESH_TOKEN_HASH_SECRET: undefined })).toThrow(
+      /REFRESH_TOKEN_HASH_SECRET/,
+    );
+  });
+
+  it('uses the dev SMS mailbox and fictional numbers outside production only', () => {
+    const dev = loadEnv(valid);
+    expect(dev.SMS_PROVIDER).toBe('dev_mailbox');
+    expect(dev.ALLOW_FICTIONAL_PHONES).toBe(true);
+
+    const production = loadEnv({ ...valid, NODE_ENV: 'production' });
+    expect(production.SMS_PROVIDER).toBe('none');
+    expect(production.ALLOW_FICTIONAL_PHONES).toBe(false);
+
+    expect(() =>
+      loadEnv({ ...valid, NODE_ENV: 'production', SMS_PROVIDER: 'dev_mailbox' }),
+    ).toThrow(/SMS_PROVIDER: dev_mailbox exposes sign-in codes/);
   });
 });

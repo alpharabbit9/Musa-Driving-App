@@ -40,3 +40,8 @@ export function normalizePhone(
   if (!parsed.isValid()) return { ok: false };
   return { ok: true, e164, country: parsed.country, fictional: false };
 }
+
+/** For logs and terminal output: "+44•••••••123". Never log a full phone number. */
+export function maskPhone(e164: string): string {
+  return `${e164.slice(0, 3)}${'•'.repeat(Math.max(0, e164.length - 6))}${e164.slice(-3)}`;
+}

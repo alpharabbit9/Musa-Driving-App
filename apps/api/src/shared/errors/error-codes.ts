@@ -17,6 +17,25 @@ export const ERROR_CATALOGUE = {
   MALFORMED_JSON: { status: 400, description: 'The request body is not valid JSON.' },
   PAYLOAD_TOO_LARGE: { status: 413, description: 'The request body is over the size limit.' },
   UNSUPPORTED_MEDIA_TYPE: { status: 415, description: 'Unsupported body encoding or charset.' },
+  PHONE_INVALID: {
+    status: 400,
+    description:
+      'Not a valid phone number. UK numbers can omit +44; others need their country code.',
+  },
+
+  // Sign-in codes (400) ------------------------------------------------------------------------
+  OTP_INVALID: {
+    status: 400,
+    description: 'The code is wrong. details.attemptsRemaining says how many tries are left.',
+  },
+  OTP_EXPIRED: {
+    status: 400,
+    description: 'The code has expired, was already used, or a newer code replaced it.',
+  },
+  OTP_ATTEMPTS_EXCEEDED: {
+    status: 400,
+    description: 'Too many wrong codes. Request a new code.',
+  },
 
   // Authentication (401) -------------------------------------------------------------------------
   UNAUTHENTICATED: { status: 401, description: 'No access token was sent.' },

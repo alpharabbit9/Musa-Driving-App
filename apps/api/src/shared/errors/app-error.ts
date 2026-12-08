@@ -34,11 +34,16 @@ type UnauthenticatedCode =
   | typeof ErrorCode.SESSION_EXPIRED;
 
 export class UnauthenticatedError extends AppError {
+  /**
+   * @param details for SESSION_REVOKED, `{ reason }` with the session's revocation reason
+   *   (e.g. ACCOUNT_SUSPENDED), so the app can tell the person why they were signed out.
+   */
   constructor(
     message = 'You need to sign in.',
     code: UnauthenticatedCode = ErrorCode.UNAUTHENTICATED,
+    details: unknown = null,
   ) {
-    super(401, code, message, null, { 'WWW-Authenticate': 'Bearer' });
+    super(401, code, message, details, { 'WWW-Authenticate': 'Bearer' });
   }
 }
 
@@ -73,10 +78,17 @@ const ACCOUNT_STATUS_ERRORS: Record<BlockedAccountStatus, { code: ErrorCode; mes
   },
 };
 
-export class AccountNotActiveError extends ForbiddenError {
-  constructor(public readonly accountStatus: BlockedAccountStatus) {
+export class AccountNotActiveError extends AppError {
+  /**
+   * @param reason the admin's reason for a rejection, suspension or deactivation, shown to the
+   *   person (users.status_reason). Sent as `details.reason`.
+   */
+  constructor(
+    public readonly accountStatus: BlockedAccountStatus,
+    reason?: string | null,
+  ) {
     const { code, message } = ACCOUNT_STATUS_ERRORS[accountStatus];
-    super(message, code);
+    super(403, code, message, reason ? { reason } : null);
   }
 }
 

@@ -18,8 +18,9 @@ final dioProvider = Provider<Dio>((ref) {
   return dio;
 });
 
-/// Builds the HTTP client. The auth interceptor (access token + single-flight
-/// refresh) is added in Phase 3.
+/// Builds an HTTP client without credentials. Signed-in calls use
+/// `authedDioProvider` (core/auth/auth_api.dart), which adds the token and
+/// the single-flight refresh.
 Dio createDio(AppConfig config) {
   final dio = Dio(
     BaseOptions(
@@ -42,6 +43,9 @@ Dio createDio(AppConfig config) {
 AppFailure mapDioException(Object error) {
   if (error is AppFailure) return error;
   if (error is! DioException) return UnexpectedFailure(error);
+  // An interceptor already decided what went wrong (e.g. the session ended).
+  final cause = error.error;
+  if (cause is AppFailure) return cause;
 
   switch (error.type) {
     case DioExceptionType.connectionTimeout:

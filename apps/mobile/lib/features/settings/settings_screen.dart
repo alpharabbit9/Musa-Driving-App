@@ -1,0 +1,104 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../core/auth/auth_controller.dart';
+import '../../core/auth/device_details.dart';
+import '../../core/network/app_failure.dart';
+import '../../core/theme/tokens/app_tokens.dart';
+import '../../core/widgets/widgets.dart';
+
+/// Settings (S9): Appearance, help, app version and sign out.
+class SettingsScreen extends ConsumerStatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  bool _signingOut = false;
+
+  Future<void> _signOut() async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Sign out?',
+      message:
+          "You'll need a new code sent to your phone to sign in again, on "
+          'this device or another one.',
+      confirmLabel: 'Sign out',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _signingOut = true);
+    try {
+      // The router returns to sign-in.
+      await ref.read(authControllerProvider.notifier).signOut();
+    } on AppFailure catch (failure) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Couldn't sign out. ${failure.userMessage}")),
+      );
+    } finally {
+      if (mounted) setState(() => _signingOut = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final version = ref.watch(appVersionProvider).value ?? '…';
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Settings')),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpace.pageInset,
+            AppSpace.s4,
+            AppSpace.pageInset,
+            AppSpace.s8,
+          ),
+          children: [
+            const AppearanceSection(),
+            const SizedBox(height: AppSpace.sectionGap),
+            const GroupedSection(
+              header: 'Help',
+              children: [
+                ListRow(
+                  title: 'Contact the school',
+                  subtitle:
+                      'For help with your account, classes or signing in, '
+                      'speak to your instructor or the school office.',
+                  leadingIcon: LucideIcons.lifeBuoy,
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.sectionGap),
+            GroupedSection(
+              header: 'About',
+              children: [
+                ListRow(
+                  title: 'App version',
+                  value: version,
+                  leadingIcon: LucideIcons.info,
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.sectionGap),
+            GroupedSection(
+              children: [
+                ListRow(
+                  title: _signingOut ? 'Signing out…' : 'Sign out',
+                  leadingIcon: LucideIcons.logOut,
+                  destructive: true,
+                  showChevron: false,
+                  onTap: _signingOut ? null : _signOut,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

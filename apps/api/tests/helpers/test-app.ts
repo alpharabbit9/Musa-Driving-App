@@ -14,6 +14,7 @@ export function buildTestApp(
   return createApp({
     logger: overrides.logger ?? silentLogger,
     readinessChecks,
+    ...(overrides.services ? { services: overrides.services } : {}),
     env: {
       NODE_ENV: 'test',
       CORS_ALLOWED_ORIGINS: ['https://app.example.test'],

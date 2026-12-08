@@ -49,11 +49,13 @@ export function authenticate(deps: AuthenticateDeps): RequestHandler {
     const claims = await deps.tokens.verify(token);
     const session = await deps.sessions.load(claims.sessionId);
 
-    // An unknown id and a revoked session look the same to the client.
+    // An unknown id and a revoked session get the same code. A revoked session also says why,
+    // so the app can explain (suspended, signed out by an admin, ...).
     if (!session || session.revokedAt) {
       throw new UnauthenticatedError(
         'You have been signed out. Please sign in again.',
         ErrorCode.SESSION_REVOKED,
+        session?.revocationReason ? { reason: session.revocationReason } : null,
       );
     }
     if (session.userId !== claims.userId) {

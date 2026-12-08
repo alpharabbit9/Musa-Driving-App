@@ -58,6 +58,20 @@ export const errorResponses = {
   },
 } as const;
 
+/**
+ * One error response for `registerPath`. Name the codes a client should expect, e.g.
+ * `409: errorResponse('Already signed in elsewhere', ['ACTIVE_SESSION_EXISTS'])`.
+ */
+export function errorResponse(description: string, codes: readonly ErrorCode[] = []) {
+  return {
+    description: codes.length > 0 ? `${description}. Codes: ${codes.join(', ')}.` : description,
+    content: { 'application/json': { schema: ErrorResponseSchema } },
+  };
+}
+
+/** `security` for endpoints that need an access token. */
+export const bearerSecurity = [{ [bearerAuth.name]: [] }];
+
 // Schemas with `.meta({ id })` become reusable components automatically when a path uses them.
 
 /** Health endpoints */

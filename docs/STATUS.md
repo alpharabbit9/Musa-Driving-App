@@ -40,9 +40,10 @@ Still open (none block current work):
   settings group; circular reveal from the bottom-left to the top-right corner, with a
   cross-fade under reduce motion.
 - Client logo used as the app icon (Android adaptive and iOS), the native splash (light and
-  dark, Android 12+ and earlier, iOS) and the start screen.
-- Start screen with a live API connection check; dev-only component gallery with the theme
-  toggle, the Appearance group and colour swatches for palette review.
+  dark, Android 12+ and earlier, iOS) and the start screen (replaced in Phase 3 by the splash
+  and sign-in screens).
+- Start screen with a live API connection check (removed in Phase 3); dev-only component gallery
+  with the theme toggle, the Appearance group and colour swatches for palette review.
 - Tests: 42, including the reveal, the saved preference, reduce motion, screen-reader tap
   actions, keyboard focus rings, touch-target and text-contrast checks in both themes, and
   layout at 200% text size in both themes.
@@ -115,6 +116,88 @@ Backend only; the mobile app is unchanged.
 - The integration run drops the test schema and applies every migration from empty each
   time, so "migrations apply cleanly from empty" is checked on every run.
 
+## Phase 3: Authentication end-to-end (complete)
+
+### Backend (`apps/api`)
+
+- **Sign-in codes:** `POST /auth/otp/request` normalises the number (UK by default), applies
+  per-phone and per-IP limits and a 60-second resend wait, and texts a 6-digit code from a secure
+  random source. The code is stored only as an HMAC with its purpose and a 5-minute expiry. A new
+  code cancels the old one, and the reply never says whether the number has an account.
+- **Checking codes:** `POST /auth/otp/verify` allows 5 attempts, counted atomically before the
+  check. A code can be used once. After 5 wrong attempts the code is cancelled and a security
+  event is recorded.
+- **Outcome of a correct code:**
+  - New number: a student account waiting for approval, with an audit row and a
+    `registration.submitted` outbox event.
+  - Waiting for approval: a limited (status-only) session.
+  - Active: a full session, or `409 ACTIVE_SESSION_EXISTS` if another device is signed in (D4).
+  - Rejected, suspended or deactivated: a stable error code with the school's reason, and no
+    session.
+- **Sessions (ADR-006):**
+  - `POST /auth/session/refresh` rotates the refresh token. Reusing an old one ends the session
+    and records a security event.
+  - The 30-day limit counts from sign-in; refreshing doesn't extend it.
+  - Also added: `POST /auth/logout`, `GET /auth/me`, `GET /auth/registration-status`,
+    `PATCH /auth/registration` (name) and `GET/PATCH /users/me`.
+  - The device's model, OS and app version are recorded with each sign-in.
+  - Rejecting, suspending or deactivating an account ends its session at once. A `401` says why
+    (`details.reason`).
+- **SMS:** `SMS_PROVIDER=dev_mailbox` (the default outside production) keeps texts in memory and
+  serves them at `GET /api/v1/dev/sms`, so sign-in can be tested without a provider. Production
+  refuses `dev_mailbox` at startup and defaults to `none`.
+- **Logs:** phone numbers are masked; codes and tokens never appear (checked in the demo log).
+- The OpenAPI contract is regenerated with every new path and error code.
+
+### Mobile (`apps/mobile`)
+
+- **Launch:** the splash restores the session from secure storage, then calls `/auth/me`. If the
+  server can't be reached, it shows "Couldn't connect" with a retry and doesn't sign anyone out.
+- **Sign-in:** phone entry with a country picker (UK +44 by default, plus 22 common countries)
+  and the last number filled in. The code screen offers one-time-code autofill, submits on the
+  sixth digit, says how many attempts are left, handles an expired or used-up code, shows a resend
+  countdown and has "Change number". Dev builds can fill the code from the dev mailbox.
+- **States:**
+  - New account: a name step, then "Waiting for approval" with "Check status". Once approved, the
+    person signs in again.
+  - Blocked screen for rejected, suspended (with the school's reason), deactivated, and "Already
+    signed in elsewhere: contact the school to sign out your other device" (D4).
+  - The sign-in screen says why someone was signed out (expired, the school signed you out,
+    security, approved).
+- **Session handling:** the auth interceptor adds the token and runs one refresh at a time for
+  all waiting requests. Any other `401`, or a refused refresh, clears the tokens and returns to
+  sign-in with the reason. Being offline never signs anyone out. Signing out needs the server: an
+  ended session left open there would block the next sign-in (D4).
+- **Routing:** one pure redirect function (auth state + status + role) decides every route. Each
+  role has its own bottom-nav shell: Student and Instructor (Home, Classes, Profile), Admin (Home,
+  People, Profile). Another role's screens can't be opened by URL. The Home, Classes and People
+  tabs are placeholders for later phases.
+- **My Profile (S8/A4)** with name editing, and **Settings (S9)** with Appearance, Help, app
+  version and a confirmed sign-out. The theme is still applied before the first frame.
+- The Phase 1 start screen and its API check are removed; the splash replaces them.
+
+### Tests and acceptance
+
+- API: 107 unit and 95 integration tests. Phase 3 covers:
+  - wrong, expired, reused and brute-forced codes
+  - per-phone and per-IP limits, and the resend wait
+  - pending users kept out of the platform, and suspended sign-in
+  - concurrent sign-ins
+  - refresh rotation, reuse and expiry, and logout blocking reuse
+  - UK and Bangladesh numbers, and the curly apostrophe in names
+- Mobile: 108 tests. They cover the auth controller, the interceptor (one shared refresh,
+  refusal, offline, revoked), every redirect rule, phone and name helpers, and the full app over
+  a fake API (phone, code, registration, pending, blocked, profile, settings, sign out).
+- Checks passing: format, lint, typecheck, `flutter analyze`, `dart format`, the API build, the
+  debug APK build, and no OpenAPI drift.
+- Demo against the real API and the dev database (scratch script, `curl`-style requests):
+  - A new number registered and was left waiting, with `/users/me` returning
+    `403 ACCOUNT_PENDING_APPROVAL`.
+  - The seeded admin (`07700 900001`) got a full session with the ADMIN role.
+  - A second device got `409 ACTIVE_SESSION_EXISTS`; after the first device signed out, the
+    second could sign in.
+  - The suspended seed student got `403 ACCOUNT_SUSPENDED` with the reason.
+
 ## Decisions to confirm
 
 | Item | Notes |
@@ -126,6 +209,10 @@ Backend only; the mobile app is unchanged.
 | Join codes | See ADR-007 (before Phase 6). |
 | Token lifetimes | See ADR-006 (before release). |
 | Rate-limit values | Starting values in `apps/api/src/config/rate-limits.ts`, for example 5 OTP requests per phone per hour and 10 per day. Tune them against real usage before release. |
+| School contact details | Settings → Help says "speak to your instructor or the school office" because the docs give no phone number or email. The blocked screens also say "contact the school". Add the real details once the client provides them. |
+| Country list | The phone screen lists the UK first, then 22 countries chosen as likely for students. Typing `+` and the full number works for any other country. Confirm the list with the client. |
+| Lost sign-in reply | If the app never receives the answer to a correct code (connection drops at that moment), the server has a full session the phone doesn't know about, and D4 blocks the next sign-in until an admin ends it. Admin session tools arrive in Phase 4. This follows D4 strictly; the alternative is to let a new sign-in replace a session that has never been refreshed. |
+| Approval needs a new sign-in | A waiting user's limited session isn't upgraded on approval. The app sees ACTIVE and asks the person to sign in again, which gives a full session through the normal one-device check. |
 
 ## Known limitations
 
@@ -137,7 +224,14 @@ Backend only; the mobile app is unchanged.
 | Accessible colours | Design.md's semantic colours fail 4.5:1 as text on their soft backgrounds, its border colour fails 3:1 on inputs, and its tertiary grey fails as hint text. Darker `*Text` variants, a stronger input border, and secondary-grey hints are used instead. |
 | Native flavours | Separate dev/staging/prod app IDs and icons on one phone are deferred to Phase 8. |
 | Attendance rules | Assumption A4 needs the client's confirmation before Phase 11. |
-| No routes use the new auth yet | `authenticate`, the policies and the rate limiter are tested but not mounted on any endpoint. Phase 3 adds the `/auth` routes. |
+| No SMS in production yet | Production defaults to `SMS_PROVIDER=none`: the API starts and logs an error, and sign-in codes return `503` until a real provider is added (plan.md A7, Phase 8). |
+| Dev mailbox is in memory | Texts in `GET /api/v1/dev/sms` are lost on restart and are per process. Dev and test only. |
+| Account status changes have no endpoints | `setAccountStatus` (approve, reject, suspend, deactivate, ending sessions) is in place and tested, but the admin endpoints and screens come in Phase 4. Until then, change status in the database or the seed. |
+| Lost refresh reply | If a refresh reply is lost, the next refresh uses the old token, which looks like reuse (ADR-006). The session ends and the person signs in again with a code. |
+| Android SMS autofill | The code field uses the one-time-code autofill hint (iOS Messages, and Android autofill services). The Android SMS Retriever / User Consent API isn't used; it needs the app's hash in the text and comes with the real SMS provider (Phase 8). |
+| Offline launch | With no connection at launch, the app shows "Couldn't connect" and a retry instead of opening. Tokens are kept. |
+| Desktop dev builds | Windows and macOS development builds report their platform as `WEB` (the API accepts Android, iOS and Web). |
+| Pending users have no Settings | The waiting screen offers only "Check status" and "Sign out". The theme follows the saved choice, or the phone's setting by default. |
 | Join-code rules | The "one active code per meeting" index and the rotate policy wait for A2 (Phase 6). |
 | Outbox not dispatched | Events are written and queued, but nothing processes the `outbox` queue or re-sends stuck rows yet (Phase 7). |
 | Append-only is not tamper-proof | The trigger stops the app from editing audit rows. It doesn't stop the database owner, who can drop the trigger. |

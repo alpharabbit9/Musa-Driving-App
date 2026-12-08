@@ -5,12 +5,13 @@ import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import swaggerUi from 'swagger-ui-express';
 import type { Env } from './config/env.js';
+import { mountApiRoutes, type ApiServices } from './composition.js';
 import type { ReadinessCheck } from './infrastructure/health/readiness.js';
 import { serializeError, type AppLogger } from './infrastructure/logger/logger.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { requestId } from './middleware/request-id.js';
 import { healthRouter } from './modules/health/health.routes.js';
-import { generateOpenApiDocument } from './openapi/registry.js';
+import { generateOpenApiDocument } from './openapi/document.js';
 import { AppError } from './shared/errors/app-error.js';
 import { ErrorCode } from './shared/errors/error-codes.js';
 
@@ -21,6 +22,8 @@ export interface AppDependencies {
   >;
   logger: AppLogger;
   readinessChecks: ReadinessCheck[];
+  /** Business modules. Omitted in tests that only exercise the HTTP shell. */
+  services?: ApiServices;
 }
 
 /** Paths that would flood the logs if logged on every call (uptime monitor, probes). */
@@ -99,8 +102,10 @@ export function createApp(deps: AppDependencies): Express {
     );
   }
 
-  // Business modules mount here from Phase 3 onwards: v1.use('/auth', authRouter(...)), etc.
   const v1 = Router();
+  if (deps.services) {
+    mountApiRoutes(v1, deps.services);
+  }
   app.use('/api/v1', v1);
 
   app.use(notFoundHandler());

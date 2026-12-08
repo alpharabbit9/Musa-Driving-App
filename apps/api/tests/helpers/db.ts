@@ -48,7 +48,7 @@ export async function createUser(
 export async function createSession(
   db: Database,
   userId: string,
-  overrides: { expiresAt?: Date; scope?: 'FULL' | 'STATUS_ONLY' } = {},
+  overrides: { expiresAt?: Date; createdAt?: Date; scope?: 'FULL' | 'STATUS_ONLY' } = {},
 ) {
   return db.session.create({
     data: {
@@ -56,6 +56,7 @@ export async function createSession(
       scope: overrides.scope ?? 'FULL',
       refreshTokenHash: randomBytes(32).toString('hex'),
       expiresAt: overrides.expiresAt ?? new Date(Date.now() + 30 * 24 * 3600 * 1000),
+      ...(overrides.createdAt ? { createdAt: overrides.createdAt } : {}),
     },
   });
 }
