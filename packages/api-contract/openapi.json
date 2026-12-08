@@ -1,0 +1,204 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Musa Driving Theory Practice Center API",
+    "version": "0.1.0",
+    "description": "REST API for the Musa Driving Theory Practice Center app. Business endpoints live under /api/v1. Errors use the envelope `{ error: { code, message, details, requestId } }`."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Access token from sign-in or refresh. Every request also checks the server-side session, so sign-out and admin revocation apply immediately."
+      }
+    },
+    "schemas": {
+      "Health": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "ResponseMeta": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "requestId"
+        ],
+        "additionalProperties": {}
+      },
+      "Ready": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "$ref": "#/components/schemas/ErrorCode"
+              },
+              "message": {
+                "type": "string",
+                "example": "The request is invalid."
+              },
+              "details": {},
+              "requestId": {
+                "type": "string",
+                "example": "req_3f2a9c0d8b7e4f6a9c1d2e3f4a5b6c7d"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "requestId"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "ErrorCode": {
+        "type": "string",
+        "enum": [
+          "VALIDATION_ERROR",
+          "MALFORMED_JSON",
+          "PAYLOAD_TOO_LARGE",
+          "UNSUPPORTED_MEDIA_TYPE",
+          "UNAUTHENTICATED",
+          "TOKEN_INVALID",
+          "TOKEN_EXPIRED",
+          "SESSION_REVOKED",
+          "SESSION_EXPIRED",
+          "ACCOUNT_PENDING_APPROVAL",
+          "ACCOUNT_REJECTED",
+          "ACCOUNT_SUSPENDED",
+          "ACCOUNT_DEACTIVATED",
+          "FORBIDDEN",
+          "NOT_FOUND",
+          "ROUTE_NOT_FOUND",
+          "ORIGIN_NOT_ALLOWED",
+          "CONFLICT",
+          "ACTIVE_SESSION_EXISTS",
+          "ALREADY_EXISTS",
+          "UNPROCESSABLE",
+          "INVALID_STATE_TRANSITION",
+          "RATE_LIMITED",
+          "SERVICE_UNAVAILABLE",
+          "INTERNAL_ERROR"
+        ],
+        "description": "- `VALIDATION_ERROR` (400): A field is missing or invalid; see details.\n- `MALFORMED_JSON` (400): The request body is not valid JSON.\n- `PAYLOAD_TOO_LARGE` (413): The request body is over the size limit.\n- `UNSUPPORTED_MEDIA_TYPE` (415): Unsupported body encoding or charset.\n- `UNAUTHENTICATED` (401): No access token was sent.\n- `TOKEN_INVALID` (401): The access token is malformed or forged.\n- `TOKEN_EXPIRED` (401): The access token has expired; refresh the session and retry once.\n- `SESSION_REVOKED` (401): The session was signed out, revoked by an admin or ended for security. Sign in again.\n- `SESSION_EXPIRED` (401): The session has expired. Sign in again.\n- `ACCOUNT_PENDING_APPROVAL` (403): The account is waiting for an admin to approve it.\n- `ACCOUNT_REJECTED` (403): The registration was rejected.\n- `ACCOUNT_SUSPENDED` (403): The account is suspended by an admin.\n- `ACCOUNT_DEACTIVATED` (403): The account is deactivated.\n- `FORBIDDEN` (403): Signed in, but not allowed to do this.\n- `NOT_FOUND` (404): The resource does not exist, or the caller is not allowed to know it exists.\n- `ROUTE_NOT_FOUND` (404): No endpoint at this path.\n- `ORIGIN_NOT_ALLOWED` (403): The browser origin is not on the allowlist.\n- `CONFLICT` (409): The request conflicts with the current state.\n- `ACTIVE_SESSION_EXISTS` (409): The account is already signed in on another device. Only an admin can sign it out (plan.md D4).\n- `ALREADY_EXISTS` (409): A record with the same unique value exists.\n- `UNPROCESSABLE` (422): The request is valid but cannot be applied.\n- `INVALID_STATE_TRANSITION` (422): The resource is not in a state that allows this action.\n- `RATE_LIMITED` (429): Too many requests. Wait for the number of seconds in Retry-After.\n- `SERVICE_UNAVAILABLE` (503): A dependency is temporarily unavailable. Retry shortly.\n- `INTERNAL_ERROR` (500): Unexpected server error. Quote the requestId."
+      }
+    },
+    "parameters": {}
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Liveness check (does not touch the database)",
+        "responses": {
+          "200": {
+            "description": "Process is alive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Health"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ready": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Readiness check (database and Redis)",
+        "responses": {
+          "200": {
+            "description": "Ready to serve traffic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Ready"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {}
+}

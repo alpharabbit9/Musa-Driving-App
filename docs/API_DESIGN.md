@@ -1,0 +1,160 @@
+# API Design
+
+**Style:** HTTPS REST API  
+**Base path:** `/api/v1`  
+**Validation:** Zod  
+**Documentation:** OpenAPI 3.1
+
+## 1. API principles
+
+- Use resource-oriented URLs and standard HTTP methods.
+- Validate every request body, query parameter and path parameter.
+- Authenticate and authorize on the server.
+- Keep controllers thin; services own business rules.
+- Use consistent success and error envelopes.
+- Include a request ID in logs and error responses.
+- Paginate collection endpoints.
+- Use UTC ISO-8601 timestamps.
+- Avoid exposing sequential database IDs.
+- Do not return OTPs, token hashes, join-code hashes or internal secrets.
+- Version breaking changes under a new API version.
+
+## 2. Suggested response envelope
+
+Success:
+
+```json
+{
+  "data": {},
+  "meta": {
+    "requestId": "req_..."
+  }
+}
+```
+
+Paginated response:
+
+```json
+{
+  "data": [],
+  "meta": {
+    "requestId": "req_...",
+    "page": 1,
+    "pageSize": 20,
+    "total": 100
+  }
+}
+```
+
+Error:
+
+```json
+{
+  "error": {
+    "code": "ACTIVE_SESSION_EXISTS",
+    "message": "An active session already exists.",
+    "details": null,
+    "requestId": "req_..."
+  }
+}
+```
+
+Do not expose stack traces or sensitive internal details to clients.
+
+## 3. Endpoint map
+
+### Authentication and registration
+
+| Method | Endpoint | Purpose | Access |
+|---|---|---|---|
+| POST | `/auth/otp/request` | Request OTP | Public, rate-limited |
+| POST | `/auth/otp/verify` | Verify OTP / complete registration | Public, rate-limited |
+| GET | `/auth/registration-status` | Read own registration state | Verified limited session or scoped challenge |
+| POST | `/auth/session/refresh` | Refresh session credentials | Valid refresh credential |
+| POST | `/auth/logout` | Revoke current session | Authenticated |
+| GET | `/auth/me` | Current user and role summary | Authenticated |
+
+### Student and user management
+
+| Method | Endpoint | Purpose | Access |
+|---|---|---|---|
+| GET | `/users/me` | Read own profile | Active user |
+| PATCH | `/users/me` | Update allowed profile fields | Active user |
+| GET | `/admin/registrations` | List pending registrations | Admin |
+| POST | `/admin/registrations/:userId/approve` | Approve student | Admin |
+| POST | `/admin/registrations/:userId/reject` | Reject student | Admin |
+| POST | `/admin/users/:userId/suspend` | Suspend account | Admin |
+| POST | `/admin/users/:userId/reactivate` | Reactivate account, if policy allows | Admin |
+
+### Courses, groups and assignments
+
+| Method | Endpoint | Purpose | Access |
+|---|---|---|---|
+| GET | `/courses` | List visible courses | Active user |
+| POST | `/courses` | Create course | Admin |
+| GET | `/groups` | List groups visible to caller | Active user |
+| POST | `/groups` | Create group | Admin |
+| POST | `/groups/:groupId/enrollments` | Enroll student | Admin |
+| GET | `/groups/:groupId/enrollments` | List group enrollments | Admin / assigned instructor |
+| POST | `/groups/:groupId/instructors` | Assign instructor | Admin |
+
+### Meetings and access
+
+| Method | Endpoint | Purpose | Access |
+|---|---|---|---|
+| GET | `/meetings` | List meetings visible to caller | Active user |
+| POST | `/meetings` | Create meeting | Admin / authorized instructor |
+| GET | `/meetings/:meetingId` | Read meeting details | Authorized user |
+| PATCH | `/meetings/:meetingId` | Update meeting | Authorized manager |
+| POST | `/meetings/:meetingId/cancel` | Cancel meeting | Authorized manager |
+| POST | `/meetings/:meetingId/join-codes` | Create/rotate join code | Admin |
+| POST | `/meetings/:meetingId/join` | Validate access and obtain LiveKit credentials | Active user |
+| POST | `/meetings/:meetingId/join-codes/:codeId/revoke` | Revoke code | Admin |
+
+The join endpoint accepts the join code over HTTPS but must never trust a client-supplied LiveKit room or participant identity.
+
+### Attendance
+
+| Method | Endpoint | Purpose | Access |
+|---|---|---|---|
+| GET | `/meetings/:meetingId/attendance` | View meeting attendance | Admin / authorized instructor |
+| GET | `/users/me/attendance` | View own attendance | Active user |
+| POST | `/webhooks/livekit` | Receive signed LiveKit events | Provider-authenticated webhook |
+| POST | `/admin/attendance/:attendanceId/correction` | Audited correction, if product allows | Admin |
+
+### Notifications
+
+| Method | Endpoint | Purpose | Access |
+|---|---|---|---|
+| GET | `/notifications` | List own notifications | Active user |
+| POST | `/notifications/:notificationId/read` | Mark own notification read | Active user |
+
+## 4. HTTP status guidance
+
+| Status | Meaning |
+|---|---|
+| 200 | Successful read/update/action |
+| 201 | Resource created |
+| 202 | Accepted for asynchronous processing |
+| 204 | Successful operation with no response body |
+| 400 | Malformed or invalid request |
+| 401 | Missing/invalid authentication |
+| 403 | Authenticated but not permitted |
+| 404 | Resource not found or intentionally concealed |
+| 409 | State conflict, e.g. active session exists |
+| 422 | Semantically invalid operation |
+| 429 | Rate limit exceeded |
+| 500 | Unexpected server error |
+| 503 | Dependency temporarily unavailable |
+
+## 5. Pagination and filtering
+
+Use bounded pagination, for example `page` and `pageSize`, with a server-defined maximum. For large or frequently changing datasets, prefer cursor pagination. Allowlist sortable fields. Apply authorization filters before pagination so records from another group/user are never exposed.
+
+## 6. Idempotency
+
+Use idempotency keys for client-retried operations that create high-impact resources where duplicate creation would be harmful. Webhook event deduplication is mandatory and uses provider event identity. Admin approval/rejection endpoints should validate current state and avoid duplicate side effects.
+
+## 7. OpenAPI contract
+
+Generate and publish an OpenAPI 3.1 specification from the route schemas or maintain it alongside implementation. CI should detect unintended breaking changes. Document authentication requirements, error codes, pagination and webhook security.

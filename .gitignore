@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Builds
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Prisma generated client
+apps/api/src/generated/
+
+# Environment files (never commit real values)
+.env
+.env.*
+!.env.example
+# Local-only test settings, safe to commit
+!.env.test
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Tool output
+.playwright-mcp/
+
+# Flutter / Dart (apps/mobile has its own .gitignore as well)
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies

@@ -1,0 +1,29 @@
+{
+  "name": "musa-driving-theory",
+  "private": true,
+  "description": "Musa Driving Theory Practice Center: API, worker and mobile app monorepo",
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @musa/api dev",
+    "dev:worker": "pnpm --filter @musa/api dev:worker",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "test:integration": "pnpm --filter @musa/api test:integration",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "openapi": "pnpm --filter @musa/api openapi",
+    "db:up": "docker compose up -d postgres redis",
+    "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter @musa/api prisma:migrate",
+    "db:seed": "pnpm --filter @musa/api db:seed",
+    "admin:create": "pnpm --filter @musa/api admin:create"
+  },
+  "devDependencies": {
+    "prettier": "3.10.2"
+  }
+}

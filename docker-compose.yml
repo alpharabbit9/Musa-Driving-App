@@ -1,0 +1,52 @@
+# Local development services. NOT for production (see plan.md §3.2 for hosting).
+# Credentials here are local-only placeholders.
+#
+#   pnpm db:up     start Postgres + Redis
+#   pnpm db:down   stop them (data is kept in named volumes)
+#
+# LiveKit (livekit-server --dev) is added in Phase 9.
+
+name: musa
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: musa
+      POSTGRES_PASSWORD: musa_local_only
+      POSTGRES_DB: musa_dev
+      # Store and compare instants in UTC, like Neon does (DATABASE_DESIGN §1.9).
+      TZ: UTC
+      PGTZ: UTC
+    # Host port 5433 so it doesn't clash with a locally installed PostgreSQL on 5432.
+    ports:
+      - '127.0.0.1:5433:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U musa -d musa_dev']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    # AOF persistence + noeviction: BullMQ queue data must never be evicted like cache
+    # (BACKGROUND_JOBS.md §7, CACHING_STRATEGY.md §6).
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    ports:
+      - '127.0.0.1:6379:6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:
+  redis-data:
