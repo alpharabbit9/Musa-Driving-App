@@ -9,8 +9,8 @@ written in [docs/decisions](decisions/).
 
 Still open (none block current work):
 
-- **A2 join codes:** confirm the questions in [ADR-007](decisions/ADR-007-join-code-policy.md)
-  before Phase 6.
+- **A2 join codes:** still unconfirmed. Phase 6 uses the defaults proposed in
+  [ADR-007](decisions/ADR-007-join-code-policy.md) (see Phase 6 below); confirm or change them.
 - **Outside accounts:** Neon, Oracle Cloud, Cloudflare, Firebase, an SMS provider, Apple
   Developer and Google Play, from Phase 7–8; LiveKit from Phase 9.
 
@@ -240,7 +240,7 @@ Backend only; the mobile app is unchanged.
   changes, roles, device sign-out, activity filters), the paged list, and redirects for every
   admin route. Mobile total 121 tests at the end of Phase 4.
 
-## Phase 5: Courses, groups, enrolments and assignments (complete; device demo outstanding)
+## Phase 5: Courses, groups, enrolments and assignments (complete)
 
 ### Backend (`apps/api`)
 - `src/modules/courses/`: schemas, views, `CoursesService`, routes and OpenAPI.
@@ -287,9 +287,436 @@ Backend only; the mobile app is unchanged.
 - Design pass (Design.md §14 with the ui-ux-pro-max guidance): grouped white sections, outline
   icons, black primary buttons, confirmations that say what happens, 48dp remove buttons with
   names for screen readers, status as text plus pill, loading and error rows inside sections.
-- Outstanding: the exit demo on a phone against the real API (admin builds a course and group,
-  enrols a student and assigns an instructor; the student and instructor see it after signing
-  in).
+- Exit demo (8 December 2026), with the real app against the local API and the dev database. No
+  phone or emulator was available, so the app ran as a web build at phone size (375×812) in a
+  throwaway copy with a web target added; the repo stays Android and iOS only:
+  - The seeded admin (Alex Morgan) added the course "Van Theory Test (Phase 5 demo)" and the
+    group "Wednesday Evenings - Group V1". In the picker, Sophie Clarke was enrolled; rejected
+    and suspended students were listed with the reason they can't be enrolled. Priya Shah was
+    assigned. The database has the active enrolment and assignment, and audit rows
+    `course.created`, `group.created`, `enrollment.added` and `instructor.assigned`.
+  - Priya, signed in, saw the group under "Groups you teach" and its class list (Sophie, no
+    phone number), with no edit, enrol or remove controls. The bottom bar stayed in place.
+  - Sophie, signed in, saw the group under "Your groups" with Priya as instructor and no class
+    list.
+  - All three signed out afterwards. The demo course and group are still in the dev database.
+
+## Phase 6: Classes, scheduling and join codes, without video (complete)
+
+### Backend (`apps/api`)
+- `src/modules/meetings/`: schemas, views, `MeetingsService`, routes, OpenAPI, `join-code.ts`
+  and `meeting-lifecycle.ts`; `src/shared/time/zoned-time.ts` and
+  `src/shared/settings/platform-settings.ts`.
+- Endpoints under `/meetings`: list (`when=upcoming|past|all`, `from`/`to`, group, status,
+  search), detail, create, update, `start`, `end`, `cancel` (optional reason), `join-codes`
+  (make a new code), `join-codes/revoke` (admins only) and `join` (eligibility check).
+- State machine: SCHEDULED → LIVE → ENDED and SCHEDULED → CANCELLED; every other change is a 422.
+  A scheduled class can be started from 60 minutes before its start time. An instant class is
+  created LIVE. A live class can change its length but not its start.
+- Who may do what: instructors manage classes for the groups they teach (only as host); admins
+  manage every class and can name any assigned instructor as host. Students see the classes of
+  their active groups; a class in an archived group is hidden from everyone except admins.
+- Time: the API stores and returns UTC. Forms send London clock time (`startsAtLocal`,
+  `YYYY-MM-DDTHH:mm`); the API converts it, refuses a time that doesn't exist (the hour the
+  clocks go forward) and takes the first of two (the hour they go back). Responses include
+  `startsAtLocal`, `endsAtLocal` and `timeZone: Europe/London`.
+- Join codes: 8 characters from an alphabet without look-alikes (`ABCD-EFGH`), made with the
+  class and shown once. Only `HMAC(JOIN_CODE_HASH_SECRET, meetingId|code)` is stored, compared
+  in constant time; codes never appear in logs, audit rows or later responses. A partial unique
+  index allows one active code per class (migration
+  `20261208150000_meeting_one_active_join_code`). An ended or cancelled class refuses every
+  join, so its code stops working without being revoked.
+- Join check order: class missing (404) → cancelled or ended → hosts (no code needed) → locked
+  → code required or wrong → not in the group (or explicitly allowed) → banned → too early
+  (opens 15 minutes before) → full. Refusals are `200` with `eligible: false`, a reason code and
+  a message. Wrong codes count against `join_code_failure` (5 per person per class and 100 per
+  class in 15 minutes); going over records a `JOIN_CODE_REPEATED_FAILURES` security event.
+- Safety job: when a class goes live, a BullMQ delayed job ends it at `endsAt` plus
+  `MEETING_AUTO_END_GRACE_MINUTES` (default 30). The worker also sweeps hourly
+  (`meetings-end-overdue`) for any it missed. Both write an audit row from the system actor
+  `meeting-safety-job`. No database polling.
+- Audit rows for every change; outbox events `meeting.created`, `meeting.updated` and
+  `meeting.cancelled`.
+- New env: `JOIN_CODE_HASH_SECRET` (secret, required) and `MEETING_AUTO_END_GRACE_MINUTES`.
+- Tests: `tests/unit/meetings-time-and-codes.test.ts` (London conversions across both clock
+  changes, the gap and the overlap; code format and hashing; the transition matrix) and
+  `tests/integration/meetings.test.ts` (17 tests): scheduling at the right UK time across the
+  March change, scope per role, the transition matrix, early start, upcoming and past lists,
+  auto-end, every refusal reason, a code for another class, rotate and revoke, suspended,
+  pending and revoked sessions, the security event, and the code never reaching logs, responses
+  or the database.
+
+### Mobile (`apps/mobile`)
+- **S2/I3/A11 Classes**: Upcoming, Past and Week. The week view is a Monday–Sunday strip with a
+  dot on days that have classes; picking a day lists them. Hosts get "Schedule" and "Start
+  now". Students and instructors reach it from the Classes tab; admins from Home → All classes
+  (`/admin/classes`).
+- **S1/I1 dashboards**: Student and Instructor Home show the next classes above the groups, and
+  hosts get "Schedule a class" and "Start a class now". Admin Home lists the next classes too.
+  Student and Instructor Home have the quick theme toggle in the top bar.
+- **S3/I6/A10 Class**: course and group, title, status, description; date, time, length and
+  host in UK time (GMT/BST shown); the cancellation reason. Students get "Enter join code".
+  Hosts start, end (with a confirmation), edit and cancel (with an optional reason), see whether
+  a code is active, and make a new code. Admins can also revoke it. "Enter class" stays hidden
+  while `videoEnabled` is off.
+- **I4/I5 form**: group picker, title, description, UK date and 24-hour time pickers, length
+  chips and student mic/camera/screen-share switches. Editing sends only what changed. API field
+  errors appear beside their fields.
+- **Join code sheet**: shown once after creating or making a new code, large and spaced, with
+  Share (the system share sheet via `share_plus`), Copy and Done.
+- **S4 Join**: the code field upper-cases and inserts the dash as you type. A wrong code shows
+  under the field; other results show in a card: accepted, not open yet (with the opening
+  time), or refused with the reason in plain English.
+- Tests: `test/features/meetings_flow_test.dart` (9 tests): scheduling a class and sharing its
+  code (exit criterion), starting a class now, the student view in BST, join code entry with
+  each kind of refusal, admin rotate and revoke, instructor cancel with a reason (and no
+  revoke), the week view, and tap-target, label and contrast guidelines on the list, week and
+  class screens. Redirect tests cover every new route. `pumpMusaApp` now uses an empty fake
+  meetings API by default.
+
+### Checks
+- API: 133 unit and 154 integration tests; lint, typecheck and build pass; the OpenAPI contract
+  is regenerated. `prettier --check` flags only the known file outside the project (see Known
+  limitations).
+- Mobile: 140 tests; `flutter analyze` and `dart format` clean; the debug APK builds.
+- Design pass (Design.md §14, ui-ux-pro-max and better-ui): grouped white sections, outline
+  icons, black primary buttons, status as text plus icon, times always labelled as UK time,
+  48dp targets. Fixed in the pass: the week strip's day cells now expose their tap to screen
+  readers and use the same press style as the filter chips (no ripple, light overlay, focus
+  ring); the join result fades in (opacity only, so it suits reduced motion).
+- Not yet done: an exit demo on a phone or emulator against the local API.
+
+## Phase 7: Notifications, announcements and platform settings (code complete; device demo outstanding)
+
+### Backend and worker (`apps/api`)
+- **Outbox dispatch**: after a transaction commits, its outbox events are queued at once (the
+  fast path). A sweep every 15 minutes re-queues anything still `PENDING`. The dispatcher locks
+  the row (`SELECT … FOR UPDATE`) and marks it `DISPATCHED` in the same transaction as the
+  notifications it creates, so a re-run does nothing. After the last attempt the row is
+  `FAILED`. Every notification has a unique `dedupe_key`, so a repeat never creates a second one.
+- **Events handled**: registration submitted (to admins), account approved, rejected and
+  suspended, class created, started, rescheduled and cancelled (not to the person who made the
+  change, and skipped once the class is over), announcements, and platform settings changes
+  (reminders are re-planned).
+- **Reminders**: one BullMQ delayed job per class and reminder offset (`reminder-<meeting>-<offset>`).
+  Rescheduling moves the jobs and cancelling removes them. When a job fires it checks again: the
+  class must still be scheduled at the same start time, the offset still in settings, and the
+  class not yet started. The dedupe key includes the start time
+  (`meeting.reminder:<meeting>:<user>:<offset>:<startMs>`), so a reminder can't be sent twice
+  for the same start. The sweep also re-creates any missing jobs for the coming days.
+- **Push (FCM HTTP v1)**: one delivery row per active device token. A muted category or no
+  device gives one `SKIPPED` row (`MUTED` / `NO_DEVICE`). The OAuth token comes from a
+  service-account JWT signed with `jose`; there's no Firebase Admin SDK. `UNREGISTERED` and
+  `INVALID_ARGUMENT` answers mark the token invalid. 429, 5xx and 401 answers are retried with
+  backoff. Pushes carry only a title, body, type and IDs: never phone numbers or join codes.
+  Android pushes use the `classes` channel; a collapse key per class stops duplicate banners.
+- **Push tokens**: `POST /notifications/push-tokens` and `…/unregister`. People waiting for
+  approval can register too, so the "approved" push reaches them. A token moves to whoever
+  registers it last. Signing out, an admin ending the session, and refresh-token reuse
+  invalidate that device's tokens. A status-change sign-out keeps them, so the account notice
+  still arrives.
+- **In-app notifications**: `GET /notifications` (with `meta.unread`), `/unread-count`,
+  `POST /:id/read`, `/read-all`, and `GET`/`PATCH /preferences` (class reminders, class changes,
+  announcements). The switches mute the push only. Account messages always push.
+- **Admin**: `GET /admin/notifications/summary` (last 7 days and active devices),
+  `GET`/`POST /admin/announcements` and `GET /admin/announcements/:id`, with per-person
+  delivery stats (read, pushed, waiting, failed, no push). Audiences are everyone, all students,
+  all instructors, or one group (archived groups are refused). Each send writes an
+  `ANNOUNCEMENT_SENT` audit row.
+- **Platform settings**: `GET`/`PATCH /admin/settings` for the attendance threshold (1–100 or
+  not set), reminder offsets (up to 3, 5 minutes to 7 days), the default class capacity
+  (1–1000) and `videoEnabled` (refused with 422 until Phase 10). Updates take an advisory lock,
+  write one audit row per changed key and emit an outbox event.
+- **Cleanup job** (daily): sign-in codes older than 1 day, sessions ended or expired 90 days
+  ago, dispatched outbox rows after 30 days, and invalid push tokens after 30 days, deleted in
+  batches.
+- **Worker**: `system` (concurrency 1), `outbox` (4) and `notifications` (8) queues.
+  Schedulers: heartbeat every 5 minutes, overdue classes hourly, outbox sweep every 15 minutes,
+  cleanup daily.
+- **Schema** (migration `20261208170000_phase7_notifications`): an `announcements` table, push
+  preference columns on `users`, and `dedupe_key` and `announcement_id` on `notifications`.
+- **New env**: `PUSH_PROVIDER` (`fcm`, `log` or `none`) and `FCM_SERVICE_ACCOUNT_JSON` (raw or
+  base64 JSON; secret). The default is `log` in development; in production it is `fcm` when a
+  key is set, otherwise `none`. `log` is refused in production, and `fcm` without a key is
+  refused everywhere.
+- **Tests**: `tests/integration/notifications.test.ts` (22 tests) covers:
+  - The exit criterion: a reminder before class and a push on cancellation, with no duplicate
+    reminders.
+  - Reschedule, instant classes, and idempotent and concurrent dispatch.
+  - The sweep, FAILED marking, dead tokens and retries.
+  - Preferences, sign-out, a token moving to another person, the approval and suspension
+    pushes, and list/read.
+  - Announcements, settings and cleanup.
+
+  `tests/unit/notifications.test.ts` (12 tests) covers the FCM client, env rules, wording in GMT
+  and BST, and reminder planning.
+
+### Mobile (`apps/mobile`)
+- **Push layer** (`lib/core/push`): `PushMessaging` with a Firebase implementation and a
+  disabled one. Firebase is configured with `--dart-define` keys in `config/<env>.json`; with
+  any key empty the app runs without push (see the mobile README).
+- **Push coordinator**:
+  - Once someone is signed in (or waiting for approval), it asks for permission once and
+    registers the token, and again whenever Firebase rotates it.
+  - A push that arrives while the app is open bumps the unread badge and shows a banner with
+    "View".
+  - Tapping a push (in the background, or one that launched the app) opens the class, or the
+    notification list. A launch push waits until sign-in finishes.
+- **S6/I11 Notifications**:
+  - Reached from a bell with an unread badge on every Home top bar. It sits on top of the
+    Home tab (`/<role>/notifications`), so classes opened from it keep the bottom bar and
+    Back returns to the list.
+  - Has All and Unread filters and "Mark all read".
+  - Unread rows are bold, show a dot and are announced as "Unread". Opening one marks it read
+    and opens its class.
+  - Times read "5 min ago", "Today, 18:00" and so on, in UK time.
+- **Settings → Notifications**:
+  - Shows whether this phone allows notifications ("Allow notifications" if not asked yet, or
+    how to turn them back on).
+  - Three switches for class reminders, class changes and announcements. They save at once
+    and roll back on error.
+- **A7 Announcements** (Admin Home → Manage):
+  - A summary card for the last 7 days and the push status (on, test mode, not set up).
+  - The list shows each announcement's read count.
+  - The new-announcement form has audience chips and a group picker for "One group", a
+    lock-screen privacy note, and a confirmation that names who will get it.
+  - The detail shows delivery stats and pulls to refresh while it sends.
+- **A5 Platform settings** (Admin Home → Manage):
+  - Reminder choices (15 minutes to 2 days, up to 3).
+  - Default class size, and an attendance target switch with a percentage.
+  - Video shown off and explained.
+  - Sends only what changed, and shows who changed each setting and when.
+- **Android**:
+  - `POST_NOTIFICATIONS` permission.
+  - The high-importance `classes` channel, created in `MainActivity.kt`.
+  - A white bell silhouette as the status-bar icon (`res/drawable/ic_notification.xml`).
+- **iOS**: `UIBackgroundModes` → `remote-notification`.
+- **Tests**: `test/features/notifications_flow_test.dart` (15 tests) covers:
+  - The badge, opening a reminder, and mark all read.
+  - The permission prompt and token registration (and re-registration).
+  - What happens when permission is denied.
+  - The foreground banner, a tapped push, and a launch push.
+  - Preference switches.
+  - Sending an announcement and its stats, and the group requirement.
+  - Platform settings with validation.
+  - Time and route labels.
+
+  Redirect tests cover the new routes. `pumpMusaApp` uses an empty fake notifications API by
+  default.
+
+### Checks
+- **API**: 145 unit and 176 integration tests pass. Lint, typecheck and build pass, and the
+  OpenAPI contract is regenerated.
+  - After the integration run, the Android payload's `click_action` was removed: with no
+    matching intent filter it can stop taps from opening the app. Unit tests, lint, typecheck
+    and Prettier pass after that change.
+- **Mobile**: 155 tests pass, `flutter analyze` and `dart format` are clean, and the debug APK
+  builds.
+- **Design pass** (Design.md §14 with ui-ux-pro-max): grouped white sections, outline icons,
+  48dp targets (the bell included), and unread shown by weight, a dot and a spoken label rather
+  than colour alone. The badge is announced as "Notifications, 2 unread", not a bare number.
+  Notification icons pair a tone with a distinct glyph.
+- **Found and fixed while testing**:
+  - Opening a class from a top-level notification page stacked the shell page twice (a
+    duplicate page key in go_router). The list now lives inside each Home tab.
+  - Push deep links use `go`, so they work from any screen.
+- **Not yet done**: a device demo of a real push (this needs a Firebase project; see Known
+  limitations).
+
+## Phase 8: Infrastructure, beta readiness and UK GDPR (code complete; accounts and devices outstanding)
+
+Everything that can be built and tested without the outside accounts is done and was run
+locally in Docker. Setting up the accounts, servers and store listings is a step-by-step job in
+[DEPLOYMENT_RUNBOOK.md](DEPLOYMENT_RUNBOOK.md); every setting is in
+[ENVIRONMENT.md](ENVIRONMENT.md).
+
+### Infrastructure (`infra/deployment`, `apps/api/Dockerfile`, `.github/workflows/deploy.yml`)
+- **Docker image** (`apps/api/Dockerfile`): one multi-stage build. The `runtime` target runs the
+  API or the worker as the non-root `node` user under tini, with `pg_dump` 17 for backups and a
+  health check on `/health`. The `migrate` target runs `prisma migrate deploy` as a release step.
+  The git SHA becomes `SENTRY_RELEASE`.
+- **Server** (`infra/deployment/docker-compose.yml`): api, worker, Redis 8 (AOF, `noeviction`,
+  never published) and Caddy 2 (HTTPS from Let's Encrypt, HSTS, `/privacy` served as a static
+  page). App containers are read-only with `/tmp` in memory, drop all capabilities, use
+  `no-new-privileges`, restart unless stopped, and rotate logs. The worker's health check
+  watches a file its 5-minute heartbeat refreshes. Caddy's access log drops query strings,
+  `Authorization` and cookies.
+- **VM setup** (`bootstrap-vm.sh`): Ubuntu 24.04 on an Oracle Always Free Ampere VM in London:
+  updates and automatic security updates, Docker, a `deploy` user with key-only SSH, no root or
+  password login, fail2ban, and a host firewall open only on 22, 80 and 443.
+- **Deploys** (`deploy.yml`, `deploy.sh`): after CI passes on `main`, the arm64 images are built
+  once, tagged with the commit SHA and pushed to GHCR, then deployed to staging. Production is a
+  manual run of the same workflow (with required reviewers) that deploys an existing image.
+  `deploy.sh` pulls, migrates (and stops, leaving the running version, if that fails), starts
+  the new version, waits for `/health` and rolls back if it doesn't come up.
+- **Database**: Neon in London (pooled `DATABASE_URL`, direct `DIRECT_URL` for migrations and
+  backups), with migrations as the release step.
+- **Storage**: S3-compatible (Cloudflare R2 in the EU; SeaweedFS locally, started by
+  `pnpm db:up`). Private buckets for files and for backups. Uploads use presigned PUTs that fix
+  the content type and length (checked against a real S3 server: a wrong type or size gets 403).
+- **Backups**: the worker streams `pg_dump --format=custom` to the backups bucket at 02:15 UTC
+  (`postgres/<env>/YYYY/MM/…`) and deletes dumps older than `BACKUP_RETENTION_DAYS` (30) only
+  after a successful one. `pnpm backup run | list | restore` (or `node dist/cli/backup.js` on
+  the server) restores into `RESTORE_DATABASE_URL` and prints the migration and row counts; it
+  refuses to restore over the live database without `--overwrite-live --confirm <db>`.
+  **Restore tested** locally: backup → bucket → restore into an empty database → same data.
+- **Monitoring**: Sentry for the API and worker (errors only; events scrubbed of phone numbers,
+  codes, tokens, cookies, request bodies and user details; jobs that fail for good are
+  reported). A weekly worker check reads Neon compute usage and warns at 70% of the allowance.
+  Uptime monitoring of `/health` is an outside service (runbook §9).
+- **SMS**: Twilio for real texts (`SMS_PROVIDER=twilio`), through a Messaging Service (a UK
+  sender ID, and a number where sender IDs aren't allowed) or a single sender. Numbers are
+  masked in the logs, and only Twilio's error code and status are logged.
+
+### Backend (`apps/api`)
+- **Profile photo (A13)**: `POST /users/me/photo/upload-url` (JPEG, PNG or WebP, up to 2 MB;
+  rate-limited as `file_upload`), then `PUT /users/me/photo` to confirm (the file is claimed
+  only once), and `DELETE /users/me/photo`.
+  The confirm step reads the stored object back and refuses it if its size or real file type
+  differs from what was announced. `GET /users/me` returns a signed `photoUrl` valid for an
+  hour. Old photos are deleted from storage.
+- **Export** (`GET /admin/users/:id/export`): everything held about one person as JSON
+  (profile, roles, photo details, enrolments, instructor groups, classes hosted, sessions,
+  devices, notifications and more). No tokens, code hashes or hashed IPs. Audited as
+  `user.data_exported`.
+- **Erasure** (`POST /admin/users/:id/erase`): only for deactivated or rejected accounts
+  (otherwise 422 `ERASE_NOT_ALLOWED`). Removes the name, phone number, status reason, devices,
+  sessions, push tokens, notifications and photo; the row stays with `erased_at` and a `+999…`
+  placeholder number so classes and the audit log still point at an anonymous account. Audited
+  as `account.erased` without personal data. Migration `20261209100000_phase8_erasure`.
+- **Retention** (platform settings, admin-editable): notifications 365 days (30–1825),
+  sessions 90 (30–730), security events 365 (90–1825), rejected applicants 180 (30–730). The
+  daily cleanup applies them: it deletes old notifications, sessions and security events (the
+  append-only trigger allows this only for the cleanup), erases rejected applicants after the
+  period, and deletes abandoned or removed uploads from storage.
+- **New env**: `DEPLOY_ENV`, `TWILIO_*`, `STORAGE_PROVIDER`, `S3_*`, `BACKUP_*`, `SENTRY_*`,
+  `NEON_*`, plus `RESTORE_DATABASE_URL` for the restore CLI. All in ENVIRONMENT.md.
+
+### Mobile (`apps/mobile`)
+- **Profile photo**: tap the photo or the Photo row → take a photo, choose one, or remove it
+  (with a confirmation). The image is shrunk to 1024 px, its GPS block is emptied before upload,
+  and the type and size are checked on the phone. The header shows a spinner while uploading
+  and keeps the initials if the image fails to load. iOS camera and photo-library texts added.
+- **Privacy notice**: a readable screen at `/privacy`, linked from the phone (sign-in) screen
+  and Settings → About, open before signing in. The same text is served at
+  `https://<api-domain>/privacy` for the store listings.
+- **Admin**: user details have a "Personal data" section with **Export data** (shares a
+  `musa-data-<id>-<date>.json` file) and **Erase personal data** (confirmed). Erased accounts
+  show "Personal data erased" in the list, and their details are read-only. Platform settings
+  have a "Data retention" section.
+- **Sentry**: on when `SENTRY_DSN` is set in `config/<env>.json`; no user, request details or
+  screenshots, and numbers and codes masked in every message.
+- **Release signing**: `android/key.properties` (git-ignored, example provided) signs release
+  builds; without it they fall back to the debug key with a warning.
+- **Config**: staging and prod `API_BASE_URL` are now obvious placeholders until the domains
+  exist.
+
+### Checks
+- **API**: 161 unit tests pass (including Twilio, Sentry scrubbing, backup with a fake
+  `pg_dump`, the Neon check and the new env rules), and the integration suite including
+  `tests/integration/privacy.test.ts` (15 tests: photo upload rules, export, erasure, retention
+  cleanup). Lint, typecheck and the OpenAPI contract are up to date.
+- **Docker, run locally**: both images build; the migrate image migrates an empty database;
+  the API and worker start as non-root with health checks passing; the worker schedules the
+  backup; a backup goes to the bucket and restores; the restore guard refuses the live
+  database; the server compose file and Caddyfile validate.
+- **Mobile**: 170 tests pass (`test/features/privacy_flow_test.dart` adds 14: photo
+  add/change/remove and errors, the privacy notice before and after sign-in, export and erase,
+  retention settings, GPS stripping and Sentry scrubbing). `flutter analyze` and `dart format`
+  are clean, and the debug APK builds.
+- **Not done here** (needs accounts or devices): creating Neon, R2, Twilio, Firebase, Sentry,
+  Oracle, GitHub environments and store listings; the first real deploy; real texts to UK and
+  Bangladeshi numbers; TestFlight and Play internal testing; the beta checklist on four phones.
+
+### What is left of Phase 8 (only you can do these)
+All of it needs an account, a server or a phone. Do them in this order; the step-by-step is in
+[DEPLOYMENT_RUNBOOK.md](DEPLOYMENT_RUNBOOK.md).
+
+1. Accounts and services: Neon (§1), Cloudflare R2 (§2), Twilio (§3), Firebase (§4), Sentry (§5).
+2. Oracle VM, DNS and GitHub environments (§6–§7), then push the repository to GitHub so CI and
+   `deploy.yml` can run for the first time.
+3. First staging deploy (§8), uptime monitor (§9), and the dated **restore test** on the real
+   database (§10).
+4. Fill in the privacy notice (legal name, address, contact, ICO number) and have it reviewed.
+5. TestFlight and Play internal testing (§11; needs the Apple Developer and Google Play accounts).
+6. Run [BETA_CHECKLIST.md](BETA_CHECKLIST.md) on 2 Android and 2 iPhones from the UK and
+   Bangladesh (§12). Phase 8 exits when the client approves the non-video platform.
+
+
+## Phase 9: LiveKit feasibility spike (built; device results and the budget decision outstanding)
+
+Full write-up: [LIVEKIT_SPIKE.md](LIVEKIT_SPIKE.md). Proposed hosting decision:
+[ADR-010](decisions/ADR-010-video-hosting.md).
+
+**This phase is not finished.** Its exit needs a real Android phone and a real iPhone/iPad
+sharing their screen to another device, and the client approving the video hosting. Neither has
+happened (no phones, Mac or client decision here). Per plan.md §6, Phase 10 must not start until
+both are done.
+
+### Done and tested here
+- **Local LiveKit server**: `pnpm db:up` also starts LiveKit 1.13.11 (`ws://localhost:7880`,
+  config in `infra/docker/livekit/livekit.yaml`; ports 7880/7881 TCP, 7882 UDP). Set
+  `LIVEKIT_NODE_IP` to the computer's LAN address for a real phone.
+- **API**: `livekit-server-sdk` 2.20.2. A throwaway token route where the server chooses the room,
+  identity and grants from the account's roles (hosts may share a screen; students camera and
+  microphone only; a client-sent role, room or identity is ignored), and a signed webhook receiver
+  (raw body, SDK signature check, 5-minute freshness, duplicate ids acknowledged once, bad
+  signature → `401` + security event). Routes exist only with `LIVEKIT_SPIKE_ENABLED=true` and the
+  API refuses to start with it on in production. New env: `LIVEKIT_URL`, `LIVEKIT_API_KEY`,
+  `LIVEKIT_API_SECRET`, `LIVEKIT_SPIKE_ENABLED` (ENVIRONMENT.md §1.4).
+- **Verified against the real server**: signed `room_started`, `participant_joined/left` and
+  `track_published/unpublished` webhooks from LiveKit were received and verified by the API (13
+  events, none rejected).
+- **Mobile**: `livekit_client` 2.15.0 (+ `flutter_webrtc`, `flutter_background`). A dev-only spike
+  screen (gallery → video icon): connect, camera, microphone, screen share, adaptive stream +
+  dynacast + simulcast, an instructor-focused layout (shared screen large, others in a strip) and a
+  summary of the decoded resolution and frame rate. Android permissions and the media-projection
+  foreground service are in the debug and profile manifests only.
+- **Load test (LiveKit CLI, local Docker)**: 1 video publisher to 10 subscribers: no loss, about
+  1.3 Mbps per viewer. 100 subscribers with 1 video + 5 audio publishers: every track delivered, no
+  errors. **The loss seen with 50 and 100 subscribers (7–11%) comes from running the generator and
+  server on one laptop and is not a capacity result** (details and caveats in LIVEKIT_SPIKE.md §4).
+- **Budget model**: pricing read on 2026-12-10, cost table by class hours and bitrate. Bandwidth, not
+  minutes, drives cost on the Ship plan.
+
+### Not done (needs devices, a Mac or the client)
+- Screen share on a real Android phone and a real iPhone/iPad; the per-device table in
+  LIVEKIT_SPIKE.md §5.3 is blank.
+- **iOS Broadcast Upload Extension**: the files are in `apps/mobile/ios/BroadcastExtension/` with a
+  README, but not added to the Xcode project (needs Xcode on a Mac and the Apple Developer account).
+  Nothing iOS-specific has been built.
+- Decoded video with 10+ real participants on a phone; a load test from a second machine (Phase 12).
+- Client approval of the video hosting and their classes-per-month figure (ADR-010 is Proposed).
+- Effective Android `minSdk` to record in the spike write-up (§5.4).
+
+### Checks
+- API: 176 unit tests and 201 integration tests pass (25 new for LiveKit). The full
+  integration run found one Phase 8 test that depended on today's date (the retention cleanup test moved
+  a fixed-date test clock 2 days while the database stamps real time); it is fixed. Lint, typecheck and `prettier --check` pass.
+- Mobile: 170 tests pass; `flutter analyze` is clean; the debug APK builds (minSdk 24); the merged debug manifest
+  has the screen-share service and no battery-optimisation permission. The release merge could not run offline.
+- Design pass: the spike screen is throwaway and dev-only; it uses the design system's components
+  and tokens but did not get the design-skills review that real screens get (that is Phase 10's
+  rebuilt room).
+
+## Launch splash (dark artwork)
+
+The client supplied dark splash artwork (`assets/splashLogo.png`, a badge on black, with a mock-up
+showing "LEARN • PRACTICE • PASS" and a thin progress bar). It replaces the earlier light splash.
+- **Native launch screen** (`flutter_native_splash`, Android, Android 12+ and iOS): pure black in
+  light and dark mode, with the artwork centred at 270 dp wide. Assets come from
+  `tool/make_splash_assets.py`; `tool/make_brand_assets.py` no longer touches the splash files.
+- **In-app `SplashScreen`** (`lib/features/auth/splash_screen.dart`): the same black, artwork, size and
+  position (so there is no jump at the hand-off), the tagline below and a thin indeterminate bar near
+  the bottom. The bar stands still with reduce motion, and screen readers hear "Signing you in".
+  The "Couldn't connect" state is an ordinary themed screen.
+- **Design.md deviation, on purpose:** the splash is black in both themes (Design.md's canvas is
+  #F5F5F7). It is a brand moment and the artwork only works on black. Everything after it follows
+  the normal theme.
+- **Not seen on a phone or emulator.** Layout is covered by widget tests (`test/features/splash_test.dart`);
+  the native launch screens were generated but the app was not run. Check the hand-off from the native
+  screen to the in-app one on a real device, and that the status-bar icons are readable on the black
+  native screen on a phone set to light mode (they follow the phone's theme until Flutter draws).
 
 ## Decisions to confirm
 
@@ -298,8 +725,8 @@ Backend only; the mobile app is unchanged.
 | Dark palette | Proposed values in `apps/mobile/lib/core/theme/tokens/primitives.dart`, all checked for WCAG AA (text ≥ 6.3:1, input borders 5.2:1, status text ≥ 7.2:1). Review them in the gallery's Theme section; sign-off needed before Phase 3 (plan.md §9 Q8). |
 | App name | Launcher label is "Musa Theory". The logo says "Musa Driving Theory **Training** Center"; the docs say "**Practice** Center". Confirm the official name. |
 | App IDs | Android `com.musadrivingtheory.musa_theory` and the matching iOS bundle ID are placeholders. Confirm before the first store upload (Phase 8). |
-| Small logo | The badge's lettering is unreadable at launcher size and in notifications. A simplified mark would read better there; Android notification icons must be a single-colour silhouette, so Phase 7 needs one anyway. |
-| Join codes | See ADR-007 (before Phase 6). |
+| Small logo | The badge's lettering is unreadable at launcher size and in notifications. Phase 7 uses a plain bell silhouette as the Android notification icon for now; a simplified brand mark would be better there. |
+| Join codes (A2) | ADR-007 is unconfirmed. Phase 6 uses its proposed defaults: a code is made with each class; the class's instructors and admins can make a new code (the old one stops working); only admins can revoke; students never see a code in the app, only type it. Wrong-code limits are 5 per person per class and 100 per class in 15 minutes. |
 | Token lifetimes | See ADR-006 (before release). |
 | Rate-limit values | Starting values in `apps/api/src/config/rate-limits.ts`, for example 5 OTP requests per phone per hour and 10 per day. Tune them against real usage before release. |
 | School contact details | Settings → Help says "speak to your instructor or the school office" because the docs give no phone number or email. The blocked screens also say "contact the school". Add the real details once the client provides them. |
@@ -311,24 +738,43 @@ Backend only; the mobile app is unchanged.
 
 | Item | Notes |
 | --- | --- |
-| CI not yet run | The workflow is written but the repo has no GitHub remote yet. |
+| CI and deploys not yet run | The CI and deploy workflows are written but the repo has no GitHub remote yet. The deploy workflow and `deploy.sh` have not run yet; the images, compose file and Caddyfile they use were tested locally. |
 | Logo vs monochrome UI | The logo is used as an image only; its colours don't enter the UI palette. |
 | Local PostgreSQL port | Docker PostgreSQL runs on **5433**, because a PostgreSQL install on this machine already uses 5432. |
 | Accessible colours | Design.md's semantic colours fail 4.5:1 as text on their soft backgrounds, its border colour fails 3:1 on inputs, and its tertiary grey fails as hint text. Darker `*Text` variants, a stronger input border, and secondary-grey hints are used instead. |
-| Native flavours | Separate dev/staging/prod app IDs and icons on one phone are deferred to Phase 8. |
+| Native flavours | Separate dev/staging/prod app IDs and icons are still deferred: one app ID for all environments, so a phone holds either the staging or the production build. |
 | Attendance rules | Assumption A4 needs the client's confirmation before Phase 11. |
-| No SMS in production yet | Production defaults to `SMS_PROVIDER=none`: the API starts and logs an error, and sign-in codes return `503` until a real provider is added (plan.md A7, Phase 8). |
+| SMS needs the Twilio account | Twilio is built in (Phase 8). Until `TWILIO_*` is set on a server, production runs with `SMS_PROVIDER=none`: sign-in codes return `503`. |
 | Dev mailbox is in memory | Texts in `GET /api/v1/dev/sms` are lost on restart and are per process. Dev and test only. |
 | Lost refresh reply | If a refresh reply is lost, the next refresh uses the old token, which looks like reuse (ADR-006). The session ends and the person signs in again with a code. |
-| Android SMS autofill | The code field uses the one-time-code autofill hint (iOS Messages, and Android autofill services). The Android SMS Retriever / User Consent API isn't used; it needs the app's hash in the text and comes with the real SMS provider (Phase 8). |
+| Android SMS autofill | The code field uses the one-time-code autofill hint (iOS Messages, and Android autofill services). The Android SMS Retriever / User Consent API isn't used: it needs the app's signing hash in the text, which is only known once the Play upload key exists. |
 | Offline launch | With no connection at launch, the app shows "Couldn't connect" and a retry instead of opening. Tokens are kept. |
 | Desktop dev builds | Windows and macOS development builds report their platform as `WEB` (the API accepts Android, iOS and Web). |
 | Pending users have no Settings | The waiting screen offers only "Check status" and "Sign out". The theme follows the saved choice, or the phone's setting by default. |
-| Join-code rules | The "one active code per meeting" index and the rotate policy wait for A2 (Phase 6). |
-| Outbox not dispatched | Events are written and queued, but nothing processes the `outbox` queue or re-sends stuck rows yet (Phase 7). |
+| No Firebase project yet | Pushes run end to end in development with `PUSH_PROVIDER=log` (written to the API log) and in tests through fakes. Real pushes need a Firebase project: `FCM_SERVICE_ACCOUNT_JSON` on the API and the `FIREBASE_*` keys in `apps/mobile/config/<env>.json`. Without them, notifications still appear in the in-app list. |
+| iOS push needs the Apple account | The Push Notifications capability and an APNs key uploaded to Firebase come with the Apple developer account (Phase 8). Until then iOS gets in-app notifications only. |
+| Retention defaults need sign-off | The cleanup job applies the retention settings (Phase 8). The defaults (365/90/365/180 days) are proposals; confirm them with the client and match the privacy notice. |
+| Opening the phone's settings | When notifications are turned off, the app explains where to turn them on but can't open the phone's settings page (that needs another plugin). |
+| Reminders and settings changes | Changing the reminder offsets re-plans reminders for classes in the next 7 days at once; later classes pick the change up from the sweep. |
 | Append-only is not tamper-proof | The trigger stops the app from editing audit rows. It doesn't stop the database owner, who can drop the trigger. |
-| Pre-existing format warning | `prettier --check` flags `.github/modernize/.runtime/agent-hooks/guardModernizeDelegation.mjs`, which isn't part of this project's code. Add `.github/modernize/` to `.prettierignore` or delete the folder. |
 | pg warning in course tests | Some course integration tests log a `client.query() when the client is already executing a query` deprecation warning from `pg`. Prisma's pg adapter loads relations in parallel inside a transaction; results are correct. Revisit when the adapter changes. |
 | Group search | Searching groups matches the group's name only, not its course's name. |
 | Removed students in the app | The API keeps removed enrolments and lists them with `status=ALL`, but the app shows only current students. |
-| Classes tabs | The student and instructor Classes tabs are still placeholders until the timetable (Phase 6). |
+| Join check reveals a class exists | Anyone signed in who has a class's ID gets an answer from `POST /meetings/:id/join` (404 only if it doesn't exist). Someone outside the group without a valid code is told the code is wrong, not that they aren't in the group. |
+| Archiving a group | Archiving a group or course doesn't cancel its scheduled classes; they are hidden from students and instructors. Cancel them first, or add cascading cancellation later. |
+| Capacity | "Full" counts open attendance sessions, which don't exist until video and attendance (Phases 10–11). Until then no class is ever full. |
+| Lock and ban | Locked classes and per-class bans are checked, but nothing sets them yet except the database (Phase 11 moderation). |
+| Platform settings | `videoEnabled` (off) and `meetingCapacityDefault` (150) are read from `platform_settings` with these defaults; there is no settings screen until Phase 7. |
+| Code shown once | A host who loses a code must make a new one, which stops the old one for everyone. |
+| Clock-change hours | A class can't start in the hour the clocks go forward (the form says so). For the repeated hour in October, the first (BST) one is used. |
+| Privacy text is a draft | The privacy notice (app screen and `infra/deployment/site/privacy.html`) needs the legal name, address, privacy contact and ICO number filled in, and a legal review, before beta. |
+| iOS builds need the Apple account | TestFlight, the iOS push key and signing wait for the Apple Developer account and a Mac. Nothing iOS-specific has been built or run on a device in this phase. |
+| Images built under emulation | GitHub's runners are x86, so the arm64 images for the Ampere VM are built with QEMU, which is slow. Switch to an arm64 runner if that becomes a problem. |
+| One database role | The app and migrations use the same Neon role (the branch owner). A separate least-privilege runtime role is a later hardening step. |
+| Export is admin-only | People can't download their own data in the app; a subject access request goes through an admin, who uses Export. |
+| Local images | The Phase 8 Docker test left `musa-api:local` and `musa-migrate:local` (about 2.4 GB) on the development machine. Remove them with `docker image rm musa-api:local musa-migrate:local` when not needed. |
+| LiveKit spike is throwaway | The token route, the in-memory webhook inbox and the spike screen are replaced in Phases 10 and 11. The spike room is one fixed room for everyone. |
+| Android foreground service | The spike uses `flutter_background` for the screen-share service; decide in Phase 10 whether to keep it or write a small purpose-built service (Play foreground-service declaration, Phase 12). |
+| Gradle Kotlin-plugin warning | `flutter_background` and `flutter_webrtc` use the older Kotlin Gradle plugin; Flutter warns future versions may refuse them. Check on each Flutter upgrade. |
+| Local LiveKit image | `livekit/livekit-server` and `livekit/livekit-cli` images (a few hundred MB) are now on the development machine. |
+| Debug cleartext | Android debug builds allow plain HTTP/WS to any address (LAN testing of the spike). Release builds are unchanged. |

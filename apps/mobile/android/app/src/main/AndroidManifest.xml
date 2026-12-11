@@ -1,5 +1,14 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Android 13+: asked for after sign-in (lib/core/push). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- The flutter_background plugin (Phase 9 screen-share spike) adds this to every build.
+         We never ask to be exempt from battery optimisation and Google Play restricts it,
+         so strip it from the merged manifest. -->
+    <uses-permission
+        android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
+        tools:node="remove" />
     <application
         android:label="Musa Theory"
         android:name="${applicationName}"
@@ -26,6 +35,14 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Pushes (Phase 7): the channel MainActivity creates, and a
+             white silhouette icon for the status bar. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="classes" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_notification" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

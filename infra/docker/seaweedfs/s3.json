@@ -1,0 +1,14 @@
+{
+  "identities": [
+    {
+      "name": "musa_local",
+      "credentials": [
+        {
+          "accessKey": "musa_local_only",
+          "secretKey": "musa_local_only_storage_secret"
+        }
+      ],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

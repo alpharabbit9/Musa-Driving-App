@@ -125,6 +125,21 @@ Guardrails:
 - **Live meeting room (Phase 10+):** video tiles are platform textures that may not capture cleanly into an image. Inside the meeting room the quick toggle is hidden; if the theme changes there (e.g. System mode), it uses a cross-fade instead of the circle.
 - Accessibility: the toggle has a semantic label ("Dark mode, on/off"), a 44 px tap target, and the change is announced to screen readers.
 
+### 2.7 Environment variables: always tell the product owner (product owner instruction, 2026-12-09)
+
+Whenever work **adds, renames, removes or newly needs** an environment variable, build-time value or secret file, say so in the reply to the product owner, in the same turn. This covers API `.env` files, `apps/mobile/config/*.json` (`--dart-define`), CI/CD and server secrets, and key files (Firebase service account, Android keystore, APNs key). A note in a code comment or in `docs/STATUS.md` alone is not enough.
+
+For each one, give specific instructions:
+
+1. **Name** of the variable or file, and what it is for.
+2. **Where it goes:** the exact file or dashboard, and which environments (local, test, CI, staging, production).
+3. **How to get the value:** the command that generates it, or the step-by-step path in the provider's console.
+4. **Format and an example** placeholder, never a real value.
+5. **Required or optional**, the default, and what stops working without it.
+6. **Secret or not**, and how to keep it out of git.
+
+In the same change, update `apps/api/.env.example`, `apps/api/.env.test`, the CI workflow, `apps/mobile/config/*.json` and the environment validation (`apps/api/src/config/env.ts`) wherever they apply. Real secret values are never written into the repository or pasted into chat; the product owner enters them.
+
 ---
 
 ## 3. Architecture at a glance

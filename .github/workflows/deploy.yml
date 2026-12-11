@@ -1,0 +1,166 @@
+name: Deploy
+
+# plan.md Phase 8: build the API image once per commit on main, deploy it to staging
+# automatically when CI passes, and promote the same image to production by hand.
+#
+# Setup (docs/DEPLOYMENT_RUNBOOK.md §7): GitHub → Settings → Environments → `staging` and
+# `production` (production with required reviewers), each with these secrets:
+#   SSH_HOST         the VM's public IP or hostname
+#   SSH_PRIVATE_KEY  the `deploy` user's private key (ed25519)
+#   SSH_KNOWN_HOSTS  the line from `ssh-keyscan -t ed25519 <host>`
+# The server's own settings live in /opt/musa/.env on each VM, never in GitHub.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Where to deploy
+        type: choice
+        options: [staging, production]
+        default: production
+      sha:
+        description: Commit to deploy (its image must already be built). Empty = latest main.
+        type: string
+        required: false
+
+concurrency:
+  group: deploy-${{ github.event.inputs.environment || 'staging' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY: ghcr.io
+  # GHCR names must be lower case.
+  IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}
+
+jobs:
+  build:
+    name: Build images
+    # After a green CI run on main; manual runs reuse an existing image.
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      sha: ${{ steps.meta.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - id: meta
+        run: |
+          echo "sha=${{ github.event.workflow_run.head_sha }}" >> "$GITHUB_OUTPUT"
+          echo "prefix=$(echo '${{ env.IMAGE_PREFIX }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
+      # The Oracle Always Free VM is ARM (Ampere A1).
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Runtime image (API and worker)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          target: runtime
+          platforms: linux/arm64
+          push: true
+          build-args: GIT_SHA=${{ steps.meta.outputs.sha }}
+          tags: |
+            ${{ steps.meta.outputs.prefix }}/musa-api:${{ steps.meta.outputs.sha }}
+            ${{ steps.meta.outputs.prefix }}/musa-api:main
+          cache-from: type=gha,scope=runtime
+          cache-to: type=gha,scope=runtime,mode=max
+
+      - name: Migrate image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          target: migrate
+          platforms: linux/arm64
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.prefix }}/musa-migrate:${{ steps.meta.outputs.sha }}
+            ${{ steps.meta.outputs.prefix }}/musa-migrate:main
+          cache-from: type=gha,scope=migrate
+          cache-to: type=gha,scope=migrate,mode=max
+
+  deploy:
+    name: Deploy to ${{ github.event.inputs.environment || 'staging' }}
+    needs: build
+    # Runs after a build, or on its own for a manual promotion.
+    if: always() && (needs.build.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.build.result == 'skipped'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: ${{ github.event.inputs.environment || 'staging' }}
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.build.outputs.sha || github.event.inputs.sha || github.sha }}
+          sparse-checkout: infra/deployment
+
+      - id: target
+        run: |
+          sha="${{ needs.build.outputs.sha || github.event.inputs.sha }}"
+          if [ -z "$sha" ]; then sha="$(git rev-parse HEAD)"; fi
+          prefix="$(echo '${{ env.IMAGE_PREFIX }}' | tr '[:upper:]' '[:lower:]')"
+          echo "api=${prefix}/musa-api:${sha}" >> "$GITHUB_OUTPUT"
+          echo "migrate=${prefix}/musa-migrate:${sha}" >> "$GITHUB_OUTPUT"
+          echo "Deploying ${sha}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: SSH setup
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
+
+      - name: Copy compose files
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+        run: |
+          scp -q infra/deployment/docker-compose.yml infra/deployment/Caddyfile \
+            infra/deployment/deploy.sh "deploy@${SSH_HOST}:/opt/musa/"
+          scp -q infra/deployment/site/* "deploy@${SSH_HOST}:/opt/musa/site/"
+
+      - name: Deploy
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # The job token can pull the private images while this job runs; logged out after.
+          echo "$GHCR_TOKEN" | ssh "deploy@${SSH_HOST}" \
+            "docker login ghcr.io -u '${{ github.actor }}' --password-stdin >/dev/null"
+          status=0
+          ssh "deploy@${SSH_HOST}" \
+            "chmod +x /opt/musa/deploy.sh && /opt/musa/deploy.sh '${{ steps.target.outputs.api }}' '${{ steps.target.outputs.migrate }}'" \
+            || status=$?
+          ssh "deploy@${SSH_HOST}" "docker logout ghcr.io >/dev/null" || true
+          exit $status
+
+      - name: Clean up
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519

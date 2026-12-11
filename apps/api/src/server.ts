@@ -5,13 +5,16 @@ import { EnvValidationError, loadEnv } from './config/env.js';
 import { createRedis, redisReadinessCheck } from './infrastructure/cache/redis.js';
 import { createDatabase, databaseReadinessCheck } from './infrastructure/database/prisma.js';
 import { createLogger } from './infrastructure/logger/logger.js';
+import { createErrorReporter } from './infrastructure/monitoring/error-reporter.js';
 import { BullMqOutboxPublisher, type OutboxJobData } from './infrastructure/outbox/outbox.js';
 import { defaultJobOptions, queueConnection, QueueName } from './infrastructure/queue/queues.js';
+import { BullMqMeetingScheduler } from './modules/meetings/meeting-lifecycle.js';
 import { registerGracefulShutdown } from './shared/lifecycle/shutdown.js';
 
 async function main(): Promise<void> {
   const env = loadEnv();
   const logger = createLogger(env, { process: 'api' });
+  const errorReporter = createErrorReporter(env, 'api');
 
   const db = createDatabase(env.DATABASE_URL);
   const redis = createRedis(env.REDIS_URL);
@@ -27,12 +30,19 @@ async function main(): Promise<void> {
     defaultJobOptions,
   });
 
+  // Delayed jobs for meetings (auto-end safety net), processed by the worker's system queue.
+  const systemQueue = new Queue(QueueName.SYSTEM, {
+    connection: queueConnection(env.REDIS_URL),
+    defaultJobOptions,
+  });
+
   const services = createApiServices({
     env,
     db,
     redis,
     logger,
     outboxPublisher: new BullMqOutboxPublisher(outboxQueue),
+    meetingScheduler: new BullMqMeetingScheduler(systemQueue),
   });
 
   const app = createApp({
@@ -40,11 +50,20 @@ async function main(): Promise<void> {
     logger,
     readinessChecks: [databaseReadinessCheck(db), redisReadinessCheck(redis)],
     services,
+    errorReporter,
   });
 
   const server = app.listen(env.PORT, env.HOST, () => {
     logger.info(
-      { port: env.PORT, host: env.HOST, docs: env.API_DOCS_ENABLED, sms: services.sms.name },
+      {
+        port: env.PORT,
+        host: env.HOST,
+        deploy: env.DEPLOY_ENV,
+        docs: env.API_DOCS_ENABLED,
+        sms: services.sms.name,
+        photos: services.photos.available,
+        sentry: errorReporter.enabled,
+      },
       'API listening',
     );
   });
@@ -62,8 +81,10 @@ async function main(): Promise<void> {
         }),
     },
     { name: 'outbox-queue', run: () => outboxQueue.close() },
+    { name: 'system-queue', run: () => systemQueue.close() },
     { name: 'redis', run: () => redis.quit() },
     { name: 'database', run: () => db.$disconnect() },
+    { name: 'sentry', run: () => errorReporter.flush() },
   ]);
 }
 

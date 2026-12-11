@@ -134,6 +134,9 @@ export const ProfileSchema = z
     roles: z.array(RoleSchema),
     createdAt: isoDateTime,
     approvedAt: isoDateTime.nullable(),
+    photoUrl: z.url().nullable().meta({
+      description: 'Signed URL for the profile photo, valid for an hour. Null without one.',
+    }),
   })
   .meta({ id: 'Profile' });
 

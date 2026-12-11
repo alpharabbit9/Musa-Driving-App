@@ -74,5 +74,15 @@
 		</array>
 		<key>UIStatusBarHidden</key>
 		<false/>
+		<key>NSCameraUsageDescription</key>
+		<string>Take a profile photo, and show your camera in live classes.</string>
+		<key>NSMicrophoneUsageDescription</key>
+		<string>Let your instructor and class hear you in live classes.</string>
+		<key>NSPhotoLibraryUsageDescription</key>
+		<string>Choose a profile photo from your photos.</string>
+		<key>UIBackgroundModes</key>
+		<array>
+			<string>remote-notification</string>
+		</array>
 	</dict>
 </plist>

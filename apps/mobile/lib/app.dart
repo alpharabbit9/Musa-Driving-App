@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/push/push_coordinator.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
@@ -12,7 +13,10 @@ class MusaApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Registers this phone for pushes and handles them (Phase 7).
+    ref.watch(pushCoordinatorProvider);
     return MaterialApp.router(
+      scaffoldMessengerKey: ref.watch(appMessengerKeyProvider),
       title: 'Musa Theory',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),

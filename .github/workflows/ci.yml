@@ -39,6 +39,7 @@ jobs:
     env:
       CI: 'true'
       NODE_ENV: test
+      DEPLOY_ENV: test
       LOG_LEVEL: silent
       DATABASE_URL: postgresql://musa:musa_ci_only@localhost:5432/musa_test
       DIRECT_URL: postgresql://musa:musa_ci_only@localhost:5432/musa_test
@@ -47,7 +48,11 @@ jobs:
       IDENTIFIER_HASH_SECRET: ci_test_only_identifier_hash_secret_not_real
       REFRESH_TOKEN_HASH_SECRET: ci_test_only_refresh_token_hash_secret_not_real
       OTP_HASH_SECRET: ci_test_only_otp_hash_secret_not_for_real_use
+      JOIN_CODE_HASH_SECRET: ci_test_only_join_code_hash_secret_not_real_use
       SMS_PROVIDER: dev_mailbox
+      PUSH_PROVIDER: log
+      STORAGE_PROVIDER: none
+      BACKUP_ENABLED: 'false'
 
     steps:
       - uses: actions/checkout@v5

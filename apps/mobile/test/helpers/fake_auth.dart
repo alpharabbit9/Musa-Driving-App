@@ -13,6 +13,11 @@ import 'package:musa_theory/core/network/api_client.dart';
 import 'package:musa_theory/core/network/app_failure.dart';
 import 'package:musa_theory/core/storage/secure_storage.dart';
 import 'package:musa_theory/core/theme/theme_controller.dart';
+import 'package:musa_theory/features/meetings/data/meetings_api.dart';
+import 'package:musa_theory/features/notifications/data/notifications_api.dart';
+
+import 'fake_meetings.dart';
+import 'fake_notifications.dart';
 
 import 'pump.dart';
 
@@ -208,10 +213,14 @@ Future<void> settle() async {
 
 extension PumpRealApp on WidgetTester {
   /// The real app (router, guards, theme) over a fake API and keystore.
+  /// Classes come from [meetings] (an empty fake by default), since every
+  /// Home screen lists the next ones; the bell's count from [notifications].
   Future<void> pumpMusaApp(
     FakeAuthApi api,
     FakeSecureStore store, {
     List<Override> overrides = const [],
+    FakeMeetingsApi? meetings,
+    FakeNotificationsApi? notifications,
   }) async {
     final preferences = await testPreferences();
     await pumpWidget(
@@ -220,6 +229,10 @@ extension PumpRealApp on WidgetTester {
           appConfigProvider.overrideWithValue(testConfig),
           sharedPreferencesProvider.overrideWithValue(preferences),
           ...authOverrides(api, store),
+          meetingsApiProvider.overrideWithValue(meetings ?? FakeMeetingsApi()),
+          notificationsApiProvider.overrideWithValue(
+            notifications ?? FakeNotificationsApi(),
+          ),
           ...overrides,
         ],
         child: const MusaApp(),

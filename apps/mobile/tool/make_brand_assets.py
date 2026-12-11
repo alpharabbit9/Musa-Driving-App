@@ -64,8 +64,8 @@ canvas(1024, 940, (255, 255, 255, 255)).convert("RGB").save(out / "app_icon.png"
 # Android adaptive icon foreground: the badge inside the 66/108 safe zone.
 canvas(1024, 620).save(out / "app_icon_foreground.png", optimize=True)
 
-# Android 12+ splash icon: 1152px canvas, content inside a 768px circle.
-canvas(1152, 740).save(out / "splash_android12.png", optimize=True)
+# The splash artwork (splash_logo.png, splash_android12.png) comes from the client's separate dark
+# artwork: python tool/make_splash_assets.py ../../assets/splashLogo.png assets/branding
 
 for f in sorted(out.iterdir()):
     print(f.name, Image.open(f).size, f"{f.stat().st_size // 1024} KB")

@@ -12,6 +12,7 @@ import {
 import { NotFoundError, UnprocessableError } from '../../shared/errors/app-error.js';
 import { ErrorCode } from '../../shared/errors/error-codes.js';
 import { sortRoles } from '../auth/me.js';
+import type { ProfilePhotoService } from './profile-photo.service.js';
 
 /**
  * A person's name as they want it shown. Letters from any script (testers in Bangladesh),
@@ -40,6 +41,8 @@ export interface ProfileView {
   roles: RoleName[];
   createdAt: Date;
   approvedAt: Date | null;
+  /** Signed read URL for the profile photo, valid for an hour; null without a photo. */
+  photoUrl: string | null;
 }
 
 export interface RegistrationStatusView {
@@ -59,10 +62,20 @@ const profileSelect = {
   createdAt: true,
   approvedAt: true,
   roles: { select: { role: { select: { name: true } } } },
+  profilePhoto: { select: { storageKey: true } },
 } as const;
 
 export class UsersService {
-  constructor(private readonly deps: { db: Database; logger: AppLogger }) {}
+  constructor(
+    private readonly deps: { db: Database; logger: AppLogger; photos?: ProfilePhotoService },
+  ) {}
+
+  private async toProfile(user: ProfileRow): Promise<ProfileView> {
+    return toProfile(
+      user,
+      (await this.deps.photos?.readUrl(user.profilePhoto?.storageKey)) ?? null,
+    );
+  }
 
   async getProfile(userId: string): Promise<ProfileView> {
     const user = await this.deps.db.user.findUnique({
@@ -70,7 +83,7 @@ export class UsersService {
       select: profileSelect,
     });
     if (!user) throw new NotFoundError();
-    return toProfile(user);
+    return this.toProfile(user);
   }
 
   /** PATCH /users/me: only the name for now (a profile photo comes with file uploads). */
@@ -82,7 +95,7 @@ export class UsersService {
     return withTransaction(this.deps, async (tx) => {
       const before = await tx.user.findUnique({ where: { id: userId }, select: profileSelect });
       if (!before) throw new NotFoundError();
-      if (changes.name === undefined || changes.name === before.name) return toProfile(before);
+      if (changes.name === undefined || changes.name === before.name) return before;
 
       const after = await tx.user.update({
         where: { id: userId },
@@ -99,8 +112,8 @@ export class UsersService {
         metadata: { self: true },
         ...(requestId ? { requestId } : {}),
       });
-      return toProfile(after);
-    });
+      return after;
+    }).then((row) => this.toProfile(row));
   }
 
   async getRegistrationStatus(userId: string): Promise<RegistrationStatusView> {
@@ -151,7 +164,7 @@ export class UsersService {
   }
 }
 
-function toProfile(user: {
+interface ProfileRow {
   id: string;
   name: string | null;
   phoneE164: string;
@@ -159,7 +172,10 @@ function toProfile(user: {
   createdAt: Date;
   approvedAt: Date | null;
   roles: { role: { name: RoleName } }[];
-}): ProfileView {
+  profilePhoto: { storageKey: string } | null;
+}
+
+function toProfile(user: ProfileRow, photoUrl: string | null): ProfileView {
   return {
     id: user.id,
     name: user.name,
@@ -168,6 +184,7 @@ function toProfile(user: {
     roles: sortRoles(user.roles.map((entry) => entry.role.name)),
     createdAt: user.createdAt,
     approvedAt: user.approvedAt,
+    photoUrl,
   };
 }
 

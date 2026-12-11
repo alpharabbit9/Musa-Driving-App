@@ -300,6 +300,10 @@ void main() {
 
   group('profile and settings', () {
     Future<void> openSettings(WidgetTester tester) async {
+      // Tall enough that Settings builds every row, Sign out included.
+      tester.view.physicalSize = const Size(1200, 4800);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
       store.seedTokens();
       await tester.pumpMusaApp(api, store);
       await tapLabel(tester, 'Profile');

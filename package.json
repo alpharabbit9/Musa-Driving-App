@@ -17,7 +17,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "openapi": "pnpm --filter @musa/api openapi",
-    "db:up": "docker compose up -d postgres redis",
+    "db:up": "docker compose up -d postgres redis storage storage-init",
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter @musa/api prisma:migrate",
     "db:seed": "pnpm --filter @musa/api db:seed",

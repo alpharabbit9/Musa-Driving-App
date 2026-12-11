@@ -8,6 +8,21 @@ const valid = {
   IDENTIFIER_HASH_SECRET: 'b'.repeat(32),
   REFRESH_TOKEN_HASH_SECRET: 'c'.repeat(32),
   OTP_HASH_SECRET: 'd'.repeat(32),
+  JOIN_CODE_HASH_SECRET: 'e'.repeat(32),
+};
+
+const prod = { ...valid, NODE_ENV: 'production', DEPLOY_ENV: 'production' };
+const twilio = {
+  TWILIO_ACCOUNT_SID: `AC${'0'.repeat(32)}`,
+  TWILIO_AUTH_TOKEN: 'f'.repeat(32),
+  TWILIO_MESSAGING_SERVICE_SID: `MG${'1'.repeat(32)}`,
+};
+const s3 = {
+  S3_ENDPOINT: 'https://example-account.r2.cloudflarestorage.com',
+  S3_ACCESS_KEY_ID: 'example-access-key-id',
+  S3_SECRET_ACCESS_KEY: 'example-secret-access-key-value',
+  S3_FILES_BUCKET: 'musa-staging-files',
+  S3_BACKUPS_BUCKET: 'musa-staging-backups',
 };
 
 describe('loadEnv', () => {
@@ -69,6 +84,7 @@ describe('loadEnv', () => {
     const env = loadEnv({
       ...valid,
       NODE_ENV: 'production',
+      DEPLOY_ENV: 'staging',
       API_DOCS_ENABLED: 'true',
       LOG_PRETTY: 'true',
     });
@@ -95,12 +111,68 @@ describe('loadEnv', () => {
     expect(dev.SMS_PROVIDER).toBe('dev_mailbox');
     expect(dev.ALLOW_FICTIONAL_PHONES).toBe(true);
 
-    const production = loadEnv({ ...valid, NODE_ENV: 'production' });
+    const production = loadEnv({ ...valid, NODE_ENV: 'production', DEPLOY_ENV: 'production' });
     expect(production.SMS_PROVIDER).toBe('none');
     expect(production.ALLOW_FICTIONAL_PHONES).toBe(false);
 
+    expect(() => loadEnv({ ...prod, SMS_PROVIDER: 'dev_mailbox' })).toThrow(
+      /SMS_PROVIDER: dev_mailbox exposes sign-in codes/,
+    );
+  });
+
+  it('needs DEPLOY_ENV staging or production when NODE_ENV is production', () => {
+    expect(() => loadEnv({ ...valid, NODE_ENV: 'production' })).toThrow(/DEPLOY_ENV/);
+    expect(loadEnv(prod).DEPLOY_ENV).toBe('production');
+    expect(loadEnv(valid).DEPLOY_ENV).toBe('development');
+  });
+
+  it('uses Twilio in production when an account SID is set, and checks its settings', () => {
+    expect(loadEnv({ ...prod, ...twilio }).SMS_PROVIDER).toBe('twilio');
+    expect(() => loadEnv({ ...prod, ...twilio, TWILIO_MESSAGING_SERVICE_SID: undefined })).toThrow(
+      /TWILIO_/,
+    );
+    expect(
+      loadEnv({
+        ...prod,
+        ...twilio,
+        TWILIO_MESSAGING_SERVICE_SID: undefined,
+        TWILIO_FROM: 'MusaTheory',
+      }).SMS_PROVIDER,
+    ).toBe('twilio');
+    expect(() => loadEnv({ ...prod, ...twilio, TWILIO_ACCOUNT_SID: 'AC123' })).toThrow(
+      /TWILIO_ACCOUNT_SID/,
+    );
+    expect(() => loadEnv({ ...prod, SMS_PROVIDER: 'twilio' })).toThrow(/TWILIO_/);
+  });
+
+  it('turns storage on when an endpoint is set, and checks the bucket settings', () => {
+    expect(loadEnv(valid).STORAGE_PROVIDER).toBe('none');
+    const env = loadEnv({ ...valid, ...s3 });
+    expect(env.STORAGE_PROVIDER).toBe('s3');
+    expect(env.S3_REGION).toBe('auto');
+    expect(() => loadEnv({ ...valid, ...s3, S3_SECRET_ACCESS_KEY: undefined })).toThrow(
+      /S3_SECRET_ACCESS_KEY/,
+    );
     expect(() =>
-      loadEnv({ ...valid, NODE_ENV: 'production', SMS_PROVIDER: 'dev_mailbox' }),
-    ).toThrow(/SMS_PROVIDER: dev_mailbox exposes sign-in codes/);
+      loadEnv({ ...valid, ...s3, S3_FILES_BUCKET: undefined, S3_BACKUPS_BUCKET: undefined }),
+    ).toThrow(/S3_FILES_BUCKET/);
+  });
+
+  it('only allows backups with a backups bucket, and bounds their retention', () => {
+    expect(loadEnv({ ...valid, ...s3, BACKUP_ENABLED: 'true' })).toMatchObject({
+      BACKUP_ENABLED: true,
+      BACKUP_RETENTION_DAYS: 30,
+    });
+    expect(() => loadEnv({ ...valid, BACKUP_ENABLED: 'true' })).toThrow(/S3_BACKUPS_BUCKET/);
+    expect(() => loadEnv({ ...valid, ...s3, BACKUP_RETENTION_DAYS: '3' })).toThrow(
+      /BACKUP_RETENTION_DAYS/,
+    );
+  });
+
+  it('needs a Neon project id with a Neon API key', () => {
+    expect(() => loadEnv({ ...valid, NEON_API_KEY: 'n'.repeat(40) })).toThrow(/NEON_PROJECT_ID/);
+    expect(
+      loadEnv({ ...valid, NEON_API_KEY: 'n'.repeat(40), NEON_PROJECT_ID: 'example-project-123' }),
+    ).toMatchObject({ NEON_COMPUTE_HOURS_LIMIT: 100, NEON_USAGE_ALERT_PERCENT: 70 });
   });
 });

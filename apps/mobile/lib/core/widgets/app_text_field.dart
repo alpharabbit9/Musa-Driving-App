@@ -25,6 +25,8 @@ class AppTextField extends StatelessWidget {
     this.autofocus = false,
     this.obscureText = false,
     this.maxLength,
+    this.minLines,
+    this.maxLines = 1,
     this.onChanged,
     this.onSubmitted,
   });
@@ -50,6 +52,10 @@ class AppTextField extends StatelessWidget {
   final bool autofocus;
   final bool obscureText;
   final int? maxLength;
+
+  /// For longer text, e.g. a message: grows from [minLines] to [maxLines].
+  final int? minLines;
+  final int? maxLines;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
 
@@ -89,6 +95,8 @@ class AppTextField extends StatelessWidget {
           inputFormatters: inputFormatters,
           autofillHints: autofillHints,
           maxLength: maxLength,
+          minLines: minLines,
+          maxLines: maxLines,
           onChanged: onChanged,
           onSubmitted: onSubmitted,
           style: type.body,

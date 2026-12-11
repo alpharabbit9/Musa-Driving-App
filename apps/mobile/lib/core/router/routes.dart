@@ -52,6 +52,13 @@ abstract final class Routes {
   static String adminGroupEdit(String groupId) => '/admin/groups/$groupId/edit';
   static const adminInstructors = '/admin/instructors';
 
+  // Notifications management and platform settings (plan.md Phase 7).
+  static const adminAnnouncements = '/admin/announcements';
+  static const adminAnnouncementNew = '/admin/announcements/new';
+  static String adminAnnouncement(String announcementId) =>
+      '/admin/announcements/$announcementId';
+  static const adminPlatformSettings = '/admin/settings';
+
   /// Pickers return what was picked to the screen that pushed them.
   static const adminPickGroup = '/admin/pick/group';
   static String adminPickPerson(Role role) => Uri(
@@ -64,12 +71,49 @@ abstract final class Routes {
       '$instructorHome/groups/$groupId';
   static String studentGroup(String groupId) => '$studentHome/groups/$groupId';
 
+  // Classes (plan.md Phase 6). Students and instructors have them in their
+  // Classes tab; admins open them from Home. Detail, join and edit screens
+  // sit on top of the list.
+  static const adminClasses = '/admin/classes';
+
+  /// The list of classes for [role].
+  static String classes(Role role) => switch (role) {
+    Role.admin => adminClasses,
+    Role.instructor => instructorClasses,
+    Role.student => studentClasses,
+  };
+
+  static String classDetail(Role role, String meetingId) =>
+      '${classes(role)}/$meetingId';
+  static String classJoin(Role role, String meetingId) =>
+      '${classes(role)}/$meetingId/join';
+  static String classEdit(Role role, String meetingId) =>
+      '${classes(role)}/$meetingId/edit';
+
+  /// A new class: started now when [instant], otherwise scheduled.
+  static String classNew(Role role, {bool instant = false, String? groupId}) =>
+      Uri(
+        path: '${classes(role)}/new',
+        queryParameters: {if (instant) 'type': 'instant', 'groupId': ?groupId},
+      ).toString();
+
   /// Shared by every role, opened on top of the role's tabs.
   static const settings = '/settings';
+
+  /// The privacy notice: open to everyone, signed in or not (plan.md Phase 8).
+  static const privacy = '/privacy';
   static const editName = '/profile/name';
+  static const notificationSettings = '/settings/notifications';
+
+  /// The notification list, on top of [role]'s Home tab so classes opened
+  /// from it keep the bottom bar and Back returns to the list.
+  static String notifications(Role role) => '${homeFor(role)}/notifications';
 
   /// Developer-only component gallery (dev builds).
   static const gallery = '/dev/gallery';
+
+  /// Phase 9 LiveKit feasibility spike (dev builds; throwaway).
+  static const liveKitSpike = '/dev/livekit';
 
   /// The first tab of [role]'s shell.
   static String homeFor(Role role) => switch (role) {

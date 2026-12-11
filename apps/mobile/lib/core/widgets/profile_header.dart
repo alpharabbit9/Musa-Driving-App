@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/app_theme.dart';
 import '../theme/tokens/app_tokens.dart';
+import 'pressable_scale.dart';
 import 'status_pill.dart';
 
 /// Avatar, name, supporting line and an optional role/status pill
-/// (Design.md §7.7). Without a photo it shows the person's initials.
+/// (Design.md §7.7). Without a photo, or while it can't load, it shows the
+/// person's initials.
 class ProfileHeader extends StatelessWidget {
   const ProfileHeader({
     super.key,
@@ -13,6 +16,8 @@ class ProfileHeader extends StatelessWidget {
     this.subtitle,
     this.photo,
     this.pill,
+    this.onPhotoTap,
+    this.photoBusy = false,
   });
 
   final String name;
@@ -21,6 +26,12 @@ class ProfileHeader extends StatelessWidget {
   final String? subtitle;
   final ImageProvider? photo;
   final StatusPill? pill;
+
+  /// Makes the avatar a button (with a camera badge) to change the photo.
+  final VoidCallback? onPhotoTap;
+
+  /// A photo is uploading: the avatar shows progress and can't be tapped.
+  final bool photoBusy;
 
   static String initialsOf(String name) {
     final parts = name
@@ -39,7 +50,17 @@ class ProfileHeader extends StatelessWidget {
     final colors = context.colors;
     final type = context.type;
 
-    final avatar = SizedBox.square(
+    final initials = ColoredBox(
+      color: colors.surfaceTertiary,
+      child: Center(
+        child: Text(
+          initialsOf(name),
+          style: type.headline.copyWith(color: colors.textSecondary),
+        ),
+      ),
+    );
+
+    Widget avatar = SizedBox.square(
       dimension: AppSize.avatar,
       child: DecoratedBox(
         // Image outline: pure black/white at 10% (better-ui), never tinted.
@@ -49,26 +70,89 @@ class ProfileHeader extends StatelessWidget {
           border: photo == null ? null : Border.all(color: colors.imageOutline),
         ),
         child: ClipOval(
-          child: photo != null
-              ? Image(image: photo!, fit: BoxFit.cover)
-              : ColoredBox(
-                  color: colors.surfaceTertiary,
-                  child: Center(
-                    child: Text(
-                      initialsOf(name),
-                      style: type.headline.copyWith(
-                        color: colors.textSecondary,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Initials underneath: shown until the photo arrives, and if it
+              // can't load.
+              initials,
+              if (photo != null)
+                Image(
+                  image: photo!,
+                  fit: BoxFit.cover,
+                  frameBuilder: (context, child, frame, sync) => sync
+                      ? child
+                      : AnimatedOpacity(
+                          opacity: frame == null ? 0 : 1,
+                          duration: AppMotion.fast,
+                          curve: Curves.easeOut,
+                          child: child,
+                        ),
+                  errorBuilder: (context, error, stack) =>
+                      const SizedBox.shrink(),
+                ),
+              if (photoBusy)
+                ColoredBox(
+                  color: Colors.black.withValues(alpha: 0.35),
+                  child: const Center(
+                    child: SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
                       ),
                     ),
                   ),
                 ),
+            ],
+          ),
         ),
       ),
     );
 
+    if (onPhotoTap != null) {
+      avatar = Semantics(
+        button: true,
+        label: photoBusy ? 'Uploading photo' : 'Change profile photo',
+        child: PressableScale(
+          enabled: !photoBusy,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: photoBusy ? null : onPhotoTap,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                avatar,
+                Positioned(
+                  right: -2,
+                  bottom: -2,
+                  child: Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      color: colors.surface,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: colors.separator),
+                    ),
+                    child: Icon(
+                      LucideIcons.camera,
+                      size: 12,
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } else {
+      avatar = ExcludeSemantics(child: avatar);
+    }
+
     return Row(
       children: [
-        ExcludeSemantics(child: avatar),
+        avatar,
         const SizedBox(width: AppSpace.s4),
         Expanded(
           child: Column(

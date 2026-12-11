@@ -29,6 +29,8 @@ export interface AdminUserView {
   createdAt: Date;
   statusChangedAt: Date;
   lastSignedInAt: Date | null;
+  /** Set once personal data was erased (UK GDPR, Phase 8). */
+  erasedAt: Date | null;
 }
 
 export interface AdminDeviceView {
@@ -122,6 +124,7 @@ export function userSelect(now: Date) {
     createdAt: true,
     statusChangedAt: true,
     lastSignedInAt: true,
+    erasedAt: true,
     roles: { select: { role: { select: { name: true } } } },
     sessions: { where: activeSessionWhere(now), select: { id: true }, take: 1 },
   } as const satisfies Prisma.UserSelect;
@@ -141,6 +144,7 @@ export function toUserView(row: UserRow): AdminUserView {
     createdAt: row.createdAt,
     statusChangedAt: row.statusChangedAt,
     lastSignedInAt: row.lastSignedInAt,
+    erasedAt: row.erasedAt,
   };
 }
 

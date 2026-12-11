@@ -3,10 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../features/legal/privacy_notice_screen.dart';
 import '../../features/admin/activity_log_screen.dart';
 import '../../features/admin/admin_home_screen.dart';
+import '../../features/admin/announcements_screen.dart';
 import '../../features/admin/create_user_screen.dart';
 import '../../features/admin/edit_user_screen.dart';
+import '../../features/admin/platform_settings_screen.dart';
 import '../../features/admin/registrations_screen.dart';
 import '../../features/admin/sessions_screen.dart';
 import '../../features/admin/user_details_screen.dart';
@@ -22,7 +25,14 @@ import '../../features/auth/otp_screen.dart';
 import '../../features/auth/phone_screen.dart';
 import '../../features/auth/splash_screen.dart';
 import '../../features/dev/gallery_screen.dart';
+import '../../features/dev/livekit_spike/livekit_spike_screen.dart';
 import '../../features/home/home_screens.dart';
+import '../../features/meetings/join_screen.dart';
+import '../../features/meetings/meeting_detail_screen.dart';
+import '../../features/meetings/meeting_form_screen.dart';
+import '../../features/meetings/meetings_screen.dart';
+import '../../features/notifications/notification_settings_screen.dart';
+import '../../features/notifications/notifications_screen.dart';
 import '../../features/profile/edit_name_screen.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/registration/registration_details_screen.dart';
@@ -93,16 +103,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             Routes.studentHome,
             AppNavItem(label: 'Home', icon: LucideIcons.house),
             StudentHomeScreen(),
-            routes: _groupRoutes,
+            routes: _memberHomeRoutes,
           ),
           _Tab(
             Routes.studentClasses,
             AppNavItem(label: 'Classes', icon: LucideIcons.calendarDays),
-            PlaceholderTab(
-              title: 'Classes',
-              message: 'Your theory classes will appear here.',
-              icon: LucideIcons.calendarDays,
-            ),
+            MeetingsScreen(),
+            routes: _classRoutes,
           ),
           _Tab(
             Routes.studentProfile,
@@ -117,16 +124,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             Routes.instructorHome,
             AppNavItem(label: 'Home', icon: LucideIcons.house),
             InstructorHomeScreen(),
-            routes: _groupRoutes,
+            routes: _memberHomeRoutes,
           ),
           _Tab(
             Routes.instructorClasses,
             AppNavItem(label: 'Classes', icon: LucideIcons.calendarDays),
-            PlaceholderTab(
-              title: 'Classes',
-              message: 'Classes you teach will appear here.',
-              icon: LucideIcons.calendarDays,
-            ),
+            MeetingsScreen(),
+            routes: _classRoutes,
           ),
           _Tab(
             Routes.instructorProfile,
@@ -141,6 +145,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             Routes.adminHome,
             AppNavItem(label: 'Home', icon: LucideIcons.house),
             AdminHomeScreen(),
+            routes: _notificationRoutes,
           ),
           _Tab(
             Routes.adminPeople,
@@ -160,12 +165,24 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const SettingsScreen(),
       ),
       GoRoute(
+        path: Routes.notificationSettings,
+        builder: (context, state) => const NotificationSettingsScreen(),
+      ),
+      GoRoute(
         path: Routes.editName,
         builder: (context, state) => const EditNameScreen(),
       ),
       GoRoute(
+        path: Routes.privacy,
+        builder: (context, state) => const PrivacyNoticeScreen(),
+      ),
+      GoRoute(
         path: Routes.gallery,
         builder: (context, state) => const GalleryScreen(),
+      ),
+      GoRoute(
+        path: Routes.liveKitSpike,
+        builder: (context, state) => const LiveKitSpikeScreen(),
       ),
     ],
   );
@@ -250,8 +267,33 @@ List<RouteBase> _adminRoutes() => [
     ],
   ),
   GoRoute(
+    path: Routes.adminClasses,
+    builder: (context, state) => const MeetingsScreen(),
+    routes: _classRoutes(),
+  ),
+  GoRoute(
     path: Routes.adminInstructors,
     builder: (context, state) => const InstructorsScreen(),
+  ),
+  GoRoute(
+    path: Routes.adminAnnouncements,
+    builder: (context, state) => const AnnouncementsScreen(),
+    routes: [
+      GoRoute(
+        path: 'new',
+        builder: (context, state) => const NewAnnouncementScreen(),
+      ),
+      GoRoute(
+        path: ':announcementId',
+        builder: (context, state) => AnnouncementDetailScreen(
+          announcementId: state.pathParameters['announcementId']!,
+        ),
+      ),
+    ],
+  ),
+  GoRoute(
+    path: Routes.adminPlatformSettings,
+    builder: (context, state) => const PlatformSettingsScreen(),
   ),
   GoRoute(
     path: Routes.adminPickGroup,
@@ -267,13 +309,53 @@ List<RouteBase> _adminRoutes() => [
   ),
 ];
 
-/// A group opened from Home, kept inside the Home tab so the bottom bar
-/// stays (`/student/groups/:id`, `/instructor/groups/:id`).
-List<RouteBase> _groupRoutes() => [
+/// Opened from a student's or instructor's Home, kept inside the Home tab
+/// so the bottom bar stays: a group (`/student/groups/:id`) and the
+/// notification list.
+List<RouteBase> _memberHomeRoutes() => [
   GoRoute(
     path: 'groups/:groupId',
     builder: (context, state) =>
         GroupScreen(groupId: state.pathParameters['groupId']!),
+  ),
+  ..._notificationRoutes(),
+];
+
+/// The notification list (S6 / I11), from the bell on Home.
+List<RouteBase> _notificationRoutes() => [
+  GoRoute(
+    path: 'notifications',
+    builder: (context, state) => const NotificationsScreen(),
+  ),
+];
+
+/// A class list's screens: new (scheduled, or instant with `?type=instant`),
+/// a class, joining it (students) and editing it (hosts).
+List<RouteBase> _classRoutes() => [
+  GoRoute(
+    path: 'new',
+    builder: (context, state) => MeetingFormScreen.create(
+      instant: state.uri.queryParameters['type'] == 'instant',
+      groupId: state.uri.queryParameters['groupId'],
+    ),
+  ),
+  GoRoute(
+    path: ':meetingId',
+    builder: (context, state) =>
+        MeetingDetailScreen(meetingId: state.pathParameters['meetingId']!),
+    routes: [
+      GoRoute(
+        path: 'join',
+        builder: (context, state) =>
+            JoinScreen(meetingId: state.pathParameters['meetingId']!),
+      ),
+      GoRoute(
+        path: 'edit',
+        builder: (context, state) => MeetingFormScreen.edit(
+          meetingId: state.pathParameters['meetingId']!,
+        ),
+      ),
+    ],
   ),
 ];
 

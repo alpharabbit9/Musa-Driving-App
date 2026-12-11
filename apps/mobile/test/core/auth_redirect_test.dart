@@ -99,6 +99,27 @@ void main() {
     expect(go(student, Routes.adminCourses), Routes.studentHome);
     expect(go(student, Routes.instructorGroup('g-1')), Routes.studentHome);
     expect(go(instructor, Routes.studentGroup('g-1')), Routes.instructorHome);
+    // Phase 6: classes live under each role's own path.
+    expect(go(student, Routes.adminClasses), Routes.studentHome);
+    expect(go(instructor, Routes.adminClasses), Routes.instructorHome);
+    expect(go(student, Routes.classNew(Role.instructor)), Routes.studentHome);
+    expect(
+      go(instructor, Routes.classDetail(Role.student, 'm-1')),
+      Routes.instructorHome,
+    );
+  });
+
+  test('each role opens, joins and edits classes on its own path', () {
+    expect(go(student, Routes.classDetail(Role.student, 'm-1')), isNull);
+    expect(go(student, Routes.classJoin(Role.student, 'm-1')), isNull);
+    expect(go(instructor, Routes.classNew(Role.instructor)), isNull);
+    expect(
+      go(instructor, Routes.classNew(Role.instructor, instant: true)),
+      isNull,
+    );
+    expect(go(instructor, Routes.classEdit(Role.instructor, 'm-1')), isNull);
+    expect(go(admin, Routes.adminClasses), isNull);
+    expect(go(admin, Routes.classDetail(Role.admin, 'm-1')), isNull);
   });
 
   test('students and instructors open their groups from Home', () {
@@ -135,6 +156,23 @@ void main() {
     expect(go(admin, Routes.adminPeople), isNull);
     expect(go(admin, Routes.settings), isNull);
     expect(go(instructor, Routes.editName), isNull);
+    // Notifications and their settings are shared by every role.
+    expect(go(student, Routes.notifications(Role.student)), isNull);
+    expect(go(instructor, Routes.notificationSettings), isNull);
+    expect(go(admin, Routes.notifications(Role.admin)), isNull);
+    expect(go(student, Routes.notifications(Role.admin)), Routes.studentHome);
+    expect(
+      go(pendingNamed, Routes.notificationSettings),
+      Routes.registrationPending,
+    );
+    expect(
+      go(const SignedOut(), Routes.notifications(Role.student)),
+      Routes.signIn,
+    );
+    // Admin-only tools stay admin-only.
+    expect(go(student, Routes.adminAnnouncements), Routes.studentHome);
+    expect(go(instructor, Routes.adminPlatformSettings), Routes.instructorHome);
+    expect(go(admin, Routes.adminAnnouncement('a-1')), isNull);
   });
 
   test('a signed-in person never sees sign-in or registration again', () {
@@ -157,6 +195,18 @@ void main() {
       authRouteKey(const SignedOut()),
       authRouteKey(const SignedOut(notice: SignInNotice.approved)),
     );
+  });
+
+  test('the privacy notice is readable in every restored state', () {
+    expect(go(const SignedOut(), Routes.privacy), isNull);
+    expect(
+      go(const AccessBlocked(BlockKind.signedInElsewhere), Routes.privacy),
+      isNull,
+    );
+    expect(go(pendingNoName, Routes.privacy), isNull);
+    expect(go(student, Routes.privacy), isNull);
+    expect(go(admin, Routes.privacy), isNull);
+    expect(go(const AuthRestoring(), Routes.privacy), Routes.splash);
   });
 
   test('dev tools only in dev builds', () {

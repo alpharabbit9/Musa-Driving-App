@@ -118,6 +118,15 @@ class AdminApi with EnvelopeCalls {
         ),
       );
 
+  /// Everything held about a person, as JSON (a subject access request).
+  Future<Map<String, dynamic>> exportUser(String userId) =>
+      callData((dio) => dio.get('$_base/users/$userId/export'));
+
+  /// Erases a deactivated or rejected account's personal data. Can't be
+  /// undone.
+  Future<AdminUserAction> erase(String userId) =>
+      _userAction((dio) => dio.post('$_base/users/$userId/erase'));
+
   Future<AdminUserAction> assignRole(String userId, Role role) =>
       _userAction((dio) => dio.put('$_base/users/$userId/roles/${role.wire}'));
 

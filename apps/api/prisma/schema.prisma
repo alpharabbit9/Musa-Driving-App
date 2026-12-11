@@ -159,6 +159,15 @@ enum NotificationStatus {
   SKIPPED
 }
 
+/// Who an announcement goes to (plan.md Phase 7, A7). Only ACTIVE accounts receive it.
+enum AnnouncementAudience {
+  EVERYONE
+  STUDENTS
+  INSTRUCTORS
+  /// The active students of one group, and its instructors.
+  GROUP
+}
+
 enum OutboxStatus {
   PENDING
   DISPATCHED
@@ -187,25 +196,33 @@ enum FileStatus {
 // ---------------------------------------------------------------------------------------------
 
 model User {
-  id              String        @id @default(uuid(7)) @db.Uuid
+  id                 String        @id @default(uuid(7)) @db.Uuid
   /// E.164, e.g. +447700900123. The sign-in identifier; never the primary key.
-  phoneE164       String        @unique(map: "users_phone_e164_uq") @map("phone_e164") @db.VarChar(16)
+  phoneE164          String        @unique(map: "users_phone_e164_uq") @map("phone_e164") @db.VarChar(16)
   /// Null until the person gives it (self-registration collects it in Phase 3).
-  name            String?       @db.VarChar(120)
-  status          AccountStatus
+  name               String?       @db.VarChar(120)
+  status             AccountStatus
   /// Set by the first successful OTP verification.
-  phoneVerifiedAt DateTime?     @map("phone_verified_at") @db.Timestamptz(3)
-  statusChangedAt DateTime      @default(now()) @map("status_changed_at") @db.Timestamptz(3)
+  phoneVerifiedAt    DateTime?     @map("phone_verified_at") @db.Timestamptz(3)
+  statusChangedAt    DateTime      @default(now()) @map("status_changed_at") @db.Timestamptz(3)
   /// Reason shown to the user for REJECTED / SUSPENDED / DEACTIVATED.
-  statusReason    String?       @map("status_reason") @db.VarChar(500)
-  approvedAt      DateTime?     @map("approved_at") @db.Timestamptz(3)
-  approvedById    String?       @map("approved_by_id") @db.Uuid
+  statusReason       String?       @map("status_reason") @db.VarChar(500)
+  approvedAt         DateTime?     @map("approved_at") @db.Timestamptz(3)
+  approvedById       String?       @map("approved_by_id") @db.Uuid
   /// Admin who created the account; null for self-registered students and the CLI.
-  createdById     String?       @map("created_by_id") @db.Uuid
-  profilePhotoId  String?       @unique @map("profile_photo_id") @db.Uuid
-  lastSignedInAt  DateTime?     @map("last_signed_in_at") @db.Timestamptz(3)
-  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdById        String?       @map("created_by_id") @db.Uuid
+  profilePhotoId     String?       @unique @map("profile_photo_id") @db.Uuid
+  lastSignedInAt     DateTime?     @map("last_signed_in_at") @db.Timestamptz(3)
+  /// UK GDPR erasure (plan.md Phase 8): name, number, devices, notifications and photo removed;
+  /// the row stays so history (classes, audit) keeps pointing at an anonymous account.
+  erasedAt           DateTime?     @map("erased_at") @db.Timestamptz(3)
+  /// Push preferences (plan.md Phase 7). They mute the push only: the in-app list keeps
+  /// everything. Account notices (approved, suspended, ...) are always pushed.
+  pushClassReminders Boolean       @default(true) @map("push_class_reminders")
+  pushClassChanges   Boolean       @default(true) @map("push_class_changes")
+  pushAnnouncements  Boolean       @default(true) @map("push_announcements")
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   approvedBy   User?  @relation("UserApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
   approvedList User[] @relation("UserApprovedBy")
@@ -247,6 +264,7 @@ model User {
   auditLogs             AuditLog[]
   securityEvents        SecurityEvent[]
   settingsUpdated       PlatformSetting[]
+  announcements         Announcement[]
 
   @@index([status, createdAt(sort: Desc)], map: "users_status_created_idx")
   @@map("users")
@@ -384,11 +402,12 @@ model Group {
   createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  course      Course                 @relation(fields: [courseId], references: [id], onDelete: Restrict)
-  createdBy   User?                  @relation(fields: [createdById], references: [id], onDelete: Restrict)
-  enrollments Enrollment[]
-  assignments InstructorAssignment[]
-  meetings    Meeting[]
+  course        Course                 @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  createdBy     User?                  @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  enrollments   Enrollment[]
+  assignments   InstructorAssignment[]
+  meetings      Meeting[]
+  announcements Announcement[]
 
   @@index([courseId, status], map: "groups_course_status_idx")
   @@map("groups")
@@ -518,7 +537,8 @@ model MeetingAccessCode {
   revokedBy User?   @relation("JoinCodeRevokedBy", fields: [revokedById], references: [id], onDelete: Restrict)
 
   @@unique([meetingId, codeHash], map: "meeting_access_codes_meeting_hash_uq")
-  @@index([meetingId], map: "meeting_access_codes_active_idx", where: raw("revoked_at IS NULL"))
+  /// One active code per meeting (plan.md A2, ADR-007).
+  @@unique([meetingId], map: "meeting_access_codes_one_active_uq", where: raw("revoked_at IS NULL"))
   @@map("meeting_access_codes")
 }
 
@@ -649,21 +669,50 @@ model AttendanceSummary {
 
 /// In-app notification record. Payloads hold IDs only: no join codes or personal data.
 model Notification {
-  id        String    @id @default(uuid(7)) @db.Uuid
-  userId    String    @map("user_id") @db.Uuid
-  type      String    @db.VarChar(60)
-  title     String    @db.VarChar(160)
-  body      String    @db.VarChar(1000)
-  data      Json      @default("{}")
-  readAt    DateTime? @map("read_at") @db.Timestamptz(3)
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  id             String    @id @default(uuid(7)) @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  type           String    @db.VarChar(60)
+  title          String    @db.VarChar(160)
+  body           String    @db.VarChar(1000)
+  data           Json      @default("{}")
+  readAt         DateTime? @map("read_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// One notification per business key, e.g. `meeting.reminder:<meeting>:<user>:<minutes>`, so
+  /// a job that runs twice can't notify twice (plan.md Phase 7).
+  dedupeKey      String?   @unique(map: "notifications_dedupe_key_uq") @map("dedupe_key") @db.VarChar(200)
+  announcementId String?   @map("announcement_id") @db.Uuid
 
-  user       User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  deliveries NotificationDelivery[]
+  user         User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  announcement Announcement?          @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  deliveries   NotificationDelivery[]
 
   @@index([userId, createdAt(sort: Desc)], map: "notifications_user_created_idx")
   @@index([userId], map: "notifications_user_unread_idx", where: raw("read_at IS NULL"))
+  @@index([announcementId], map: "notifications_announcement_idx")
   @@map("notifications")
+}
+
+/// An admin's message to many people (plan.md Phase 7, A7). The worker fans it out into one
+/// notification per recipient; delivery status is read from those rows.
+model Announcement {
+  id             String               @id @default(uuid(7)) @db.Uuid
+  title          String               @db.VarChar(120)
+  body           String               @db.VarChar(1000)
+  audience       AnnouncementAudience
+  /// Set only for GROUP.
+  groupId        String?              @map("group_id") @db.Uuid
+  createdById    String               @map("created_by_id") @db.Uuid
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Set when the worker has created the recipients' notifications.
+  dispatchedAt   DateTime?            @map("dispatched_at") @db.Timestamptz(3)
+  recipientCount Int                  @default(0) @map("recipient_count")
+
+  group         Group?         @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  createdBy     User           @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  notifications Notification[]
+
+  @@index([createdAt(sort: Desc)], map: "announcements_created_idx")
+  @@map("announcements")
 }
 
 model NotificationDelivery {

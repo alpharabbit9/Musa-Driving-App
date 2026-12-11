@@ -10,3 +10,5 @@ packages/api-contract/openapi.json
 docs
 plan.md
 skills-lock.json
+
+.github/modernize/

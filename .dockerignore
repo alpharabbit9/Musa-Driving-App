@@ -1,0 +1,16 @@
+# Only what the API image needs goes into the build context.
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+!**/.env.example
+apps/api/src/generated
+apps/api/coverage
+apps/mobile
+assets
+docs
+.git
+.github
+.claude
+.playwright-mcp
+**/*.log

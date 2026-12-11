@@ -1,0 +1,8 @@
+# Copy to android/key.properties (git-ignored) for a Play Store release build.
+# Create the upload key once and keep it safe (a password manager plus an offline copy):
+#   keytool -genkey -v -keystore ~/musa-upload.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+# storeFile is relative to android/app/, or absolute.
+storeFile=/absolute/path/to/musa-upload.jks
+storePassword=REPLACE_ME
+keyAlias=upload
+keyPassword=REPLACE_ME

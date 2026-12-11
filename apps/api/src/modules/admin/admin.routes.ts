@@ -7,6 +7,14 @@ import {
 import { requireAuth, requireRole } from '../../middleware/authorize.js';
 import { parseRequest } from '../../middleware/validate.js';
 import { sendData, sendPage } from '../../shared/http/response.js';
+import {
+  announcementIdParams,
+  announcementsQuery,
+  createAnnouncementBody,
+  updateSettingsBody,
+} from './admin-notifications.schemas.js';
+import type { AdminNotificationsService } from './admin-notifications.service.js';
+import type { AdminPrivacyService } from './admin-privacy.service.js';
 import type { AdminReportsService } from './admin-reports.service.js';
 import type { AdminSessionsService } from './admin-sessions.service.js';
 import type { AdminActor, AdminUsersService } from './admin-users.service.js';
@@ -29,6 +37,8 @@ export interface AdminRouterDeps {
   users: AdminUsersService;
   sessions: AdminSessionsService;
   reports: AdminReportsService;
+  notifications: AdminNotificationsService;
+  privacy: AdminPrivacyService;
   limiter: RateLimiter;
   /** `protect(...)`: signed in, ACTIVE account, full session. */
   protect: RequestHandler[];
@@ -115,6 +125,21 @@ export function adminRouter(deps: AdminRouterDeps): Router {
     sendData(res, await deps.users.deactivate(userId, reason, actorOf(req, res)));
   });
 
+  // UK GDPR (plan.md Phase 8): subject access export and erasure.
+  router.get('/users/:userId/export', async (req, res) => {
+    const { userId } = parseRequest(req, 'params', userIdParams);
+    const data = await deps.privacy.exportUser(userId, actorOf(req, res));
+    // Personal data: never cached by a proxy or the phone's HTTP cache.
+    res.set('Cache-Control', 'no-store');
+    sendData(res, data);
+  });
+
+  router.post('/users/:userId/erase', async (req, res) => {
+    const { userId } = parseRequest(req, 'params', userIdParams);
+    const result = await deps.privacy.eraseUser(userId, actorOf(req, res));
+    sendData(res, { changed: result.erased, user: await deps.users.getUser(userId) });
+  });
+
   router.put('/users/:userId/roles/:role', async (req, res) => {
     const { userId, role } = parseRequest(req, 'params', userRoleParams);
     sendData(res, await deps.users.assignRole(userId, role, actorOf(req, res)));
@@ -146,6 +171,42 @@ export function adminRouter(deps: AdminRouterDeps): Router {
 
   router.get('/audit-logs', async (req, res) => {
     sendPage(res, await deps.reports.auditLogs(parseRequest(req, 'query', auditLogsQuery)));
+  });
+
+  // Announcements and delivery status (A7) ----------------------------------------------------
+
+  router.get('/notifications/summary', async (_req, res) => {
+    sendData(res, await deps.notifications.summary());
+  });
+
+  router.get('/announcements', async (req, res) => {
+    sendPage(
+      res,
+      await deps.notifications.listAnnouncements(parseRequest(req, 'query', announcementsQuery)),
+    );
+  });
+
+  router.post('/announcements', async (req, res) => {
+    const body = parseRequest(req, 'body', createAnnouncementBody);
+    sendData(res, await deps.notifications.createAnnouncement(body, actorOf(req, res)), {
+      status: 201,
+    });
+  });
+
+  router.get('/announcements/:announcementId', async (req, res) => {
+    const { announcementId } = parseRequest(req, 'params', announcementIdParams);
+    sendData(res, await deps.notifications.getAnnouncement(announcementId));
+  });
+
+  // Platform settings (A5) --------------------------------------------------------------------
+
+  router.get('/settings', async (_req, res) => {
+    sendData(res, await deps.notifications.getSettings());
+  });
+
+  router.patch('/settings', async (req, res) => {
+    const body = parseRequest(req, 'body', updateSettingsBody);
+    sendData(res, await deps.notifications.updateSettings(body, actorOf(req, res)));
   });
 
   return router;

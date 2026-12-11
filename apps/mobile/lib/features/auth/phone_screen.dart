@@ -143,6 +143,13 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
           textAlign: TextAlign.center,
           style: type.footnote.copyWith(color: colors.textSecondary),
         ),
+        const SizedBox(height: AppSpace.s2),
+        Center(
+          child: AppButton.tertiary(
+            label: 'Privacy notice',
+            onPressed: () => context.push(Routes.privacy),
+          ),
+        ),
         if (devTools) ...[
           const SizedBox(height: AppSpace.s6),
           AppButton.tertiary(

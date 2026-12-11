@@ -1,6 +1,10 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express';
 import { z } from 'zod';
 import type { AppLogger } from '../infrastructure/logger/logger.js';
+import {
+  noopErrorReporter,
+  type ErrorReporter,
+} from '../infrastructure/monitoring/error-reporter.js';
 import { AppError } from '../shared/errors/app-error.js';
 import { ErrorCode } from '../shared/errors/error-codes.js';
 import type { ErrorBody } from '../shared/http/response.js';
@@ -48,7 +52,10 @@ export function toAppError(err: unknown): AppError {
   return new AppError(500, ErrorCode.INTERNAL_ERROR, 'Something went wrong. Please try again.');
 }
 
-export function errorHandler(logger: AppLogger): ErrorRequestHandler {
+export function errorHandler(
+  logger: AppLogger,
+  reporter: ErrorReporter = noopErrorReporter,
+): ErrorRequestHandler {
   return (err: unknown, req, res, next) => {
     if (res.headersSent) {
       next(err);
@@ -60,6 +67,9 @@ export function errorHandler(logger: AppLogger): ErrorRequestHandler {
 
     if (appError.status >= 500) {
       logger.error({ err, requestId, method: req.method, path: req.path }, 'Unhandled error');
+      // Route pattern, not the URL: ids in paths stay on the server.
+      const route = (req.route as { path?: string } | undefined)?.path ?? 'unmatched';
+      reporter.capture(err, { requestId, method: req.method, route: `${req.baseUrl}${route}` });
     } else {
       logger.debug({ requestId, code: appError.code, status: appError.status }, 'Client error');
     }

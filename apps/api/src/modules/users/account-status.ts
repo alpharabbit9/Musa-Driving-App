@@ -75,9 +75,20 @@ export async function lockUser(
   tx: Tx,
   userId: string,
 ): Promise<{ status: AccountStatus; statusReason: string | null } | null> {
-  const rows = await tx.$queryRaw<{ status: AccountStatus; status_reason: string | null }[]>`
-    SELECT status, status_reason FROM users WHERE id = ${userId}::uuid FOR NO KEY UPDATE`;
+  const rows = await tx.$queryRaw<
+    { status: AccountStatus; status_reason: string | null; erased_at: Date | null }[]
+  >`
+    SELECT status, status_reason, erased_at FROM users WHERE id = ${userId}::uuid
+    FOR NO KEY UPDATE`;
   const row = rows[0];
+  if (row?.erased_at) {
+    // UK GDPR erasure is final: the person registers again as a new account (Phase 8).
+    throw new UnprocessableError(
+      "This account's personal data was erased, so it can't be changed.",
+      ErrorCode.INVALID_STATE_TRANSITION,
+      { erased: true },
+    );
+  }
   return row ? { status: row.status, statusReason: row.status_reason } : null;
 }
 

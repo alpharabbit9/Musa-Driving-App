@@ -4,6 +4,7 @@ import type { Env } from './config/env.js';
 import type { RedisClient } from './infrastructure/cache/redis.js';
 import type { Database } from './infrastructure/database/prisma.js';
 import type { AppLogger } from './infrastructure/logger/logger.js';
+import type { LiveKitConfig } from './infrastructure/livekit/livekit.js';
 import { OutboxWriter, type OutboxPublisher } from './infrastructure/outbox/outbox.js';
 import { RateLimiter, type RateLimitStore } from './infrastructure/rate-limit/rate-limiter.js';
 import { RedisRateLimitStore } from './infrastructure/rate-limit/stores.js';
@@ -12,7 +13,12 @@ import {
   UnconfiguredSmsProvider,
   type SmsProvider,
 } from './infrastructure/sms/sms-provider.js';
+import { TwilioSmsProvider } from './infrastructure/sms/twilio-sms-provider.js';
+import type { ObjectStorage } from './infrastructure/storage/object-storage.js';
+import { createBucketStorage, type StorageEnv } from './infrastructure/storage/storage-factory.js';
 import { authenticate, protect, type AuthenticateDeps } from './middleware/authenticate.js';
+import { AdminNotificationsService } from './modules/admin/admin-notifications.service.js';
+import { AdminPrivacyService } from './modules/admin/admin-privacy.service.js';
 import { AdminReportsService } from './modules/admin/admin-reports.service.js';
 import { AdminSessionsService } from './modules/admin/admin-sessions.service.js';
 import { AdminUsersService } from './modules/admin/admin-users.service.js';
@@ -24,6 +30,17 @@ import { SessionService } from './modules/auth/session.service.js';
 import { CoursesService } from './modules/courses/courses.service.js';
 import { coursesRouter, groupsRouter, instructorRouter } from './modules/courses/courses.routes.js';
 import { devRouter } from './modules/dev/dev.routes.js';
+import {
+  createLiveKitSpike,
+  type LiveKitSpike,
+} from './modules/livekit-spike/livekit-spike.routes.js';
+import { JoinCodeHasher } from './modules/meetings/join-code.js';
+import type { MeetingScheduler } from './modules/meetings/meeting-lifecycle.js';
+import { meetingsRouter } from './modules/meetings/meetings.routes.js';
+import { MeetingsService } from './modules/meetings/meetings.service.js';
+import { notificationsRouter } from './modules/notifications/notifications.routes.js';
+import { NotificationsService } from './modules/notifications/notifications.service.js';
+import { ProfilePhotoService } from './modules/users/profile-photo.service.js';
 import { usersRouter } from './modules/users/users.routes.js';
 import { UsersService } from './modules/users/users.service.js';
 import { AccessTokenService } from './shared/auth/access-token.js';
@@ -52,7 +69,26 @@ export type ApiEnv = Pick<
   | 'OTP_RESEND_COOLDOWN_SECONDS'
   | 'SMS_PROVIDER'
   | 'ALLOW_FICTIONAL_PHONES'
->;
+  | 'JOIN_CODE_HASH_SECRET'
+  | 'MEETING_AUTO_END_GRACE_MINUTES'
+> &
+  Partial<
+    Pick<
+      Env,
+      | 'APP_TIMEZONE'
+      | 'PUSH_PROVIDER'
+      | 'TWILIO_ACCOUNT_SID'
+      | 'TWILIO_AUTH_TOKEN'
+      | 'TWILIO_MESSAGING_SERVICE_SID'
+      | 'TWILIO_FROM'
+      | 'DEPLOY_ENV'
+      | 'LIVEKIT_URL'
+      | 'LIVEKIT_API_KEY'
+      | 'LIVEKIT_API_SECRET'
+      | 'LIVEKIT_SPIKE_ENABLED'
+    >
+  > &
+  StorageEnv;
 
 export interface ApiServicesInput {
   env: ApiEnv;
@@ -62,10 +98,14 @@ export interface ApiServicesInput {
   redis?: RedisClient;
   /** After-commit fast path for outbox events (BullMQ in production). */
   outboxPublisher: OutboxPublisher;
+  /** Delayed jobs for meetings (the auto-end safety net). BullMQ in production. */
+  meetingScheduler: MeetingScheduler;
   /** Test overrides. */
   rateLimitStore?: RateLimitStore;
   rateLimitPolicy?: RateLimitPolicy;
   sms?: SmsProvider;
+  /** Private bucket for profile photos. Built from the S3_* settings when omitted. */
+  fileStorage?: ObjectStorage;
   now?: () => Date;
 }
 
@@ -76,15 +116,22 @@ export interface ApiServices {
   otp: OtpService;
   sessions: SessionService;
   users: UsersService;
+  photos: ProfilePhotoService;
   courses: CoursesService;
+  meetings: MeetingsService;
+  notifications: NotificationsService;
   admin: {
     users: AdminUsersService;
     sessions: AdminSessionsService;
     reports: AdminReportsService;
+    notifications: AdminNotificationsService;
+    privacy: AdminPrivacyService;
   };
   sms: SmsProvider;
   /** Set when SMS_PROVIDER is `dev_mailbox`: the dev SMS route is mounted. */
   devMailbox: DevMailboxSmsProvider | null;
+  /** Phase 9 spike: set when LIVEKIT_SPIKE_ENABLED is on (never in production). */
+  liveKitSpike: LiveKitSpike | null;
 }
 
 export function createApiServices(input: ApiServicesInput): ApiServices {
@@ -115,7 +162,9 @@ export function createApiServices(input: ApiServicesInput): ApiServices {
     logger.error('No SMS provider is configured: sign-in codes cannot be sent (plan.md A7)');
   }
 
-  const outbox = new OutboxWriter(input.outboxPublisher);
+  const outbox = new OutboxWriter(input.outboxPublisher, now);
+  const fileStorage = input.fileStorage ?? createBucketStorage(env, 'files', now);
+  const photos = new ProfilePhotoService({ db, logger, storage: fileStorage, now });
 
   const authDeps: AuthenticateDeps = {
     tokens: accessTokens,
@@ -125,10 +174,26 @@ export function createApiServices(input: ApiServicesInput): ApiServices {
     now,
   };
 
+  const liveKit = liveKitConfig(env);
+  // The environment check already refuses the spike in production; this is the second lock.
+  const liveKitSpike =
+    liveKit && env.LIVEKIT_SPIKE_ENABLED && env.DEPLOY_ENV !== 'production'
+      ? createLiveKitSpike({
+          config: liveKit,
+          db,
+          logger,
+          limiter,
+          securityEvents,
+          protect: protect(authDeps),
+          now,
+        })
+      : null;
+
   return {
     db,
     limiter,
     authDeps,
+    liveKitSpike,
     sms,
     devMailbox: sms instanceof DevMailboxSmsProvider ? sms : null,
     otp: new OtpService({
@@ -157,8 +222,24 @@ export function createApiServices(input: ApiServicesInput): ApiServices {
       settings: { refreshTokenTtlDays: env.REFRESH_TOKEN_TTL_DAYS },
       now,
     }),
-    users: new UsersService({ db, logger }),
+    users: new UsersService({ db, logger, photos }),
+    photos,
     courses: new CoursesService({ db, logger, outbox, now }),
+    meetings: new MeetingsService({
+      db,
+      logger,
+      outbox,
+      scheduler: input.meetingScheduler,
+      limiter,
+      securityEvents,
+      hasher: new JoinCodeHasher(env.JOIN_CODE_HASH_SECRET),
+      settings: {
+        timeZone: env.APP_TIMEZONE ?? 'Europe/London',
+        autoEndGraceMinutes: env.MEETING_AUTO_END_GRACE_MINUTES,
+      },
+      now,
+    }),
+    notifications: new NotificationsService({ db, logger, now }),
     admin: {
       users: new AdminUsersService({
         db,
@@ -169,6 +250,14 @@ export function createApiServices(input: ApiServicesInput): ApiServices {
       }),
       sessions: new AdminSessionsService({ db, logger, now }),
       reports: new AdminReportsService({ db, now }),
+      notifications: new AdminNotificationsService({
+        db,
+        logger,
+        outbox,
+        pushProvider: env.PUSH_PROVIDER ?? 'none',
+        now,
+      }),
+      privacy: new AdminPrivacyService({ db, logger, storage: fileStorage, now }),
     },
   };
 }
@@ -191,6 +280,7 @@ export function mountApiRoutes(v1: Router, services: ApiServices): void {
     usersRouter({
       users: services.users,
       courses: services.courses,
+      photos: services.photos,
       limiter: services.limiter,
       protect: protect(services.authDeps),
     }),
@@ -211,14 +301,51 @@ export function mountApiRoutes(v1: Router, services: ApiServices): void {
   v1.use('/courses', coursesRouter(coursesDeps));
   v1.use('/groups', groupsRouter(coursesDeps));
   v1.use('/instructor', instructorRouter(coursesDeps));
+  v1.use(
+    '/meetings',
+    meetingsRouter({
+      meetings: services.meetings,
+      limiter: services.limiter,
+      protect: protect(services.authDeps),
+    }),
+  );
+  v1.use(
+    '/notifications',
+    notificationsRouter({
+      notifications: services.notifications,
+      limiter: services.limiter,
+      authenticate: authenticate(services.authDeps),
+      protect: protect(services.authDeps),
+    }),
+  );
   if (services.devMailbox) {
     v1.use('/dev', devRouter({ mailbox: services.devMailbox }));
   }
+  if (services.liveKitSpike) {
+    v1.use('/dev/livekit', services.liveKitSpike.devRouter);
+    v1.use('/webhooks/livekit', services.liveKitSpike.webhookRouter);
+  }
+}
+
+function liveKitConfig(env: ApiEnv): LiveKitConfig | null {
+  if (!env.LIVEKIT_URL || !env.LIVEKIT_API_KEY || !env.LIVEKIT_API_SECRET) return null;
+  return { url: env.LIVEKIT_URL, apiKey: env.LIVEKIT_API_KEY, apiSecret: env.LIVEKIT_API_SECRET };
 }
 
 function createSmsProvider(env: ApiEnv, logger: AppLogger): SmsProvider {
   if (env.SMS_PROVIDER === 'dev_mailbox' && env.NODE_ENV !== 'production') {
     return new DevMailboxSmsProvider(logger);
+  }
+  if (env.SMS_PROVIDER === 'twilio' && env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN) {
+    return new TwilioSmsProvider(
+      {
+        accountSid: env.TWILIO_ACCOUNT_SID,
+        authToken: env.TWILIO_AUTH_TOKEN,
+        messagingServiceSid: env.TWILIO_MESSAGING_SERVICE_SID,
+        from: env.TWILIO_FROM,
+      },
+      logger,
+    );
   }
   return new UnconfiguredSmsProvider();
 }

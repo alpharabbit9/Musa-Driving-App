@@ -10,18 +10,26 @@ dependencies:
   connectivity_plus: ^7.3.2
   device_info_plus: ^13.3.0
   dio: ^5.11.1
+  firebase_core: ^5.2.0
+  firebase_messaging: ^17.1.0
   flutter:
     sdk: flutter
+  flutter_background: ^1.3.1
   flutter_localizations:
     sdk: flutter
   flutter_riverpod: ^3.5.0
   flutter_secure_storage: ^11.2.0
+  flutter_webrtc: ^1.7.0
   freezed_annotation: ^3.1.0
   go_router: ^18.2.0
+  image_picker: ^1.2.4
   intl: ^0.20.3
   json_annotation: ^4.12.0
+  livekit_client: ^2.15.0
   lucide_icons_flutter: ^4.0.5
   package_info_plus: ^10.2.2
+  sentry_flutter: ^10.7.0
+  share_plus: ^13.3.1
   shared_preferences: ^2.5.6
   timezone: ^0.11.2
 
@@ -42,6 +50,7 @@ flutter:
     # Only the in-app logo ships in the bundle; the other files in
     # assets/branding/ are inputs for the icon and splash generators below.
     - assets/branding/logo.png
+    - assets/branding/splash_logo.png
 
 # Brand assets are generated from the client's logo (repo-root assets/logo.png):
 #   python tool/make_brand_assets.py ../../assets/logo.png assets/branding
@@ -63,13 +72,17 @@ flutter_launcher_icons:
     generate: false
 
 flutter_native_splash:
-  # Design.md canvas, so the splash flows into the first screen.
-  color: "#F5F5F7"
-  # Dark theme canvas, used when the phone is in dark mode.
-  color_dark: "#0B0B0C"
-  image: assets/branding/logo.png
+  # The client's dark splash artwork (assets/branding/splash_logo.png, from
+  # repo-root assets/splashLogo.png). It sits on pure black, so the launch
+  # screen is black in light and dark mode alike and the logo's edge glow
+  # blends in. The in-app SplashScreen uses the same black to avoid a flash.
+  color: "#000000"
+  color_dark: "#000000"
+  image: assets/branding/splash_logo.png
   android_12:
-    color: "#F5F5F7"
-    color_dark: "#0B0B0C"
+    color: "#000000"
+    color_dark: "#000000"
     image: assets/branding/splash_android12.png
+    icon_background_color: "#000000"
+    icon_background_color_dark: "#000000"
   web: false

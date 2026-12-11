@@ -9,8 +9,10 @@ import 'routes.dart';
 /// - signed out → sign-in (the code screen only with a code on its way)
 /// - blocked → the blocked screen
 /// - waiting for approval → registration (name first, then pending)
-/// - active → the shell of the person's role, plus Settings and Edit name;
+/// - active → the shell of the person's role, plus Settings (with its
+///   Notifications page) and Edit name;
 ///   another role's screens are never reachable by URL
+/// - the privacy notice → always, once the session is restored
 /// - dev tools → only in dev builds
 String? authRedirect({
   required AuthState auth,
@@ -19,6 +21,12 @@ String? authRedirect({
   required bool hasChallenge,
 }) {
   if (location.startsWith('/dev/') && devTools) return null;
+  // Readable before signing in and whatever the account's state.
+  if (location == Routes.privacy &&
+      auth is! AuthRestoring &&
+      auth is! AuthRestoreFailed) {
+    return null;
+  }
 
   final target = switch (auth) {
     AuthRestoring() || AuthRestoreFailed() => Routes.splash,
@@ -62,6 +70,7 @@ String _signedIn(Me me, String location) {
       location == home ||
       location.startsWith('$home/') ||
       location == Routes.settings ||
+      location == Routes.notificationSettings ||
       location == Routes.editName;
   return allowed ? location : home;
 }

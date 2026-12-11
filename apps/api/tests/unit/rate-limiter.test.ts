@@ -136,12 +136,18 @@ describe('RateLimiter', () => {
     ).rejects.toMatchObject({ status: 503 });
   });
 
-  it('fails closed for refresh and join, open for the rest (plan.md Phase 2)', () => {
+  it('fails closed for sign-in, refresh, join and uploads, open for the rest', () => {
     const closed = Object.entries(defaultRateLimitPolicy)
       .filter(([, config]) => config.failMode === 'closed')
       .map(([category]) => category)
       .sort();
-    expect(closed).toEqual(['meeting_join', 'otp_request', 'otp_verify', 'session_refresh']);
+    expect(closed).toEqual([
+      'file_upload',
+      'meeting_join',
+      'otp_request',
+      'otp_verify',
+      'session_refresh',
+    ]);
   });
 
   it('sends all of a request’s counters to the store in one call (atomic in Redis)', async () => {

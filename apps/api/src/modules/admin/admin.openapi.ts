@@ -344,3 +344,45 @@ registry.registerPath({
     ...common,
   },
 });
+
+// UK GDPR (plan.md Phase 8) -------------------------------------------------------------------
+
+registry.registerPath({
+  method: 'get',
+  path: `${base}/users/{userId}/export`,
+  tags,
+  summary: 'Export everything held about a person',
+  description:
+    'A subject access request: account, roles, enrolments, assignments, classes hosted, ' +
+    'devices, sessions, notifications, activity and security events, as JSON. Tokens, code ' +
+    'hashes and hashed IP addresses are not included. Writes a user.data_exported audit row.',
+  security: bearerSecurity,
+  request: { params: userIdParams },
+  responses: {
+    200: {
+      description: 'The export (shape documented in the example; may grow)',
+      ...json(envelope(z.record(z.string(), z.unknown()).meta({ id: 'UserDataExport' }))),
+    },
+    404: notFound,
+    ...common,
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: `${base}/users/{userId}/erase`,
+  tags,
+  summary: 'Erase a deactivated or rejected account’s personal data',
+  description:
+    'Removes the name, number, status reason, devices, sessions, push tokens, notifications ' +
+    'and photo. The account stays as an anonymous record (erasedAt set) and can never be ' +
+    'changed again. The person can register again as a new account. Repeating it changes ' +
+    'nothing (changed: false).',
+  security: bearerSecurity,
+  request: { params: userIdParams },
+  responses: {
+    ...userAction,
+    422: errorResponse('Not deactivated or rejected, or your own account', ['ERASE_NOT_ALLOWED']),
+    ...common,
+  },
+});

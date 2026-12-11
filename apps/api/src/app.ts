@@ -8,6 +8,7 @@ import type { Env } from './config/env.js';
 import { mountApiRoutes, type ApiServices } from './composition.js';
 import type { ReadinessCheck } from './infrastructure/health/readiness.js';
 import { serializeError, type AppLogger } from './infrastructure/logger/logger.js';
+import type { ErrorReporter } from './infrastructure/monitoring/error-reporter.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { requestId } from './middleware/request-id.js';
 import { healthRouter } from './modules/health/health.routes.js';
@@ -24,6 +25,8 @@ export interface AppDependencies {
   readinessChecks: ReadinessCheck[];
   /** Business modules. Omitted in tests that only exercise the HTTP shell. */
   services?: ApiServices;
+  /** Sentry in staging and production (5xx only). */
+  errorReporter?: ErrorReporter;
 }
 
 /** Paths that would flood the logs if logged on every call (uptime monitor, probes). */
@@ -109,7 +112,7 @@ export function createApp(deps: AppDependencies): Express {
   app.use('/api/v1', v1);
 
   app.use(notFoundHandler());
-  app.use(errorHandler(logger));
+  app.use(errorHandler(logger, deps.errorReporter));
 
   return app;
 }

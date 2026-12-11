@@ -44,6 +44,7 @@ class AdminUser {
     required this.createdAt,
     required this.statusChangedAt,
     required this.lastSignedInAt,
+    this.erasedAt,
   });
 
   factory AdminUser.fromJson(Map<String, dynamic> json) => AdminUser(
@@ -57,6 +58,7 @@ class AdminUser {
     createdAt: _date(json['createdAt']),
     statusChangedAt: _date(json['statusChangedAt']),
     lastSignedInAt: _dateOrNull(json['lastSignedInAt']),
+    erasedAt: _dateOrNull(json['erasedAt']),
   );
 
   final String id;
@@ -70,8 +72,23 @@ class AdminUser {
   final DateTime statusChangedAt;
   final DateTime? lastSignedInAt;
 
+  /// When an admin (or the retention job) erased the personal data. The
+  /// record stays, anonymous, and can't be changed again.
+  final DateTime? erasedAt;
+
+  bool get isErased => erasedAt != null;
+
+  /// Deactivated or rejected accounts can have their personal data erased.
+  bool get canBeErased =>
+      !isErased &&
+      (status == AccountStatus.deactivated || status == AccountStatus.rejected);
+
   bool get hasName => (name ?? '').trim().isNotEmpty;
-  String get displayName => hasName ? name! : 'No name yet';
+  String get displayName => isErased
+      ? 'Erased account'
+      : hasName
+      ? name!
+      : 'No name yet';
 }
 
 @immutable

@@ -5,7 +5,9 @@ Flutter app for students, instructors and admins. Setup, run and check commands 
 
 ```
 lib/core/config     Build-time config (APP_ENV, API_BASE_URL via --dart-define-from-file)
+lib/core/monitoring Sentry crash reporting (off without SENTRY_DSN), with scrubbing
 lib/core/network    Dio client, AppFailure mapping, connectivity
+lib/core/push       Push notifications (Firebase), permission, deep links
 lib/core/storage    Secure storage (tokens, from Phase 3)
 lib/core/theme      Design tokens (primitives → semantic → components) and ThemeData
 lib/core/widgets    Component library; import widgets.dart
@@ -18,3 +20,54 @@ tool/               Brand asset generator
 Rules for UI work: use tokens only (`context.colors`, `context.type`, `AppSpace`, `AppRadius`),
 never raw hex or sizes; keep touch targets at 48dp or more; never signal state with colour
 alone; check new screens at 200% text size.
+
+## Push notifications
+
+Push uses Firebase Cloud Messaging, configured at build time instead of with
+`google-services.json` or `GoogleService-Info.plist`. Fill the `FIREBASE_*` keys in
+`config/<env>.json` from the Firebase console (Project settings → Your apps). These identify
+the app and are not secrets. With any key empty the app runs without push: notifications still
+appear in the Notifications screen, and Settings → Notifications says push isn't available.
+
+The API sends the pushes, and needs `PUSH_PROVIDER=fcm` and `FCM_SERVICE_ACCOUNT_JSON` (see
+`apps/api/.env.example`).
+
+- Android: the `classes` channel is created in `MainActivity.kt`, and the status-bar icon is
+  `res/drawable/ic_notification.xml`. Android 13+ asks for permission after sign-in.
+- iOS: also needs the Push Notifications capability and an APNs key uploaded to Firebase.
+  That requires the Apple developer account (Phase 8). `UIBackgroundModes` already has
+  `remote-notification`.
+
+## Profile photos
+
+Profile → tap the photo (or the Photo row) → Take a photo / Choose from library / Remove.
+The picker shrinks the image to 1024 px (JPEG quality 85), the app empties the JPEG's GPS block
+(`lib/features/profile/jpeg_metadata.dart`) and checks type and size (2 MB) before asking the API
+for an upload link. The file goes straight to storage with a signed PUT, then the API confirms it.
+
+Locally this needs the SeaweedFS container (`pnpm db:up`) and the storage lines in
+`apps/api/.env`. An emulator or phone can't reach `localhost:8333`, so set `S3_PUBLIC_ENDPOINT`
+(`http://10.0.2.2:8333` for the Android emulator, `http://<PC LAN IP>:8333` for a phone).
+
+iOS asks for camera and photo access with the texts in `ios/Runner/Info.plist`.
+
+## Crash reporting (Sentry)
+
+Set `SENTRY_DSN` in `config/<env>.json` to turn it on (empty = off). Events are scrubbed in
+`lib/core/monitoring/error_reporting.dart`: no user, no request details, no screenshots, and phone
+numbers and long digit runs (codes) are masked. `APP_ENV` is the Sentry environment.
+
+## Release builds
+
+Android: copy `android/key.properties.example` to `android/key.properties` (git-ignored) and
+point it at the upload keystore. Without it, `flutter build appbundle` signs with the debug key
+and prints a warning; Play refuses that.
+
+```
+flutter build appbundle --release --dart-define-from-file=config/staging.json
+flutter build ipa --release --dart-define-from-file=config/staging.json   # macOS + Apple account
+```
+
+Store setup (Play internal testing, TestFlight) is in
+[docs/DEPLOYMENT_RUNBOOK.md](../../docs/DEPLOYMENT_RUNBOOK.md). One app ID is shared by all
+environments for now, so a phone holds either the staging or the production build.

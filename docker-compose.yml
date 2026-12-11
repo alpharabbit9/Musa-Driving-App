@@ -1,10 +1,12 @@
 # Local development services. NOT for production (see plan.md §3.2 for hosting).
 # Credentials here are local-only placeholders.
 #
-#   pnpm db:up     start Postgres + Redis
+#   pnpm db:up     start Postgres, Redis and S3 storage
 #   pnpm db:down   stop them (data is kept in named volumes)
 #
-# LiveKit (livekit-server --dev) is added in Phase 9.
+# Storage: SeaweedFS speaks the S3 API like Cloudflare R2 does in staging and production
+# (plan.md Phase 8). The `storage-init` job creates the two private buckets once.
+# LiveKit: a local development server for the Phase 9 spike (`livekit` service below).
 
 name: musa
 
@@ -47,6 +49,65 @@ services:
       timeout: 3s
       retries: 10
 
+  storage:
+    image: chrislusf/seaweedfs:latest
+    restart: unless-stopped
+    command:
+      - server
+      - -dir=/data
+      - -s3
+      - -s3.port=8333
+      - -s3.config=/etc/seaweedfs/s3.json
+      - -master.volumeSizeLimitMB=64
+      - -volume.max=20
+    # 0.0.0.0 on purpose: an Android emulator or a phone on the same Wi-Fi uploads photos here
+    # (S3_PUBLIC_ENDPOINT). The local-only keys below protect it.
+    ports:
+      - '8333:8333'
+    volumes:
+      - storage-data:/data
+      - ./infra/docker/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:8333/healthz || exit 1']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  storage-init:
+    image: amazon/aws-cli:latest
+    depends_on:
+      storage:
+        condition: service_healthy
+    environment:
+      AWS_ACCESS_KEY_ID: musa_local_only
+      AWS_SECRET_ACCESS_KEY: musa_local_only_storage_secret
+      AWS_DEFAULT_REGION: us-east-1
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - >-
+        for b in musa-dev-files musa-dev-backups; do
+        aws --endpoint-url http://storage:8333 s3api head-bucket --bucket $$b 2>/dev/null ||
+        aws --endpoint-url http://storage:8333 s3api create-bucket --bucket $$b; done
+
+  # LiveKit server in development mode (plan.md Phase 9). Phones and emulators connect to
+  # ws://<LIVEKIT_NODE_IP>:7880. Set LIVEKIT_NODE_IP to this computer's Wi-Fi/LAN address when
+  # testing on a real phone; 127.0.0.1 only works for clients on this computer. An Android
+  # emulator reaches the host as 10.0.2.2, but WebRTC media needs the real LAN address, so use
+  # a physical phone or the LAN IP.
+  livekit:
+    image: livekit/livekit-server:latest
+    restart: unless-stopped
+    command: ['--config', '/etc/livekit.yaml', '--node-ip', '${LIVEKIT_NODE_IP:-127.0.0.1}']
+    ports:
+      - '7880:7880'
+      - '7881:7881'
+      - '7882:7882/udp'
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    volumes:
+      - ./infra/docker/livekit/livekit.yaml:/etc/livekit.yaml:ro
+
 volumes:
   postgres-data:
   redis-data:
+  storage-data:

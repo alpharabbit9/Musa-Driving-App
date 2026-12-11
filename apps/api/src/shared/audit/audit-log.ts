@@ -23,6 +23,10 @@ export const AuditAction = {
   ACCOUNT_SUSPENDED: 'account.suspended',
   ACCOUNT_REACTIVATED: 'account.reactivated',
   ACCOUNT_DEACTIVATED: 'account.deactivated',
+  /** UK GDPR erasure: personal data removed (plan.md Phase 8). */
+  ACCOUNT_ERASED: 'account.erased',
+  /** An admin downloaded everything held about a person (subject access request). */
+  USER_DATA_EXPORTED: 'user.data_exported',
   USER_CREATED: 'user.created',
   USER_UPDATED: 'user.updated',
   ROLE_ASSIGNED: 'role.assigned',
@@ -48,6 +52,7 @@ export const AuditAction = {
   JOIN_CODE_ROTATED: 'join_code.rotated',
   JOIN_CODE_REVOKED: 'join_code.revoked',
   PLATFORM_SETTING_UPDATED: 'platform_setting.updated',
+  ANNOUNCEMENT_SENT: 'announcement.sent',
   ATTENDANCE_CORRECTED: 'attendance.corrected',
 } as const;
 
@@ -63,6 +68,7 @@ export const AuditTarget = {
   MEETING: 'meeting',
   JOIN_CODE: 'join_code',
   PLATFORM_SETTING: 'platform_setting',
+  ANNOUNCEMENT: 'announcement',
   ATTENDANCE_SESSION: 'attendance_session',
 } as const;
 

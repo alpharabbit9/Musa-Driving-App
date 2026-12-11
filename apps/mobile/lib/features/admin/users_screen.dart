@@ -99,8 +99,9 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
           ),
           itemBuilder: (context, user) => ListRow(
             title: user.displayName,
-            subtitle:
-                '${displayPhone(user.phoneE164)} · ${rolesLabel(user.roles)}',
+            subtitle: user.isErased
+                ? 'Personal data erased'
+                : '${displayPhone(user.phoneE164)} · ${rolesLabel(user.roles)}',
             trailing: user.status == AccountStatus.active
                 ? null
                 : user.status.pill,

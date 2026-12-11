@@ -158,6 +158,11 @@ export const AdminUserSchema = z
     createdAt: isoDateTime,
     statusChangedAt: isoDateTime,
     lastSignedInAt: isoDateTime.nullable(),
+    erasedAt: isoDateTime.nullable().meta({
+      description:
+        'When personal data was erased (UK GDPR). The name is null and the number is a ' +
+        'placeholder starting +999.',
+    }),
   })
   .meta({ id: 'AdminUser' });
 

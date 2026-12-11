@@ -1,0 +1,37 @@
+# TLS is automatic (Let's Encrypt) once API_DOMAIN's DNS A record points at this VM.
+{
+	email {$ACME_EMAIL}
+}
+
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	# Public pages: the privacy notice the app and the store listings link to.
+	handle /privacy {
+		root * /srv/site
+		rewrite * /privacy.html
+		file_server
+	}
+
+	# The API. /health is what the uptime monitor checks.
+	handle {
+		# Caddy replaces any X-Forwarded-For sent by the client with the real address, so the
+		# API trusts exactly one hop (TRUST_PROXY_HOPS=1).
+		reverse_proxy api:3000
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	log {
+		output stdout
+		# JSON, without query strings (they can carry ids) or credentials.
+		format filter {
+			request>uri regexp "\?.*$" ""
+			request>headers>Authorization delete
+			request>headers>Cookie delete
+		}
+	}
+}

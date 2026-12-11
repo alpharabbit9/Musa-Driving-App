@@ -1,0 +1,123 @@
+# Staging and production on one Oracle Cloud Always Free VM each (plan.md Phase 8).
+# Lives on the server as /opt/musa/docker-compose.yml next to /opt/musa/.env (never in git).
+#
+#   docker compose pull
+#   docker compose run --rm migrate      # release step: apply database migrations first
+#   docker compose up -d --remove-orphans
+#
+# The database is Neon (not here). Only Caddy is reachable from outside, on 80/443; the API
+# listens on the internal network only, Redis is never published.
+
+name: musa
+
+x-app: &app
+  image: ${API_IMAGE:?set API_IMAGE in .env}
+  env_file: .env
+  environment:
+    NODE_ENV: production
+    TRUST_PROXY_HOPS: '1'
+    REDIS_URL: redis://redis:6379
+  restart: unless-stopped
+  read_only: true
+  tmpfs:
+    - /tmp
+  security_opt:
+    - no-new-privileges:true
+  cap_drop: [ALL]
+  logging:
+    driver: json-file
+    options: { max-size: '10m', max-file: '5' }
+  depends_on:
+    redis:
+      condition: service_healthy
+
+services:
+  api:
+    <<: *app
+    command: ['node', 'dist/server.js']
+    expose: ['3000']
+    deploy:
+      resources:
+        limits: { memory: 512m }
+
+  worker:
+    <<: *app
+    command: ['node', 'dist/worker.js']
+    healthcheck:
+      # Written at start and on every 5-minute heartbeat (src/worker.ts).
+      test: ['CMD-SHELL', 'test -n "$(find /tmp/musa-worker-ready -mmin -15 2>/dev/null)"']
+      interval: 60s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    deploy:
+      resources:
+        limits: { memory: 768m }
+
+  # Release step only (`docker compose run --rm migrate`); never started by `up`.
+  migrate:
+    image: ${MIGRATE_IMAGE:?set MIGRATE_IMAGE in .env}
+    env_file: .env
+    environment:
+      NODE_ENV: production
+    profiles: ['release']
+    restart: 'no'
+    security_opt:
+      - no-new-privileges:true
+
+  redis:
+    image: redis:8-alpine
+    # AOF + noeviction: BullMQ data must never be evicted (BACKGROUND_JOBS.md §7).
+    command:
+      [
+        'redis-server',
+        '--appendonly',
+        'yes',
+        '--maxmemory',
+        '256mb',
+        '--maxmemory-policy',
+        'noeviction',
+        '--save',
+        '',
+      ]
+    restart: unless-stopped
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options: { max-size: '10m', max-file: '3' }
+
+  caddy:
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./site:/srv/site:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - api
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options: { max-size: '10m', max-file: '3' }
+
+volumes:
+  redis-data:
+  caddy-data:
+  caddy-config:

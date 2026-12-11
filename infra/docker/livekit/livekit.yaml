@@ -1,0 +1,22 @@
+# LiveKit server for LOCAL development and the Phase 9 spike only (plan.md Phase 9).
+# This is `livekit-server --dev` made explicit: development logging, the key below, and a
+# webhook to the local API. The key is a local-only placeholder, not a secret.
+#
+# Production video hosting (LiveKit Cloud or a self-hosted London server) is decided at the end
+# of Phase 9 (docs/LIVEKIT_SPIKE.md).
+port: 7880
+log_level: debug
+development: true
+rtc:
+  # One TCP and one UDP port instead of a large UDP range, so Docker Desktop can publish them.
+  tcp_port: 7881
+  udp_port: 7882
+  # Advertise the address given by --node-ip (see docker-compose.yml), not the container's.
+  use_external_ip: false
+keys:
+  devkey: musa_local_only_livekit_secret_0123456789
+webhook:
+  api_key: devkey
+  urls:
+    # The API runs on the host (pnpm dev), so reach it through Docker's host alias.
+    - http://host.docker.internal:3000/api/v1/webhooks/livekit

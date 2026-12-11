@@ -214,6 +214,7 @@ class Profile {
     required this.phoneE164,
     required this.roles,
     required this.createdAt,
+    this.photoUrl,
   });
 
   factory Profile.fromJson(Map<String, dynamic> json) => Profile(
@@ -224,12 +225,16 @@ class Profile {
         ?Role.tryParse(role),
     ],
     createdAt: DateTime.parse(_string(json['createdAt'])),
+    photoUrl: json['photoUrl'] as String?,
   );
 
   final String? name;
   final String phoneE164;
   final List<Role> roles;
   final DateTime createdAt;
+
+  /// A signed link to the profile photo, valid for an hour, or null.
+  final String? photoUrl;
 }
 
 /// Device details sent with a sign-in, shown to admins in the session list.

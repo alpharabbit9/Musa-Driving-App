@@ -52,7 +52,7 @@ describe('migrations', () => {
     );
   });
 
-  it('created all 25 domain tables (plan.md Phase 2)', async () => {
+  it('created the 25 domain tables of plan.md Phase 2, plus announcements (Phase 7)', async () => {
     const rows = await db.$queryRaw<{ tablename: string }[]>`
       SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'
       ORDER BY tablename`;
@@ -83,6 +83,7 @@ describe('migrations', () => {
         'security_events',
         'outbox_events',
         'platform_settings',
+        'announcements',
       ].sort(),
     );
   });

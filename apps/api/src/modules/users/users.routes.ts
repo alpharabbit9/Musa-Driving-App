@@ -5,12 +5,18 @@ import { parseRequest } from '../../middleware/validate.js';
 import { sendData } from '../../shared/http/response.js';
 import { profileUpdateBody } from '../auth/auth.schemas.js';
 import type { CoursesService } from '../courses/courses.service.js';
+import {
+  photoConfirmBody,
+  photoUploadBody,
+  type ProfilePhotoService,
+} from './profile-photo.service.js';
 import type { UsersService } from './users.service.js';
 
 export interface UsersRouterDeps {
   users: UsersService;
   /** For `GET /users/me/groups` (plan.md Phase 5). */
   courses: CoursesService;
+  photos: ProfilePhotoService;
   limiter: RateLimiter;
   /** `protect(...)`: signed in, ACTIVE account, full session. */
   protect: RequestHandler[];
@@ -38,6 +44,29 @@ export function usersRouter(deps: UsersRouterDeps): Router {
         res.locals['requestId'] as string,
       ),
     );
+  });
+
+  // Profile photo (plan.md Phase 8): signed upload, then confirm. See ProfilePhotoService.
+  const uploadLimit = rateLimit(deps.limiter, 'file_upload', (req) => ({
+    user: requireAuth(req).userId,
+  }));
+
+  router.post('/me/photo/upload-url', uploadLimit, async (req, res) => {
+    const body = parseRequest(req, 'body', photoUploadBody);
+    sendData(res, await deps.photos.startUpload(requireAuth(req).userId, body), { status: 201 });
+  });
+
+  router.put('/me/photo', async (req, res) => {
+    const body = parseRequest(req, 'body', photoConfirmBody);
+    const userId = requireAuth(req).userId;
+    await deps.photos.confirm(userId, body.fileId, res.locals['requestId'] as string);
+    sendData(res, await deps.users.getProfile(userId));
+  });
+
+  router.delete('/me/photo', async (req, res) => {
+    const userId = requireAuth(req).userId;
+    await deps.photos.remove(userId, res.locals['requestId'] as string);
+    sendData(res, await deps.users.getProfile(userId));
   });
 
   /** The student's enrolled groups: active groups in active courses (plan.md Phase 5). */

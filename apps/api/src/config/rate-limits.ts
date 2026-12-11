@@ -31,9 +31,11 @@ export const RateLimitCategory = {
   OTP_VERIFY: 'otp_verify',
   SESSION_REFRESH: 'session_refresh',
   MEETING_JOIN: 'meeting_join',
+  JOIN_CODE_FAILURE: 'join_code_failure',
   REGISTRATION_STATUS: 'registration_status',
   ADMIN: 'admin',
   GENERAL_AUTHENTICATED: 'general_authenticated',
+  FILE_UPLOAD: 'file_upload',
   GENERAL_ANONYMOUS: 'general_anonymous',
 } as const;
 
@@ -82,6 +84,15 @@ export const defaultRateLimitPolicy: RateLimitPolicy = {
       { dimensions: ['ip'], limit: 400, windowSeconds: 10 * MINUTE },
     ],
   },
+  // Counts wrong join codes only (ADR-007). Every join attempt already counts against
+  // meeting_join; going over these limits records a security event for review.
+  join_code_failure: {
+    failMode: 'open',
+    rules: [
+      { dimensions: ['user', 'meeting'], limit: 5, windowSeconds: 15 * MINUTE },
+      { dimensions: ['meeting'], limit: 100, windowSeconds: 15 * MINUTE },
+    ],
+  },
   registration_status: {
     failMode: 'open',
     rules: [
@@ -99,6 +110,15 @@ export const defaultRateLimitPolicy: RateLimitPolicy = {
   general_authenticated: {
     failMode: 'open',
     rules: [{ dimensions: ['user'], limit: 600, windowSeconds: 5 * MINUTE }],
+  },
+  // Each photo upload is a signed URL and a stored object (plan.md Phase 8). A person
+  // changes their photo rarely; this stops a script filling the bucket.
+  file_upload: {
+    failMode: 'closed',
+    rules: [
+      { dimensions: ['user'], limit: 10, windowSeconds: HOUR },
+      { dimensions: ['user'], limit: 30, windowSeconds: DAY },
+    ],
   },
   general_anonymous: {
     failMode: 'open',

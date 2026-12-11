@@ -14,6 +14,7 @@ AdminUser adminUser({
   List<Role> roles = const [Role.student],
   String? reason,
   bool signedIn = false,
+  DateTime? erasedAt,
 }) => AdminUser(
   id: id,
   name: name,
@@ -25,6 +26,7 @@ AdminUser adminUser({
   createdAt: _t0,
   statusChangedAt: _t0,
   lastSignedInAt: null,
+  erasedAt: erasedAt,
 );
 
 AdminSession adminSession({
@@ -99,6 +101,7 @@ class FakeAdminApi extends AdminApi {
         phone: user.phoneE164,
         status: status ?? user.status,
         roles: roles ?? user.roles,
+        erasedAt: user.erasedAt,
       );
 
   AdminUserAction _set(String id, AccountStatus status) {
@@ -219,6 +222,36 @@ class FakeAdminApi extends AdminApi {
   Future<AdminUserAction> deactivate(String userId, {String? reason}) async {
     calls.add('deactivate:$userId:$reason');
     return _set(userId, AccountStatus.deactivated);
+  }
+
+  @override
+  Future<Map<String, dynamic>> exportUser(String userId) async {
+    calls.add('export:$userId');
+    final user = people[userId]!;
+    return {
+      'account': {'id': user.id, 'name': user.name},
+      'sessions': <Object>[],
+    };
+  }
+
+  @override
+  Future<AdminUserAction> erase(String userId) async {
+    calls.add('erase:$userId');
+    final before = people[userId]!;
+    if (before.isErased) {
+      return AdminUserAction(changed: false, user: detailOf(before));
+    }
+    final user = adminUser(
+      id: userId,
+      name: null,
+      phone: '+9991234567890',
+      status: before.status,
+      roles: before.roles,
+      erasedAt: _t0.add(const Duration(days: 2)),
+    );
+    people[userId] = user;
+    sessionsByUser.remove(userId);
+    return AdminUserAction(changed: true, user: detailOf(user));
   }
 
   @override

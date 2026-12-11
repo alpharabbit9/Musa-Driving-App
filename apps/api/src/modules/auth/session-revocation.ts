@@ -14,6 +14,17 @@ export interface RevokeOptions {
   revokedById?: string;
 }
 
+/**
+ * Endings that mean "this phone is no longer signed in": its push tokens stop receiving
+ * (plan.md Phase 7). Account-status endings (suspended, rejected, ...) keep them, so the
+ * person still gets the notice that explains what happened.
+ */
+const SIGNS_OUT_DEVICE: ReadonlySet<SessionRevocationReason> = new Set([
+  'LOGOUT',
+  'ADMIN_REVOKED',
+  'REFRESH_TOKEN_REUSE',
+]);
+
 /** Revokes one session. Returns false if it was already revoked (idempotent). */
 export async function revokeSession(
   client: DbClient,
@@ -28,6 +39,12 @@ export async function revokeSession(
       revokedById: options.revokedById ?? null,
     },
   });
+  if (result.count === 1 && SIGNS_OUT_DEVICE.has(options.reason)) {
+    await client.pushToken.updateMany({
+      where: { invalidatedAt: null, device: { sessions: { some: { id: sessionId } } } },
+      data: { invalidatedAt: options.now },
+    });
+  }
   return result.count === 1;
 }
 

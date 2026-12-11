@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/auth/auth_controller.dart';
 import '../../core/auth/device_details.dart';
 import '../../core/network/app_failure.dart';
+import '../../core/router/routes.dart';
 import '../../core/theme/tokens/app_tokens.dart';
 import '../../core/widgets/widgets.dart';
 
-/// Settings (S9): Appearance, help, app version and sign out.
+/// Settings (S9): Appearance, notifications, help, app version and sign out.
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -61,6 +63,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           children: [
             const AppearanceSection(),
             const SizedBox(height: AppSpace.sectionGap),
+            GroupedSection(
+              children: [
+                ListRow(
+                  title: 'Notifications',
+                  subtitle: 'Class reminders, changes and announcements',
+                  leadingIcon: LucideIcons.bell,
+                  onTap: () => context.push(Routes.notificationSettings),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.sectionGap),
             const GroupedSection(
               header: 'Help',
               children: [
@@ -77,6 +90,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             GroupedSection(
               header: 'About',
               children: [
+                ListRow(
+                  title: 'Privacy notice',
+                  subtitle: 'What we keep about you, and your rights',
+                  leadingIcon: LucideIcons.shieldCheck,
+                  onTap: () => context.push(Routes.privacy),
+                ),
                 ListRow(
                   title: 'App version',
                   value: version,

@@ -10,6 +10,9 @@ import '../../core/router/routes.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens/app_tokens.dart';
 import '../../core/widgets/widgets.dart';
+import '../meetings/data/meetings_api.dart';
+import '../meetings/upcoming_classes_section.dart';
+import '../notifications/notifications_screen.dart';
 import 'admin_labels.dart';
 import 'data/admin_api.dart';
 import 'data/admin_models.dart';
@@ -32,6 +35,7 @@ class AdminHomeScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Home'),
         actions: const [
+          NotificationsBell(),
           AppThemeToggle(),
           SizedBox(width: AppSpace.s2),
         ],
@@ -40,6 +44,7 @@ class AdminHomeScreen extends ConsumerWidget {
         child: RefreshIndicator(
           onRefresh: () async {
             ref.read(dataVersionProvider.notifier).bump();
+            ref.invalidate(upcomingMeetingsProvider);
             await ref.read(adminDashboardProvider.future);
           },
           child: ListView(
@@ -130,9 +135,17 @@ class _Dashboard extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppSpace.sectionGap),
+        const UpcomingClassesSection(role: Role.admin, header: 'Classes'),
+        const SizedBox(height: AppSpace.sectionGap),
         GroupedSection(
           header: 'Manage',
           children: [
+            ListRow(
+              title: 'All classes',
+              subtitle: 'Every group’s classes and join codes',
+              leadingIcon: LucideIcons.calendarRange,
+              onTap: () => context.push(Routes.adminClasses),
+            ),
             ListRow(
               title: 'Courses and groups',
               subtitle: 'Groups, enrolments and instructors',
@@ -163,6 +176,18 @@ class _Dashboard extends StatelessWidget {
               subtitle: 'Sign out a lost or old device',
               leadingIcon: LucideIcons.smartphone,
               onTap: () => context.push(Routes.adminSessions),
+            ),
+            ListRow(
+              title: 'Announcements',
+              subtitle: 'News for everyone, a role or a group',
+              leadingIcon: LucideIcons.megaphone,
+              onTap: () => context.push(Routes.adminAnnouncements),
+            ),
+            ListRow(
+              title: 'Platform settings',
+              subtitle: 'Reminders, class size and attendance',
+              leadingIcon: LucideIcons.slidersHorizontal,
+              onTap: () => context.push(Routes.adminPlatformSettings),
             ),
             ListRow(
               title: 'Activity log',

@@ -5,7 +5,9 @@ import {
   errorResponses,
   registry,
 } from '../../openapi/registry.js';
-import { ProfileSchema, profileUpdateBody } from '../auth/auth.schemas.js';
+import { z } from 'zod';
+import { isoDateTime, ProfileSchema, profileUpdateBody } from '../auth/auth.schemas.js';
+import { photoConfirmBody, photoUploadBody } from './profile-photo.service.js';
 
 /** OpenAPI paths for /api/v1/users (imported for its side effects by openapi/document.ts). */
 
@@ -51,6 +53,71 @@ registry.registerPath({
   responses: {
     200: { description: 'Updated profile', ...json(envelope(ProfileSchema)) },
     400: errorResponse('Invalid or unknown field', ['VALIDATION_ERROR']),
+    ...common,
+  },
+});
+
+const PhotoUploadSchema = z
+  .object({
+    fileId: z.uuid(),
+    upload: z.object({
+      url: z.url().meta({ description: 'Signed URL. PUT the file bytes here.' }),
+      method: z.literal('PUT'),
+      headers: z
+        .record(z.string(), z.string())
+        .meta({ description: 'Send exactly these headers: they are part of the signature.' }),
+      expiresAt: isoDateTime,
+    }),
+  })
+  .meta({ id: 'PhotoUpload' });
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/users/me/photo/upload-url',
+  tags,
+  summary: 'Start a profile photo upload',
+  description:
+    'Returns a signed URL for exactly this type and size (up to 2 MB), valid for 10 minutes. ' +
+    'Upload the bytes there, then call PUT /users/me/photo with the file id.',
+  security: bearerSecurity,
+  request: { body: json(photoUploadBody) },
+  responses: {
+    201: { description: 'Upload URL', ...json(envelope(PhotoUploadSchema)) },
+    400: errorResponse('Wrong type or too big', ['VALIDATION_ERROR']),
+    503: errorResponse('Photos are not available (no storage configured)', ['SERVICE_UNAVAILABLE']),
+    ...common,
+  },
+});
+
+registry.registerPath({
+  method: 'put',
+  path: '/api/v1/users/me/photo',
+  tags,
+  summary: 'Use an uploaded file as my profile photo',
+  description:
+    'Checks the stored file (present, the declared size, really a JPEG, PNG or WebP) and ' +
+    'makes it the profile photo. The previous photo is deleted.',
+  security: bearerSecurity,
+  request: { body: json(photoConfirmBody) },
+  responses: {
+    200: { description: 'Updated profile', ...json(envelope(ProfileSchema)) },
+    404: errorResponse('No such upload', ['NOT_FOUND']),
+    422: errorResponse('The file is missing or not an accepted photo', [
+      'FILE_INVALID',
+      'INVALID_STATE_TRANSITION',
+    ]),
+    ...common,
+  },
+});
+
+registry.registerPath({
+  method: 'delete',
+  path: '/api/v1/users/me/photo',
+  tags,
+  summary: 'Remove my profile photo',
+  security: bearerSecurity,
+  responses: {
+    200: { description: 'Updated profile', ...json(envelope(ProfileSchema)) },
     ...common,
   },
 });

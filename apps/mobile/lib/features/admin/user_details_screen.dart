@@ -13,13 +13,16 @@ import '../../core/widgets/widgets.dart';
 import '../auth/phone_number.dart';
 import '../courses/instructors_screen.dart';
 import 'admin_actions.dart';
+import '../../core/network/app_failure.dart';
 import 'admin_labels.dart';
 import 'data/admin_api.dart';
+import 'data_export_share.dart';
 import 'data/admin_models.dart';
 
 /// User Details (A15): who the person is, the next useful status action,
 /// their roles, the device they are signed in on, and links to their
-/// session history and activity. Destructive actions are confirmed and
+/// session history and activity, and (UK GDPR, plan.md Phase 8) exporting
+/// or erasing their personal data. Destructive actions are confirmed and
 /// name the person.
 class UserDetailsScreen extends ConsumerWidget {
   const UserDetailsScreen({super.key, required this.userId});
@@ -33,7 +36,7 @@ class UserDetailsScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Person'),
         actions: [
-          if (detail.value case final value?)
+          if (detail.value case final value? when !value.user.isErased)
             IconButton(
               tooltip: 'Edit details',
               icon: const Icon(LucideIcons.pencil, size: AppSize.iconMd),
@@ -217,6 +220,54 @@ class _DetailsState extends ConsumerState<_Details> {
     }
   }
 
+  /// Subject access request: the export goes to the share sheet.
+  Future<void> _export() async {
+    if (_busy != null) return;
+    setState(() => _busy = 'export');
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final data = await _api.exportUser(_user.id);
+      await ref
+          .read(dataExportSharerProvider)
+          .share(data, fileName: exportFileName(_user.id, DateTime.now()));
+    } on AppFailure catch (failure) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(failure.userMessage)));
+    } on Object {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text("Couldn't open the share sheet.")),
+        );
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  Future<void> _erase() async {
+    final ok = await showConfirmDialog(
+      context,
+      title: 'Erase ${_user.displayName}’s personal data?',
+      message:
+          'Their name, mobile number, photo, devices, sessions and '
+          'notifications are deleted for good. This can’t be undone, and the '
+          'account can never be used again. Class and activity records stay, '
+          'without their details. If they come back, they register again as '
+          'a new person.',
+      confirmLabel: 'Erase personal data',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    await _run(
+      'erase',
+      () => _api.erase(_user.id),
+      (result) => result.changed
+          ? 'Personal data erased'
+          : 'Already erased: nothing changed',
+    );
+  }
+
   Future<void> _signOutDevice(AdminSession session) async {
     final ok = await showConfirmDialog(
       context,
@@ -255,9 +306,24 @@ class _DetailsState extends ConsumerState<_Details> {
       children: [
         ProfileHeader(
           name: user.displayName,
-          subtitle: displayPhone(user.phoneE164),
+          subtitle: user.isErased
+              ? 'Personal data erased'
+              : displayPhone(user.phoneE164),
           pill: user.status.pill,
         ),
+        if (user.isErased) ...[
+          const SizedBox(height: AppSpace.s4),
+          AppCard(
+            color: colors.surfaceSecondary,
+            padding: const EdgeInsets.all(AppSpace.s4),
+            child: Text(
+              'Personal data erased ${whenLabel(user.erasedAt!)}. This '
+              'anonymous record stays so past classes and the activity log '
+              'still add up. It can’t be changed.',
+              style: type.callout,
+            ),
+          ),
+        ],
         if (user.statusReason != null &&
             user.status != AccountStatus.active) ...[
           const SizedBox(height: AppSpace.s4),
@@ -284,7 +350,7 @@ class _DetailsState extends ConsumerState<_Details> {
           children: [
             ListRow(
               title: 'Mobile number',
-              value: displayPhone(user.phoneE164),
+              value: user.isErased ? 'Erased' : displayPhone(user.phoneE164),
               leadingIcon: LucideIcons.phone,
             ),
             ListRow(
@@ -341,7 +407,10 @@ class _DetailsState extends ConsumerState<_Details> {
                   null => null,
                 },
                 value: user.roles.contains(role),
-                onChanged: _busy != null || (isMe && role == Role.admin)
+                onChanged:
+                    _busy != null ||
+                        user.isErased ||
+                        (isMe && role == Role.admin)
                     ? null
                     : (on) => _setRole(role, on),
               ),
@@ -357,7 +426,9 @@ class _DetailsState extends ConsumerState<_Details> {
             userId: user.id,
             name: user.displayName,
             instructor: instructor,
-            canAdd: instructor
+            canAdd: user.isErased
+                ? false
+                : instructor
                 ? user.status == AccountStatus.active
                 : user.status == AccountStatus.active ||
                       user.status == AccountStatus.pendingApproval,
@@ -415,7 +486,38 @@ class _DetailsState extends ConsumerState<_Details> {
             ),
           ],
         ),
-        if (!isMe && _canEndAccess(user.status)) ...[
+        if (!user.isErased) ...[
+          const SizedBox(height: AppSpace.sectionGap),
+          GroupedSection(
+            header: 'Personal data',
+            footer: user.canBeErased && !isMe
+                ? 'Erase when someone asks, or when the school no longer '
+                      'needs their details. Rejected registrations are '
+                      'erased automatically after the period in Platform '
+                      'settings.'
+                : 'Erasing becomes available once the account is '
+                      'deactivated or rejected.',
+            children: [
+              ListRow(
+                title: _busy == 'export' ? 'Preparing export…' : 'Export data',
+                subtitle: 'Everything held about them, as a file to share',
+                leadingIcon: LucideIcons.fileDown,
+                showChevron: false,
+                onTap: _busy == null ? _export : null,
+              ),
+              if (user.canBeErased && !isMe)
+                ListRow(
+                  title: _busy == 'erase' ? 'Erasing…' : 'Erase personal data',
+                  subtitle: 'Can’t be undone',
+                  leadingIcon: LucideIcons.eraser,
+                  destructive: true,
+                  showChevron: false,
+                  onTap: _busy == null ? _erase : null,
+                ),
+            ],
+          ),
+        ],
+        if (!isMe && !user.isErased && _canEndAccess(user.status)) ...[
           const SizedBox(height: AppSpace.sectionGap),
           GroupedSection(
             header: 'Account access',
@@ -449,6 +551,7 @@ class _DetailsState extends ConsumerState<_Details> {
 
   /// The next useful step for this account's state, as full-width buttons.
   List<Widget> _primaryActions(AdminUser user) {
+    if (user.isErased) return const [];
     final buttons = <Widget>[
       if (user.status == AccountStatus.pendingApproval) ...[
         AppButton(

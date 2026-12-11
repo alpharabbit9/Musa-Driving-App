@@ -90,6 +90,17 @@ export const ERROR_CATALOGUE = {
       "Admins can't suspend or deactivate their own account, remove their own admin role, or " +
       'revoke the session they are using. Another admin must do it (or sign out instead).',
   },
+  FILE_INVALID: {
+    status: 422,
+    description:
+      'The uploaded file is missing, not the declared size, or not an accepted image type.',
+  },
+  ERASE_NOT_ALLOWED: {
+    status: 422,
+    description:
+      'Personal data can only be erased from a deactivated or rejected account, and never ' +
+      "from the caller's own.",
+  },
   LAST_ADMIN: {
     status: 422,
     description: 'The platform must keep at least one active admin.',

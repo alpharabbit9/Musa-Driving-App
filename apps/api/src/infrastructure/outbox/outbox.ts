@@ -11,7 +11,9 @@ import type { Tx, TransactionContext } from '../database/transaction.js';
  * 2. After commit, the writer hands the event id to an `OutboxPublisher` (fast path: a BullMQ
  *    job whose id is the event id, so a repeat enqueue is a no-op).
  * 3. If the fast path fails (Redis down, process killed), the worker's low-frequency sweep
- *    finds the PENDING row and enqueues it (Phase 7). Handlers must be idempotent.
+ *    finds the PENDING row and enqueues it. Handlers must be idempotent: the dispatcher marks
+ *    the row DISPATCHED in the same transaction as the work it caused
+ *    (src/modules/notifications/outbox-dispatcher.ts).
  */
 
 /** Event names. Add new ones as modules are built; never rename one. */
@@ -25,6 +27,8 @@ export const OutboxEventType = {
   MEETING_CREATED: 'meeting.created',
   MEETING_UPDATED: 'meeting.updated',
   MEETING_CANCELLED: 'meeting.cancelled',
+  ANNOUNCEMENT_CREATED: 'announcement.created',
+  PLATFORM_SETTINGS_UPDATED: 'platform_settings.updated',
 } as const;
 
 export type OutboxEventType = (typeof OutboxEventType)[keyof typeof OutboxEventType];
@@ -61,7 +65,10 @@ export class OutboxPayloadError extends Error {
 }
 
 export class OutboxWriter {
-  constructor(private readonly publisher: OutboxPublisher) {}
+  constructor(
+    private readonly publisher: OutboxPublisher,
+    private readonly now: () => Date = () => new Date(),
+  ) {}
 
   /** Inserts the event in `tx`; schedules the fast-path publish for after commit. */
   async write(tx: Tx, ctx: TransactionContext, event: OutboxEventInput): Promise<string> {
@@ -77,13 +84,13 @@ export class OutboxWriter {
         aggregateType: event.aggregateType,
         aggregateId: event.aggregateId,
         payload: toSafeJson(event.payload) as Prisma.InputJsonValue,
-        ...(event.availableAt ? { availableAt: event.availableAt } : {}),
+        availableAt: event.availableAt ?? this.now(),
       },
       select: { id: true },
     });
 
     // Delayed events are left to the sweep, which enqueues them once they are due.
-    if (!event.availableAt || event.availableAt.getTime() <= Date.now()) {
+    if (!event.availableAt || event.availableAt.getTime() <= this.now().getTime()) {
       ctx.afterCommit(() => this.publisher.publish([row.id]));
     }
     return row.id;

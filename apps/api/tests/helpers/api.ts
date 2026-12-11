@@ -3,11 +3,13 @@ import request from 'supertest';
 import { createApiServices, type ApiEnv, type ApiServices } from '../../src/composition.js';
 import { defaultRateLimitPolicy, type RateLimitPolicy } from '../../src/config/rate-limits.js';
 import type { Database } from '../../src/infrastructure/database/prisma.js';
+import type { AppLogger } from '../../src/infrastructure/logger/logger.js';
 import { InMemoryRateLimitStore } from '../../src/infrastructure/rate-limit/stores.js';
 import {
   DevMailboxSmsProvider,
   type SmsProvider,
 } from '../../src/infrastructure/sms/sms-provider.js';
+import type { ObjectStorage } from '../../src/infrastructure/storage/object-storage.js';
 import { buildTestApp, silentLogger } from './test-app.js';
 
 /**
@@ -24,11 +26,14 @@ export const testApiEnv: ApiEnv = {
   REFRESH_TOKEN_HASH_SECRET: 'test_only_refresh_token_hash_secret_not_real',
   REFRESH_TOKEN_TTL_DAYS: 30,
   OTP_HASH_SECRET: 'test_only_otp_hash_secret_not_for_real_use_00',
+  JOIN_CODE_HASH_SECRET: 'test_only_join_code_hash_secret_not_for_real_use',
+  MEETING_AUTO_END_GRACE_MINUTES: 30,
   OTP_TTL_SECONDS: 300,
   OTP_MAX_ATTEMPTS: 5,
   OTP_RESEND_COOLDOWN_SECONDS: 60,
   SMS_PROVIDER: 'dev_mailbox',
   ALLOW_FICTIONAL_PHONES: true,
+  STORAGE_PROVIDER: 'none',
 };
 
 export class TestClock {
@@ -49,22 +54,39 @@ export interface TestApi {
   clock: TestClock;
   /** Outbox event ids handed to the after-commit publisher. */
   published: string[];
+  /** Auto-end jobs the API scheduled: meeting id and when the job would run. */
+  autoEnds: { meetingId: string; runAt: Date }[];
 }
 
 export function buildApi(
   db: Database,
-  options: { env?: Partial<ApiEnv>; policy?: RateLimitPolicy; sms?: SmsProvider } = {},
+  options: {
+    env?: Partial<ApiEnv>;
+    policy?: RateLimitPolicy;
+    sms?: SmsProvider;
+    logger?: AppLogger;
+    /** Object storage for photos; none (photos unavailable) when omitted. */
+    fileStorage?: ObjectStorage;
+  } = {},
 ): TestApi {
   const clock = new TestClock();
   const mailbox = new DevMailboxSmsProvider(silentLogger, 50, clock.now);
   const published: string[] = [];
+  const autoEnds: { meetingId: string; runAt: Date }[] = [];
+  const logger = options.logger ?? silentLogger;
   const services = createApiServices({
     env: { ...testApiEnv, ...options.env },
     db,
-    logger: silentLogger,
+    logger,
     outboxPublisher: {
       publish: (ids) => {
         published.push(...ids);
+        return Promise.resolve();
+      },
+    },
+    meetingScheduler: {
+      scheduleAutoEnd: (meetingId, runAt) => {
+        autoEnds.push({ meetingId, runAt });
         return Promise.resolve();
       },
     },
@@ -72,8 +94,16 @@ export function buildApi(
     rateLimitPolicy: options.policy ?? defaultRateLimitPolicy,
     sms: options.sms ?? mailbox,
     now: clock.now,
+    ...(options.fileStorage ? { fileStorage: options.fileStorage } : {}),
   });
-  return { app: buildTestApp({ services }), services, mailbox, clock, published };
+  return {
+    app: buildTestApp({ services, logger }),
+    services,
+    mailbox,
+    clock,
+    published,
+    autoEnds,
+  };
 }
 
 /** The 6-digit code in the newest text to `phoneE164`. */
