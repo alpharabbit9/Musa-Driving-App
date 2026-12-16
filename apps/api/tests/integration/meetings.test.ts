@@ -318,6 +318,38 @@ describe('scheduling', () => {
     expect(ids(past)).toEqual([soon.id]);
   });
 
+  it('keeps a live class that runs late open until it ends', async () => {
+    const { id, code } = await schedule(instructor, {
+      startsAtLocal: '2026-12-08T10:30',
+      durationMinutes: 30,
+    });
+    setLondonTime('10:30');
+    await as(instructor).post(`/meetings/${id}/start`);
+
+    // 15 minutes over: people who dropped out can come back, and it's still a current class.
+    setLondonTime('11:15');
+    expect((await join(student, id, code)).body.data).toMatchObject({ eligible: true });
+    expect((await join(instructor, id)).body.data).toMatchObject({ eligible: true, role: 'HOST' });
+    expect(ids(await as(student).get('/meetings?when=upcoming'))).toEqual([id]);
+    expect(ids(await as(student).get('/meetings?when=past'))).toEqual([]);
+
+    // Past the limit it counts as over, even before the worker gets to it.
+    setLondonTime('11:30');
+    expect((await join(student, id, code)).body.data.reason).toBe('MEETING_ENDED');
+    expect(ids(await as(student).get('/meetings?when=upcoming'))).toEqual([]);
+    expect(ids(await as(student).get('/meetings?when=past'))).toEqual([id]);
+  });
+
+  it('closes a scheduled class that was never started at its end time', async () => {
+    const { id, code } = await schedule(instructor, {
+      startsAtLocal: '2026-12-08T10:30',
+      durationMinutes: 30,
+    });
+    setLondonTime('11:00');
+    expect((await join(student, id, code)).body.data.reason).toBe('MEETING_ENDED');
+    expect(ids(await as(student).get('/meetings?when=past'))).toEqual([id]);
+  });
+
   it('ends classes left live past their end time plus grace', async () => {
     const { id } = await schedule(instructor, {
       startsAtLocal: '2026-12-08T10:30',

@@ -220,12 +220,23 @@ export class MeetingsService {
 
   async listMeetings(auth: AuthContext, query: MeetingsQuery): Promise<Page<MeetingSummaryView>> {
     const now = this.now();
+    // A live class that runs late stays with the current ones until it ends (see `isOver`).
+    const liveCutoff = new Date(now.getTime() - this.overrunMs);
     const conditions: Prisma.MeetingWhereInput[] = [meetingVisibility(auth)];
     if (query.when === 'upcoming') {
-      conditions.push({ status: { in: ['SCHEDULED', 'LIVE'] }, endsAt: { gt: now } });
+      conditions.push({
+        OR: [
+          { status: 'SCHEDULED', endsAt: { gt: now } },
+          { status: 'LIVE', endsAt: { gt: liveCutoff } },
+        ],
+      });
     } else if (query.when === 'past') {
       conditions.push({
-        OR: [{ status: { in: ['ENDED', 'CANCELLED'] } }, { endsAt: { lte: now } }],
+        OR: [
+          { status: { in: ['ENDED', 'CANCELLED'] } },
+          { status: 'SCHEDULED', endsAt: { lte: now } },
+          { status: 'LIVE', endsAt: { lte: liveCutoff } },
+        ],
       });
     }
     if (query.from) conditions.push({ startsAt: { gte: new Date(query.from) } });
@@ -248,6 +259,20 @@ export class MeetingsService {
           })
         ).map((row) => toMeetingSummary(row, this.timeZone)),
     });
+  }
+
+  /** How long a live class may run past its planned end before the worker ends it. */
+  private get overrunMs(): number {
+    return this.deps.settings.autoEndGraceMinutes * 60_000;
+  }
+
+  /**
+   * Past its time. A live class that runs late isn't over until a host or the worker ends it:
+   * the people in it must be able to come back after a dropped connection.
+   */
+  private isOver(row: { status: MeetingStatus; endsAt: Date }, now: Date): boolean {
+    const overrun = row.status === 'LIVE' ? this.overrunMs : 0;
+    return now.getTime() >= row.endsAt.getTime() + overrun;
   }
 
   async getMeeting(auth: AuthContext, meetingId: string): Promise<MeetingDetailView> {
@@ -681,7 +706,7 @@ export class MeetingsService {
 
     // 4. State and time.
     if (row.status === 'CANCELLED') return deny('MEETING_CANCELLED');
-    if (row.status === 'ENDED' || now >= row.endsAt) return deny('MEETING_ENDED');
+    if (row.status === 'ENDED' || this.isOver(row, now)) return deny('MEETING_ENDED');
 
     const settings = await readMeetingSettings(this.deps.db);
 
@@ -1000,7 +1025,7 @@ export class MeetingsService {
     meetingId: string,
     endsAt: Date,
   ): void {
-    const runAt = new Date(endsAt.getTime() + this.deps.settings.autoEndGraceMinutes * 60_000);
+    const runAt = new Date(endsAt.getTime() + this.overrunMs);
     ctx.afterCommit(() => this.deps.scheduler.scheduleAutoEnd(meetingId, runAt));
   }
 

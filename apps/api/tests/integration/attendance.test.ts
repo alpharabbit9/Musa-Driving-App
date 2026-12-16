@@ -526,6 +526,19 @@ describe('attendance results', () => {
     expect((await intervalsOf(amelia))[0]).toMatchObject({ leftAt: at(19), needsReview: false });
   });
 
+  it('leaves alone someone who joins while LiveKit is being asked', async () => {
+    await deliver(joined(amelia, 'PA_1', 0));
+    const rooms: RoomStateProvider = {
+      participants: async () => {
+        // LiveKit answered just before Oliver came in; his join is recorded first.
+        await deliver(joined(oliver, 'PA_2', 20));
+        return [{ sid: 'PA_1', identity: identityForUser(amelia.id) }];
+      },
+    };
+    expect(await reconcile(20, rooms)).toMatchObject({ markedForReview: 0 });
+    expect((await intervalsOf(oliver))[0]).toMatchObject({ leftAt: null, needsReview: false });
+  });
+
   it('waits while LiveKit can’t be reached, then finalises for review', async () => {
     await setThreshold(75);
     await deliver(joined(amelia, 'PA_1', 0));

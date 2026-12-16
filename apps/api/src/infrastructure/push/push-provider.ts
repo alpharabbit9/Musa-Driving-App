@@ -136,13 +136,13 @@ export class FcmPushProvider implements PushProvider {
       return { ok: true, messageId: body.name ?? 'unknown' };
     }
     if (res.status === 401) this.accessToken = null;
-    const errorCode = await fcmErrorCode(res);
+    const { code, aboutToken } = await fcmError(res);
     return {
       ok: false,
-      error: errorCode,
-      // UNREGISTERED: the app was removed or the token rotated. INVALID_ARGUMENT on a send to a
-      // single token almost always means a malformed or foreign token.
-      invalidToken: errorCode === 'UNREGISTERED' || errorCode === 'INVALID_ARGUMENT',
+      error: code,
+      // UNREGISTERED: the app was removed or the token rotated. INVALID_ARGUMENT is also what a
+      // bad message gets (too big, say), and one of those must not switch off everyone's phone.
+      invalidToken: code === 'UNREGISTERED' || (code === 'INVALID_ARGUMENT' && aboutToken),
       retryable: res.status === 429 || res.status >= 500 || res.status === 401,
     };
   }
@@ -186,9 +186,10 @@ export class FcmPushProvider implements PushProvider {
  * from `aps.alert`.
  */
 function fcmMessage(message: PushMessage) {
+  const body = shorten(message.body);
   return {
     token: message.token,
-    data: { ...message.data, title: message.title, body: message.body },
+    data: { ...message.data, title: message.title, body },
     android: {
       priority: 'HIGH',
       ...(message.collapseKey ? { collapse_key: message.collapseKey } : {}),
@@ -199,22 +200,49 @@ function fcmMessage(message: PushMessage) {
         ...(message.collapseKey ? { 'apns-collapse-id': message.collapseKey.slice(0, 64) } : {}),
       },
       payload: {
-        aps: { alert: { title: message.title, body: message.body }, sound: 'default' },
+        aps: { alert: { title: message.title, body }, sound: 'default' },
       },
     },
   };
 }
 
-async function fcmErrorCode(res: Response): Promise<string> {
+/** Google's short code, and whether it was the phone's token that was refused. */
+async function fcmError(res: Response): Promise<{ code: string; aboutToken: boolean }> {
   try {
-    const body = (await res.json()) as {
-      error?: { status?: string; details?: { errorCode?: string }[] };
+    const { error } = (await res.json()) as {
+      error?: {
+        status?: string;
+        message?: string;
+        details?: { errorCode?: string; fieldViolations?: { field?: string }[] }[];
+      };
     };
-    const detail = body.error?.details?.find((d) => d.errorCode)?.errorCode;
-    return (detail ?? body.error?.status ?? `HTTP_${res.status.toString()}`).slice(0, 100);
+    const detail = error?.details?.find((d) => d.errorCode)?.errorCode;
+    const fields = error?.details?.flatMap((d) => d.fieldViolations ?? []) ?? [];
+    return {
+      code: (detail ?? error?.status ?? `HTTP_${res.status.toString()}`).slice(0, 100),
+      aboutToken:
+        fields.some(({ field }) => field === 'message.token') ||
+        /registration token/i.test(error?.message ?? ''),
+    };
   } catch {
-    return `HTTP_${res.status.toString()}`;
+    return { code: `HTTP_${res.status.toString()}`, aboutToken: false };
   }
+}
+
+/**
+ * FCM refuses a message over 4 KB, and an iPhone's carries its text twice. A long announcement
+ * is cut to what a lock screen shows; the whole text is in the app.
+ */
+const MAX_BODY = 300;
+
+function shorten(text: string): string {
+  // Whole code points, not UTF-16 halves: emoji stay intact.
+  const characters = Array.from(text);
+  if (characters.length <= MAX_BODY) return text;
+  const cut = characters.slice(0, MAX_BODY - 1).join('');
+  // Back to the last whole word, unless that would lose a lot (scripts without spaces).
+  const space = cut.lastIndexOf(' ');
+  return `${(space > cut.length / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
 
 export const PUSH_PROVIDERS = ['fcm', 'log', 'none'] as const;

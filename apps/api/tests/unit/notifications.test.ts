@@ -139,6 +139,46 @@ describe('FCM push provider', () => {
     });
   });
 
+  it('keeps a phone’s token when the message was at fault, not the token', async () => {
+    const invalid = (field: string) => ({
+      status: 400,
+      body: {
+        error: {
+          status: 'INVALID_ARGUMENT',
+          details: [
+            { '@type': 'x', errorCode: 'INVALID_ARGUMENT' },
+            { '@type': 'y', fieldViolations: [{ field }] },
+          ],
+        },
+      },
+    });
+    const { impl } = fakeFetch([
+      { status: 200, body: { access_token: 'oauth-1', expires_in: 3600 } },
+      invalid('message'),
+      invalid('message.token'),
+    ]);
+    const fcm = new FcmPushProvider(account, silentLogger, impl, () => 1_800_000_000_000);
+    expect(await fcm.send(message)).toMatchObject({ ok: false, invalidToken: false });
+    expect(await fcm.send(message)).toMatchObject({ ok: false, invalidToken: true });
+  });
+
+  it('cuts a long announcement to fit FCM’s 4 KB, in any script', async () => {
+    const { impl, calls } = fakeFetch([
+      { status: 200, body: { access_token: 'oauth-1', expires_in: 3600 } },
+      { status: 200, body: { name: 'm/1' } },
+      { status: 200, body: { name: 'm/2' } },
+    ]);
+    const fcm = new FcmPushProvider(account, silentLogger, impl, () => 1_800_000_000_000);
+    await fcm.send({ ...message, title: 'ক'.repeat(120), body: 'ক'.repeat(1000) });
+    expect(Buffer.byteLength(calls[1]?.init.body as string)).toBeLessThan(4096);
+
+    await fcm.send({ ...message, body: 'word '.repeat(200) });
+    const sent = JSON.parse(calls[2]?.init.body as string) as {
+      message: { data: { body: string } };
+    };
+    expect(sent.message.data.body).toMatch(/word…$/);
+  });
+
   it('reports a failed sign-in to Google as retryable', async () => {
     const { impl } = fakeFetch([{ status: 400, body: { error: 'invalid_grant' } }]);
     const fcm = new FcmPushProvider(account, silentLogger, impl);

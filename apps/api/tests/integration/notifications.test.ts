@@ -425,6 +425,21 @@ describe('push delivery', () => {
     expect(worker.push.to(STUDENT_TOKEN)).toHaveLength(0);
   });
 
+  it('stops pushing to a phone whose session has run out', async () => {
+    await db.session.updateMany({
+      where: { userId: student.userId },
+      data: { expiresAt: new Date(api.clock.now().getTime() - 1) },
+    });
+    // The phone finds out when it next asks for a new token.
+    const refresh = await request(api.app)
+      .post('/api/v1/auth/session/refresh')
+      .send({ refreshToken: student.refreshToken });
+    expect(refresh.status).toBe(401);
+    await schedule();
+    await worker.drain();
+    expect(worker.push.to(STUDENT_TOKEN)).toHaveLength(0);
+  });
+
   it('moves a token to whoever signs in on that phone next', async () => {
     // Noah signs in on Amelia's phone (same FCM token, new account).
     await registerToken(otherStudent, STUDENT_TOKEN);

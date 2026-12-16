@@ -23,6 +23,7 @@ const SIGNS_OUT_DEVICE: ReadonlySet<SessionRevocationReason> = new Set([
   'LOGOUT',
   'ADMIN_REVOKED',
   'REFRESH_TOKEN_REUSE',
+  'EXPIRED',
 ]);
 
 /** Revokes one session. Returns false if it was already revoked (idempotent). */

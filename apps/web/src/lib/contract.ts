@@ -4385,7 +4385,7 @@ export interface paths {
         query?: {
           page?: number;
           pageSize?: number;
-          /** @description upcoming: scheduled or live and not yet over, soonest first. past: ended, cancelled or over, newest first. all: everything, soonest first. */
+          /** @description upcoming: scheduled and not yet over, or live (also one running late), soonest first. past: ended, cancelled or over, newest first. all: everything, soonest first. */
           when?: 'upcoming' | 'past' | 'all';
           /** @description Starts at or after this instant. */
           from?: string;

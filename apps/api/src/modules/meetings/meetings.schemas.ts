@@ -40,8 +40,8 @@ export const meetingsQuery = pageQuerySchema.extend({
     .default('upcoming')
     .meta({
       description:
-        'upcoming: scheduled or live and not yet over, soonest first. past: ended, cancelled or ' +
-        'over, newest first. all: everything, soonest first.',
+        'upcoming: scheduled and not yet over, or live (also one running late), soonest first. ' +
+        'past: ended, cancelled or over, newest first. all: everything, soonest first.',
     }),
   from: isoDateTime.optional().meta({ description: 'Starts at or after this instant.' }),
   to: isoDateTime.optional().meta({ description: 'Starts before this instant.' }),

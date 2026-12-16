@@ -120,9 +120,15 @@ async function reconcileMeeting(
   report: ReconcileReport,
 ): Promise<void> {
   const ended = meeting.status === 'ENDED';
-  const open = await deps.db.attendanceSession.count({
-    where: { meetingId: meeting.id, leftAt: null },
-  });
+  // Read before asking LiveKit: someone who joins after its answer isn't in it, and must not be
+  // taken for a drop-out. They are looked at on the next run.
+  const openIds = (
+    await deps.db.attendanceSession.findMany({
+      where: { meetingId: meeting.id, leftAt: null },
+      select: { id: true },
+    })
+  ).map((interval) => interval.id);
+  const open = openIds.length;
 
   // Ask LiveKit outside the transaction: a slow network call must not hold a database lock.
   let evidence: Evidence = null;
@@ -162,7 +168,12 @@ async function reconcileMeeting(
     const nowEnded = fresh.status === 'ENDED';
 
     const stillOpen = await tx.attendanceSession.findMany({
-      where: { meetingId: meeting.id, leftAt: null, source: { not: 'MANUAL_CORRECTION' } },
+      where: {
+        id: { in: openIds },
+        meetingId: meeting.id,
+        leftAt: null,
+        source: { not: 'MANUAL_CORRECTION' },
+      },
       select: { id: true, joinedAt: true, providerParticipantSid: true },
     });
     for (const interval of stillOpen) {
