@@ -5,6 +5,11 @@ pnpm-lock.yaml
 apps/api/src/generated
 apps/api/prisma/migrations
 apps/mobile
+apps/web/.next
+apps/web/out
+apps/web/next-env.d.ts
+apps/web/test-results
+apps/web/playwright-report
 packages/api-contract/openapi.json
 .claude
 docs

@@ -69,19 +69,19 @@ jobs:
         run: pnpm format:check
 
       - name: Lint
-        run: pnpm lint
+        run: pnpm --filter @musa/api lint
 
       - name: Typecheck
-        run: pnpm typecheck
+        run: pnpm --filter @musa/api typecheck
 
       - name: Unit tests
-        run: pnpm test
+        run: pnpm --filter @musa/api test
 
       - name: Integration tests
         run: pnpm test:integration
 
       - name: Build
-        run: pnpm build
+        run: pnpm --filter @musa/api build
 
       - name: OpenAPI contract is up to date
         run: |
@@ -90,6 +90,62 @@ jobs:
 
       - name: Dependency audit (high and above)
         run: pnpm audit --audit-level high --prod
+
+  web:
+    name: Website (lint, typecheck, test, build, browser tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: apps/web
+
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile --filter @musa/web
+
+      - name: API types are up to date
+        run: |
+          pnpm generate
+          git diff --exit-code src/lib/contract.ts
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Build
+        env:
+          LIVEKIT_HOSTS: http://localhost:7880 ws://localhost:7880
+        run: pnpm build
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Start LiveKit (the class room in the browser tests is a real one)
+        run: |
+          docker run -d --name livekit --network host \
+            -v "$GITHUB_WORKSPACE/infra/docker/livekit/livekit.yaml:/etc/livekit.yaml:ro" \
+            livekit/livekit-server:latest --config /etc/livekit.yaml --node-ip 127.0.0.1
+          pnpm exec playwright install --with-deps chromium
+
+      - name: Browser tests
+        run: pnpm test:e2e
+
+      - name: Keep the report of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: website-browser-tests
+          path: apps/web/playwright-report
+          retention-days: 7
 
   mobile:
     name: Mobile (format, analyze, test, build)
@@ -121,7 +177,9 @@ jobs:
         run: flutter analyze
 
       - name: Tests
-        run: flutter test
+        # Golden images are made on a developer machine (fonts render a little
+        # differently on Linux); see apps/mobile/dart_test.yaml.
+        run: flutter test --exclude-tags golden
 
       - name: Build Android (debug, dev config)
         run: flutter build apk --debug --dart-define-from-file=config/dev.json

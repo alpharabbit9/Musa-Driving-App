@@ -97,7 +97,7 @@
   <body>
     <main>
       <h1>Privacy notice</h1>
-      <p class="meta">Musa Driving Theory Practice Center app · Last updated 9 December 2026</p>
+      <p class="meta">Musa Driving Theory Practice Center app · Last updated 15 December 2026</p>
 
       <p class="draft">
         <strong>Draft for review.</strong> This notice describes how the app works today. It must be
@@ -126,21 +126,33 @@
           </tr>
           <tr>
             <th scope="row">Profile photo</th>
-            <td>Only if you add one. You can remove it at any time.</td>
+            <td>
+              Only if you add one. The people in your groups and classes, and the school, can see
+              it. You can remove it at any time.
+            </td>
           </tr>
           <tr>
-            <th scope="row">Courses and classes</th>
+            <th scope="row">Groups and classes</th>
             <td>
-              Your course and group, the classes you are invited to, and (when live classes start)
-              when you joined and left them, to work out attendance.
+              Your group, the classes you are invited to, when you joined and left each live class,
+              and the attendance worked out from that. If a host blocks or removes someone, that is
+              recorded too.
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">Live classes</th>
+            <td>
+              Your camera, microphone and screen are shared with the class only when you turn them
+              on. Classes are not recorded, and class chat is not saved.
             </td>
           </tr>
           <tr>
             <th scope="row">Devices and sign-in</th>
             <td>
               The phone model, app version and platform you sign in from, your active sessions, and
-              a notification token so we can send class reminders. Sign-in codes are never stored in
-              readable form.
+              a notification token so we can send class reminders. If you join a class from a web
+              browser, the browser and system, and one necessary cookie that keeps you signed in.
+              Sign-in codes are never stored in readable form.
             </td>
           </tr>
           <tr>
@@ -190,11 +202,18 @@
           </tr>
           <tr>
             <th scope="row">Cloudflare R2</th>
-            <td>Profile photos and encrypted backups, European Union.</td>
+            <td>Profile photos and backups, European Union.</td>
           </tr>
           <tr>
             <th scope="row">Twilio</th>
             <td>Sends sign-in codes by text message. Your number and the code.</td>
+          </tr>
+          <tr>
+            <th scope="row">LiveKit</th>
+            <td>
+              Carries sound, pictures and chat between people in a live class, with your name. It
+              does not keep them.
+            </td>
           </tr>
           <tr>
             <th scope="row">Google Firebase</th>
@@ -207,18 +226,24 @@
         </table>
       </div>
       <p>
-        Twilio and Google may process data in the United States. Those transfers are protected by
-        the UK International Data Transfer Addendum or the UK–US data bridge.
+        Twilio, LiveKit and Google may process data in the United States. Those transfers are
+        protected by the UK International Data Transfer Addendum or the UK–US data bridge.
       </p>
 
       <h2>How long we keep it</h2>
       <ul>
         <li>
-          Your account: while it is active, and until an administrator erases it after it is closed.
+          Your account: until you delete it, or an administrator erases it after it is closed.
+        </li>
+        <li>
+          Attendance: while you have an account. After that it stays without your name or number.
         </li>
         <li>Rejected registrations: erased automatically after 180 days.</li>
         <li>Notifications: 365 days. Ended sign-in sessions: 90 days.</li>
-        <li>Security records: 365 days. Database backups: 30 days.</li>
+        <li>
+          Security records: 365 days. Database backups: 30 days, so deleted details are gone from
+          backups within a month.
+        </li>
         <li>
           Records of administrator actions are kept for accountability. They never contain your
           phone number, and your name is removed when your account is erased.
@@ -228,13 +253,26 @@
 
       <h2>Your rights</h2>
       <p>
-        You can ask for a copy of your data, ask us to correct it, ask us to erase it once your
-        account is closed, or object to how we use it. Contact [privacy email address]; we reply
-        within one month. You can change your name and photo yourself in the app.
+        You can ask for a copy of your data, ask us to correct or erase it, or object to how we use
+        it. Contact [privacy email address]; we reply within one month. You can change your name and
+        photo yourself in the app.
       </p>
       <p>
         If you are unhappy with how we handle your data, you can complain to the Information
         Commissioner's Office at <a href="https://ico.org.uk/make-a-complaint/">ico.org.uk</a>.
+      </p>
+
+      <h2 id="delete-account">Deleting your account</h2>
+      <p>
+        Students: open the app, then <strong>Profile → Settings → Delete account</strong>. People
+        waiting for approval have the same button on the waiting screen. Your name, number, photo,
+        devices and notifications are erased at once. Past attendance stays without your name. This
+        can't be undone.
+      </p>
+      <p>
+        No longer have the app, or are you an instructor or administrator? Write to [privacy email
+        address] from any address, give the mobile number on the account, and we will check it is
+        you and delete it within one month.
       </p>
 
       <h2>Students outside the UK</h2>

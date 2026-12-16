@@ -8,6 +8,8 @@ name: Deploy
 #   SSH_HOST         the VM's public IP or hostname
 #   SSH_PRIVATE_KEY  the `deploy` user's private key (ed25519)
 #   SSH_KNOWN_HOSTS  the line from `ssh-keyscan -t ed25519 <host>`
+# Optional variable (not secret): LIVEKIT_HOSTS, where browsers reach LiveKit, only if it isn't
+# LiveKit Cloud (e.g. "https://live.example.co.uk wss://live.example.co.uk").
 # The server's own settings live in /opt/musa/.env on each VM, never in GitHub.
 
 on:
@@ -117,7 +119,19 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ needs.build.outputs.sha || github.event.inputs.sha || github.sha }}
-          sparse-checkout: infra/deployment
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Build the join website
+        env:
+          LIVEKIT_HOSTS: ${{ vars.LIVEKIT_HOSTS }}
+        run: |
+          pnpm install --frozen-lockfile --filter @musa/web
+          pnpm --filter @musa/web build
 
       - id: target
         run: |
@@ -126,6 +140,7 @@ jobs:
           prefix="$(echo '${{ env.IMAGE_PREFIX }}' | tr '[:upper:]' '[:lower:]')"
           echo "api=${prefix}/musa-api:${sha}" >> "$GITHUB_OUTPUT"
           echo "migrate=${prefix}/musa-migrate:${sha}" >> "$GITHUB_OUTPUT"
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
           echo "Deploying ${sha}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: SSH setup
@@ -146,6 +161,15 @@ jobs:
             infra/deployment/deploy.sh "deploy@${SSH_HOST}:/opt/musa/"
           scp -q infra/deployment/site/* "deploy@${SSH_HOST}:/opt/musa/site/"
 
+      - name: Copy the join website
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          RELEASE: /opt/musa/web/releases/${{ steps.target.outputs.sha }}
+        run: |
+          # A new folder next to the live one; deploy.sh switches over once the API is healthy.
+          tar -C apps/web/out -czf - . | ssh "deploy@${SSH_HOST}" \
+            "rm -rf '$RELEASE' && mkdir -p '$RELEASE' && tar -C '$RELEASE' -xzf - && chmod -R a+rX /opt/musa/web"
+
       - name: Deploy
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
@@ -156,7 +180,7 @@ jobs:
             "docker login ghcr.io -u '${{ github.actor }}' --password-stdin >/dev/null"
           status=0
           ssh "deploy@${SSH_HOST}" \
-            "chmod +x /opt/musa/deploy.sh && /opt/musa/deploy.sh '${{ steps.target.outputs.api }}' '${{ steps.target.outputs.migrate }}'" \
+            "chmod +x /opt/musa/deploy.sh && /opt/musa/deploy.sh '${{ steps.target.outputs.api }}' '${{ steps.target.outputs.migrate }}' '${{ steps.target.outputs.sha }}'" \
             || status=$?
           ssh "deploy@${SSH_HOST}" "docker logout ghcr.io >/dev/null" || true
           exit $status

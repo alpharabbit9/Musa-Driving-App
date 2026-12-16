@@ -67,6 +67,8 @@ fi
 
 # App folder: compose file, Caddyfile and site come from the deploy; .env is filled by hand.
 install -d -m 750 -o deploy -g deploy /opt/musa /opt/musa/site
+# Caddy reads the website's files as another user, so these are readable by everyone.
+install -d -m 755 -o deploy -g deploy /opt/musa/web /opt/musa/web/releases
 
 echo
 echo "Done. Next: copy infra/deployment/env.example to /opt/musa/.env, fill it in, chmod 600."

@@ -7,6 +7,11 @@ dist/
 build/
 coverage/
 *.tsbuildinfo
+apps/web/.next/
+apps/web/out/
+apps/web/next-env.d.ts
+apps/web/test-results/
+apps/web/playwright-report/
 
 # Prisma generated client
 apps/api/src/generated/
@@ -37,3 +42,6 @@ Thumbs.db
 .dart_tool/
 .flutter-plugins
 .flutter-plugins-dependencies
+
+# Client-facing documents (prices, business details): not for the public repo
+client-docs/

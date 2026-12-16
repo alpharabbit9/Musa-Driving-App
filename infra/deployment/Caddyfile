@@ -1,17 +1,49 @@
-# TLS is automatic (Let's Encrypt) once API_DOMAIN's DNS A record points at this VM.
+# TLS is automatic (Let's Encrypt) once each domain's DNS A record points at this VM.
 {
 	email {$ACME_EMAIL}
 }
 
-{$API_DOMAIN} {
-	encode zstd gzip
+# Security headers every site here sends.
+(hardening) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+}
 
-	# Public pages: the privacy notice the app and the store listings link to.
+# JSON access logs, without what identifies a person or opens a class: query strings, class codes
+# (/join/<code>), credentials.
+(private_log) {
+	log {
+		output stdout
+		format filter {
+			request>uri regexp "(\?|/join/).*$" ""
+			request>headers>Authorization delete
+			request>headers>Cookie delete
+			request>headers>Referer delete
+			resp_headers>Set-Cookie delete
+		}
+	}
+}
+
+# The privacy notice the app, the website and the store listings link to.
+(privacy) {
 	handle /privacy {
 		root * /srv/site
 		rewrite * /privacy.html
 		file_server
+		# This page has only its inline styles.
+		header {
+			Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+			X-Content-Type-Options nosniff
+			Referrer-Policy no-referrer
+		}
 	}
+}
+
+{$API_DOMAIN} {
+	encode zstd gzip
+	import privacy
 
 	# The API. /health is what the uptime monitor checks.
 	handle {
@@ -20,18 +52,54 @@
 		reverse_proxy api:3000
 	}
 
-	header {
-		Strict-Transport-Security "max-age=31536000; includeSubDomains"
-		-Server
+	import hardening
+	import private_log
+}
+
+# The join-a-class website (ADR-011): static files, and only the API paths it uses, on one
+# origin so its sign-in cookie never leaves this domain (ADR-006). Off until WEB_DOMAIN is set:
+# the placeholder below is a name nobody can reach.
+{$WEB_DOMAIN:http://website.invalid} {
+	encode zstd gzip
+	import privacy
+
+	@api path /api/v1/auth/web/* /api/v1/auth/otp/request /api/v1/auth/registration /api/v1/auth/registration-status /api/v1/meetings/*
+	handle @api {
+		reverse_proxy api:3000
+	}
+	handle /api/* {
+		respond 404
 	}
 
-	log {
-		output stdout
-		# JSON, without query strings (they can carry ids) or credentials.
-		format filter {
-			request>uri regexp "\?.*$" ""
-			request>headers>Authorization delete
-			request>headers>Cookie delete
+	handle {
+		root * /srv/web/current
+		# One page serves every class link; it reads the code from its own address.
+		rewrite /join/* /index.html
+		file_server
+
+		@hashed path /_next/static/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		@pages not path /_next/static/*
+		header @pages Cache-Control "no-cache"
+		# Lets iPhones open class links in the app; Apple wants JSON, and the file has no extension.
+		header /.well-known/apple-app-site-association Content-Type application/json
+
+		header {
+			# The page's own policy (scripts by hash, where it may connect) is in its HTML, written
+			# by the build; this adds what only a header can say.
+			Content-Security-Policy "frame-ancestors 'none'"
+			X-Content-Type-Options nosniff
+			Referrer-Policy no-referrer
+			Permissions-Policy "camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=()"
+			Cross-Origin-Opener-Policy same-origin
 		}
 	}
+	handle_errors 404 {
+		root * /srv/web/current
+		rewrite * /404.html
+		file_server
+	}
+
+	import hardening
+	import private_log
 }

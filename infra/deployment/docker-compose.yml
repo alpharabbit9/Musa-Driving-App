@@ -104,9 +104,13 @@ services:
     environment:
       API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in .env}
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+      # The join website. Not set yet: a name nobody can reach, so Caddy asks for no certificate.
+      WEB_DOMAIN: ${WEB_DOMAIN:-http://website.invalid}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./site:/srv/site:ro
+      # web/releases/<commit>, and web/current pointing at the live one (deploy.sh).
+      - ./web:/srv/web:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on:

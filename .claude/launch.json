@@ -4,15 +4,53 @@
     {
       "name": "api",
       "runtimeExecutable": "cmd",
-      "runtimeArgs": ["/c", "cd apps\\api && set CORS_ALLOWED_ORIGINS=http://localhost:8090&& npx tsx --env-file-if-exists=.env src/server.ts"],
+      "runtimeArgs": [
+        "/c",
+        "cd apps\\api && set CORS_ALLOWED_ORIGINS=http://localhost:8090&& npx tsx --env-file-if-exists=.env src/server.ts"
+      ],
+      "port": 3000
+    },
+    {
+      "name": "api-phones",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd apps\\api && set CORS_ALLOWED_ORIGINS=http://localhost:8090&& set LIVEKIT_URL=ws://192.168.0.142:7880&& set LIVEKIT_API_KEY=devkey&& set LIVEKIT_API_SECRET=musa_local_only_livekit_secret_0123456789&& set STORAGE_PROVIDER=s3&& set S3_ENDPOINT=http://localhost:8333&& set S3_PUBLIC_ENDPOINT=http://192.168.0.142:8333&& set S3_REGION=us-east-1&& set S3_ACCESS_KEY_ID=musa_local_only&& set S3_SECRET_ACCESS_KEY=musa_local_only_storage_secret&& set S3_FILES_BUCKET=musa-dev-files&& set S3_FORCE_PATH_STYLE=true&& npx tsx --env-file-if-exists=.env src/server.ts"
+      ],
       "port": 3000
     },
     {
       "name": "demo-web",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "8090", "--bind", "127.0.0.1", "--directory", "C:/Users/User/AppData/Local/Temp/claude/s/143697384439/scratchpad/demo-app/build/web"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8090",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "C:/Users/User/AppData/Local/Temp/claude/s/143697384439/scratchpad/demo-app/build/web"
+      ],
       "port": 8090,
       "url": "http://localhost:8090"
+    },
+    {
+      "name": "web",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd apps\\web && pnpm dev"
+      ],
+      "port": 3100
+    },
+    {
+      "name": "web-test",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd apps\\web && set API_ORIGIN=http://localhost:3001&& node scripts/serve-export.mjs"
+      ],
+      "port": 3100
     }
   ]
 }
