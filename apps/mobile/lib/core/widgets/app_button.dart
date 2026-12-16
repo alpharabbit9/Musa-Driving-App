@@ -147,6 +147,14 @@ class AppButton extends StatelessWidget {
         if (states.contains(WidgetState.focused)) {
           return BorderSide(color: colors.focusRing, width: 2);
         }
+        // The silver rim of the cards: in light, the fill alone is close to
+        // the page behind it.
+        if (variant == AppButtonVariant.secondary) {
+          return BorderSide(
+            color: colors.cardBorder,
+            width: AppStroke.hairline,
+          );
+        }
         return BorderSide.none;
       }),
     );

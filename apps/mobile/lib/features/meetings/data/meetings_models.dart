@@ -102,10 +102,15 @@ class MeetingSummary {
   final DateTime? cancelledAt;
   final String? cancellationReason;
 
-  /// Still to happen or happening now.
+  /// Still to happen or happening now. A live class that runs past its
+  /// planned end goes on until a host, or the server a little later, ends it.
   bool isUpcoming(DateTime now) =>
-      (status == MeetingStatus.scheduled || status == MeetingStatus.live) &&
-      endsAt.isAfter(now);
+      status == MeetingStatus.live ||
+      (status == MeetingStatus.scheduled && endsAt.isAfter(now));
+
+  /// Live, and past the time it was planned to end.
+  bool isOverrunning(DateTime now) =>
+      status == MeetingStatus.live && !endsAt.isAfter(now);
 }
 
 @immutable

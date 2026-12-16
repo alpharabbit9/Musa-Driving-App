@@ -351,12 +351,12 @@ class _DetailsState extends ConsumerState<_Details> {
           header: 'Details',
           children: [
             ListRow(
-              title: 'Mobile number',
+              title: 'Mobile',
               value: user.isErased ? 'Erased' : displayPhone(user.phoneE164),
               leadingIcon: LucideIcons.phone,
             ),
             ListRow(
-              title: 'Number confirmed',
+              title: 'Confirmed',
               value: detail.phoneVerifiedAt == null
                   ? 'Not yet'
                   : whenLabel(detail.phoneVerifiedAt!),

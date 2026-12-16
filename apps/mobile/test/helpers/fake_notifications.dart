@@ -200,6 +200,9 @@ class FakeAdminNotificationsApi extends AdminNotificationsApi {
   final settingsChanges = <Map<String, Object?>>[];
   String pushProvider = 'log';
 
+  /// The server has video (LiveKit) set up.
+  bool videoAvailable = true;
+
   /// When announcements are sent. Tests that compare pictures fix it.
   DateTime Function() clock = DateTime.now;
   PlatformSettingsValues values = const PlatformSettingsValues(
@@ -271,7 +274,7 @@ class FakeAdminNotificationsApi extends AdminNotificationsApi {
     updated: Map.of(updated),
     maxReminders: 3,
     maxCapacity: 1000,
-    videoAvailable: false,
+    videoAvailable: videoAvailable,
     retentionLimits: const {
       RetentionSetting.notifications: (min: 30, max: 1825),
       RetentionSetting.sessions: (min: 30, max: 730),
@@ -294,7 +297,7 @@ class FakeAdminNotificationsApi extends AdminNotificationsApi {
       meetingCapacityDefault:
           (changes['meetingCapacityDefault'] as int?) ??
           values.meetingCapacityDefault,
-      videoEnabled: values.videoEnabled,
+      videoEnabled: (changes['videoEnabled'] as bool?) ?? values.videoEnabled,
       retentionDays: {
         for (final key in RetentionSetting.values)
           key: (changes[key.wire] as int?) ?? values.retentionDays[key]!,

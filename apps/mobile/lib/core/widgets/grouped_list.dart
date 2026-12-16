@@ -177,7 +177,7 @@ class ListRow extends StatelessWidget {
       }
 
       final titleWidth = [
-        width(title, type.body),
+        width(title, type.body.copyWith(fontWeight: FontWeight.w500)),
         if (subtitle != null) width(subtitle!, type.subheadline),
       ].reduce((a, b) => a > b ? a : b);
       titleFlex = titleWidth.ceil().clamp(1, 100000);

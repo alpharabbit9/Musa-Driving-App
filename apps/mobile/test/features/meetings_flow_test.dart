@@ -152,6 +152,22 @@ void main() {
     expect(find.text('Enter class'), findsOneWidget);
   });
 
+  testWidgets('a class running past its planned end can still be joined', (
+    tester,
+  ) async {
+    meetings.add(
+      id: 'm-1',
+      title: 'Road signs',
+      startsAt: DateTime.now().subtract(const Duration(minutes: 70)),
+      status: MeetingStatus.live,
+    );
+    await pump(tester);
+
+    expect(find.textContaining('was due to end'), findsOneWidget);
+    await tapLabel(tester, 'Road signs');
+    expect(find.text('Enter join code'), findsOneWidget);
+  });
+
   testWidgets('a student sees the class at its UK time, BST in summer', (
     tester,
   ) async {

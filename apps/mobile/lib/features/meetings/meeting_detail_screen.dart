@@ -200,11 +200,9 @@ class _DetailsState extends ConsumerState<_Details> {
     final colors = context.colors;
     final type = context.type;
     final role = currentRole(ref);
-    final now = DateTime.now();
     final open =
         meeting.status == MeetingStatus.scheduled ||
         meeting.status == MeetingStatus.live;
-    final over = !open || !meeting.endsAt.isAfter(now);
     final description = detail.description?.trim() ?? '';
 
     return ListView(
@@ -283,7 +281,7 @@ class _DetailsState extends ConsumerState<_Details> {
             ],
           ),
         ],
-        if (!detail.joinsAsHost && !over) ...[
+        if (!detail.joinsAsHost && meeting.isUpcoming(DateTime.now())) ...[
           const SizedBox(height: AppSpace.sectionGap),
           AppButton(
             label: 'Enter join code',

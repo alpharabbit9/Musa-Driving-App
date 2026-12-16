@@ -445,9 +445,6 @@ void main() {
 
       expect(find.text('1 day before'), findsOneWidget);
       expect(find.text('No changes to save.'), findsOneWidget);
-      // Video can't be turned on before Phase 10.
-      expect(find.textContaining('later update'), findsOneWidget);
-
       await tapLabel(tester, '15 minutes before');
       // Three chosen: the others can't be picked.
       await tapLabel(tester, '2 days before');
@@ -473,6 +470,30 @@ void main() {
       ]);
       expect(find.text('Settings saved'), findsOneWidget);
       expect(find.textContaining('Changed by Sam Patel'), findsWidgets);
+    });
+
+    testWidgets('platform settings: an admin switches video classes on', (
+      tester,
+    ) async {
+      await pump(tester);
+      await tapLabel(tester, 'Platform settings');
+      await tapLabel(tester, 'In-app video');
+      await tapLabel(tester, 'Save changes');
+
+      expect(adminNotifications.settingsChanges, [
+        {'videoEnabled': true},
+      ]);
+    });
+
+    testWidgets('platform settings: no video switch without a video server', (
+      tester,
+    ) async {
+      adminNotifications.videoAvailable = false;
+      await pump(tester);
+      await tapLabel(tester, 'Platform settings');
+      expect(find.textContaining('isn’t set up'), findsOneWidget);
+      await tapLabel(tester, 'In-app video');
+      expect(find.text('No changes to save.'), findsOneWidget);
     });
   });
 

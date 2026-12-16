@@ -193,7 +193,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   showChevron: true,
                 ),
                 ListRow(
-                  title: 'Mobile number',
+                  title: 'Mobile',
                   value: phone,
                   leadingIcon: LucideIcons.phone,
                 ),

@@ -80,6 +80,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
       if (widget.settings.retentionLimits.containsKey(key))
         key: TextEditingController(text: '$value'),
   };
+  late bool _video = widget.settings.values.videoEnabled;
   bool _saving = false;
   bool _tried = false;
 
@@ -141,6 +142,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
         'meetingCapacityDefault': _capacityValue,
       if (target != _saved.attendanceThresholdPercent)
         'attendanceThresholdPercent': target,
+      if (_video != _saved.videoEnabled) 'videoEnabled': _video,
       for (final key in _retention.keys)
         if (_retentionValue(key) != _saved.retentionDays[key])
           key.wire: _retentionValue(key),
@@ -334,16 +336,23 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
         const SizedBox(height: AppSpace.sectionGap),
         GroupedSection(
           header: 'Video classes',
-          footer: widget.settings.videoAvailable
-              ? null
-              : 'Video classes arrive in a later update. Until then, '
-                    'classes show their time and join code only.',
+          footer: _footer(
+            widget.settings.videoAvailable
+                ? 'While this is off, classes show their time and join code, '
+                      'and nobody can go into a video class.'
+                : 'Video isn’t set up on the school’s server yet. Until it '
+                      'is, classes show their time and join code only.',
+            'videoEnabled',
+          ),
           children: [
             AppSwitchRow(
               title: 'In-app video',
               leadingIcon: LucideIcons.video,
-              value: _saved.videoEnabled,
-              onChanged: null,
+              value: _video,
+              // A server without video can still switch it off.
+              onChanged: _saving || !(widget.settings.videoAvailable || _video)
+                  ? null
+                  : (value) => setState(() => _video = value),
             ),
           ],
         ),

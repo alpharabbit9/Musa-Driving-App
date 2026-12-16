@@ -55,6 +55,10 @@ class StatusPill extends StatelessWidget {
         decoration: BoxDecoration(
           color: bg,
           borderRadius: BorderRadius.circular(AppRadius.pill),
+          // Grey on the pearl page needs the cards' silver rim to show.
+          border: tone == StatusTone.neutral
+              ? Border.all(color: colors.cardBorder, width: AppStroke.hairline)
+              : null,
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(

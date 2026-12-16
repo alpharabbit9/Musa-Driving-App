@@ -405,6 +405,11 @@ class ClassRoomController extends ChangeNotifier with WidgetsBindingObserver {
     await _publishChoices();
   }
 
+  /// The connection [local] belonged to has gone: what the person chose
+  /// stands for the next one.
+  bool _dropped(LocalParticipant local) =>
+      !identical(local, _room?.localParticipant);
+
   /// Turns the camera and microphone on as chosen before entering (or as
   /// they were before a dropped connection).
   Future<void> _publishChoices() async {
@@ -417,6 +422,7 @@ class ClassRoomController extends ChangeNotifier with WidgetsBindingObserver {
         _micAccess = DeviceAccess.allowed;
       } catch (error) {
         debugPrint('Microphone failed: $error');
+        if (_dropped(local)) return;
         wantMic = false;
         _micAccess = DeviceAccess.blocked;
         _say('Your microphone couldn’t start. Check the app’s permissions.');
@@ -431,11 +437,13 @@ class ClassRoomController extends ChangeNotifier with WidgetsBindingObserver {
         _cameraAccess = DeviceAccess.allowed;
       } catch (error) {
         debugPrint('Camera failed: $error');
+        if (_dropped(local)) return;
         wantCamera = false;
         _cameraAccess = DeviceAccess.blocked;
         _say('Your camera couldn’t start. Check the app’s permissions.');
       }
     }
+    if (_dropped(local)) return;
     _busyMedia = false;
     _noticeHost();
     _changed();
@@ -838,8 +846,11 @@ class ClassRoomController extends ChangeNotifier with WidgetsBindingObserver {
     _reconnecting = false;
     if (room == null) return;
     room.removeListener(_changed);
-    if (keepChoices) {
-      // Remember what was on, to turn it back on after joining again.
+    final switching = _busyMedia;
+    _busyMedia = false;
+    if (keepChoices && !switching) {
+      // Remember what was on, to turn it back on after joining again. While
+      // a device was still starting, the choice itself is what to keep.
       wantMic = room.localParticipant?.isMicrophoneEnabled() ?? wantMic;
       wantCamera =
           (room.localParticipant?.isCameraEnabled() ?? false) ||

@@ -473,7 +473,7 @@ class _FormState extends ConsumerState<_Form> {
           const SizedBox(height: AppSpace.sectionGap),
           GroupedSection(
             header: 'Students can',
-            footer: 'Applies when video classes arrive.',
+            footer: 'A host can change these during the class too.',
             children: [
               AppSwitchRow(
                 title: 'Use their microphone',

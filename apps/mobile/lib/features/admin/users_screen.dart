@@ -111,7 +111,11 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
             title: user.displayName,
             subtitle: user.isErased
                 ? 'Personal data erased'
-                : '${displayPhone(user.phoneE164)} · ${rolesLabel(user.roles)}',
+                // A status pill leaves no room for both on one line.
+                : [
+                    displayPhone(user.phoneE164),
+                    rolesLabel(user.roles),
+                  ].join(user.status == AccountStatus.active ? ' · ' : '\n'),
             trailing: user.status == AccountStatus.active
                 ? null
                 : user.status.pill,

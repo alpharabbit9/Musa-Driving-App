@@ -229,7 +229,9 @@ class NextClassCard extends ConsumerWidget {
     final meeting = list.first;
     final live = meeting.status == MeetingStatus.live;
     final when = live
-        ? 'Live now · until ${UkTime.time(meeting.endsAt)}'
+        ? meeting.isOverrunning(DateTime.now())
+              ? 'Live now · was due to end ${UkTime.time(meeting.endsAt)}'
+              : 'Live now · until ${UkTime.time(meeting.endsAt)}'
         : '${UkTime.shortDate(meeting.startsAt)} · ${timeRange(meeting)}';
 
     return HeroCard(

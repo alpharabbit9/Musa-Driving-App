@@ -652,7 +652,8 @@ class LiveRoom extends StatelessWidget {
                               child: Text(
                                 'Live · ${c.host?.locked ?? false ? 'Locked · ' : ''}'
                                 '${countOf(c.headcount, 'person', 'people')} · '
-                                'until ${UkTime.time(meeting.endsAt)}',
+                                '${meeting.isOverrunning(DateTime.now()) ? 'was due to end' : 'until'} '
+                                '${UkTime.time(meeting.endsAt)}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: type.footnote.copyWith(
