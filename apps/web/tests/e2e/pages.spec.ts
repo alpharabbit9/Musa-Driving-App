@@ -194,6 +194,21 @@ test('signed out by the school while the page is open', async ({ page, api }) =>
   await expect(page.getByText('The school signed you out.')).toBeVisible();
 });
 
+test('suspended while the page is open', async ({ page, api }) => {
+  api.signedIn = true;
+  await page.goto('/');
+  api.refuse['/meetings/join-by-code'] = {
+    status: 403,
+    code: 'ACCOUNT_SUSPENDED',
+    message: 'Suspended.',
+    details: { reason: 'Shared the code.' },
+  };
+  await page.getByLabel('Join code').fill(CODE);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Account suspended' })).toBeVisible();
+  await expect(page.getByText('Shared the code.')).toBeVisible();
+});
+
 test('signs out', async ({ page, api }) => {
   api.signedIn = true;
   await page.goto('/');

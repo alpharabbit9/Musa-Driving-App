@@ -232,7 +232,7 @@ export class Api {
 }
 
 /** The account or session itself was refused, so trying again can't help. */
-function endsSession(failure: Failure): boolean {
+export function endsSession(failure: Failure): boolean {
   return (
     failure.status === 401 ||
     ['ACCOUNT_SUSPENDED', 'ACCOUNT_DEACTIVATED', 'ACCOUNT_REJECTED'].includes(failure.code)

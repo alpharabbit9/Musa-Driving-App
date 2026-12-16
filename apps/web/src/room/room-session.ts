@@ -445,8 +445,9 @@ export class RoomSession {
    * go into the class as they are: closing a camera and opening it again at once can fail.
    */
   private async publishChoices(): Promise<void> {
-    const local = this.room?.localParticipant;
-    if (!local) return;
+    const { room } = this;
+    if (!room) return;
+    const local = room.localParticipant;
     const { previewCamera } = this.view;
     const { previewMic } = this;
     this.previewMic = null;
@@ -456,6 +457,11 @@ export class RoomSession {
         await (previewMic ? local.publishTrack(previewMic) : local.setMicrophoneEnabled(true));
       } catch (error) {
         previewMic?.stop();
+        // The connection dropped meanwhile: the choice stands for the next one.
+        if (room !== this.room) {
+          previewCamera?.stop();
+          return;
+        }
         this.set({ wantMic: false, micAccess: accessFrom(error) });
         this.say(
           'Your microphone couldn’t start. Allow it in the browser, and close other apps using it.',
@@ -467,12 +473,14 @@ export class RoomSession {
         await (previewCamera ? local.publishTrack(previewCamera) : local.setCameraEnabled(true));
       } catch (error) {
         previewCamera?.stop();
+        if (room !== this.room) return;
         this.set({ wantCamera: false, cameraAccess: accessFrom(error) });
         this.say(
           'Your camera couldn’t start. Allow it in the browser, and close other apps using it.',
         );
       }
     } else previewCamera?.stop();
+    if (room !== this.room) return;
     this.set({ busy: false });
     this.readRoom();
   }

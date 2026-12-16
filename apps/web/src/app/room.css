@@ -235,6 +235,11 @@
   scroll-snap-align: start;
 }
 
+/* On a phone the tile is small: keep the initials clear of the name under them. */
+.strip .person-tile .avatar {
+  margin-bottom: 20px;
+}
+
 .person-tile {
   position: relative;
   display: grid;
@@ -480,12 +485,17 @@
 
 .chat-form {
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 4px;
 }
 
 .chat-form .field {
   flex: 1;
+}
+
+/* Level with the field (52px), also when there's an error under it. */
+.chat-form .icon-button {
+  margin-top: 4px;
 }
 
 .person {

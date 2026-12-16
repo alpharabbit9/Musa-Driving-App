@@ -204,7 +204,7 @@ export function OtpForm({
         <Title focus={false}>Enter your code</Title>
         <p className="lead">
           We sent a {challenge.codeLength}-digit code to{' '}
-          <span className="strong">{displayPhone(challenge.phoneE164)}</span>.
+          <span className="strong number">{displayPhone(challenge.phoneE164)}</span>.
         </p>
       </div>
       <Field

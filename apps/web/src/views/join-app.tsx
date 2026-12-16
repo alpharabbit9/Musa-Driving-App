@@ -2,7 +2,14 @@
 
 import { Ban, CircleX, Clock, Globe, Smartphone, WifiOff } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { Api, Failure, type JoinEligibility, type Me, type MeetingDetail } from '@/lib/api';
+import {
+  Api,
+  endsSession,
+  Failure,
+  type JoinEligibility,
+  type Me,
+  type MeetingDetail,
+} from '@/lib/api';
 import { codeFromPath } from '@/lib/join-code';
 import { remember, remembered } from '@/lib/memory';
 import { classTime, moment } from '@/lib/time';
@@ -55,8 +62,8 @@ export function JoinApp() {
         setView({ name: 'class', meeting, session: new RoomSession(api, meeting, code) });
       } catch (error) {
         if (!(error instanceof Failure)) throw error;
-        // The session ended: `whenSignedOut` has already moved to the sign-in page.
-        if (error.status === 401) return;
+        // The session or account ended: `whenSignedOut` has already shown the right page.
+        if (endsSession(error)) return;
         if (error.code === 'NETWORK') setView({ name: 'offline' });
         else setView({ name: 'code', error: error.message });
       }

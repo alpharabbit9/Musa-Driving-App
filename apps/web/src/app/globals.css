@@ -298,6 +298,11 @@ h2:focus {
   font-weight: 500;
 }
 
+/* A phone number stays on one line. */
+.number {
+  white-space: nowrap;
+}
+
 /* ---- Fields ---------------------------------------------------------------- */
 
 .field {
@@ -509,6 +514,7 @@ h2:focus {
 
 .reason {
   align-self: stretch;
+  margin-top: 20px;
   padding: 16px;
   border-radius: 16px;
   background: var(--surface-2);
