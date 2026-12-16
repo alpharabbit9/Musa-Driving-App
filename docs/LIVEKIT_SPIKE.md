@@ -69,11 +69,15 @@ Everything here is dev-only: the token route and the webhook list answer `404` u
     microphone only. Nobody gets room-admin rights. The token lasts 10 minutes. A `role`, `room` or
     `identity` in the request is ignored (tested).
   - `GET /api/v1/dev/livekit/webhooks` (admin): the last 200 verified events, without names.
-  - `POST /api/v1/webhooks/livekit`: the signed webhook receiver (§6).
+    Since Phase 11 these are the receipts stored in `attendance_events`.
+  - `POST /api/v1/webhooks/livekit`: the signed webhook receiver (§6). Since Phase 11 it is the
+    attendance receiver, mounted whenever LiveKit is configured (not only for the spike).
 - New settings: `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `LIVEKIT_SPIKE_ENABLED`.
 
 **Mobile** (`apps/mobile`)
-- `lib/features/dev/livekit_spike/`: the throwaway screen and its token call. Options:
+- `lib/features/dev/livekit_spike/` (**deleted in Phase 10**, replaced by
+  `lib/features/meetings/room/`; the Android permissions below moved to the main manifest):
+  the throwaway screen and its token call. Options:
   `adaptiveStream: true`, `dynacast: true`, simulcast publishing, a 540p camera, 1080p/15 fps screen
   share. Layout: the shared screen (or the first person with video) large, everyone else in a
   small strip, as the instructor-focused room will be. A summary card shows who is in the room,

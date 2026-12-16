@@ -65,7 +65,9 @@ sequenceDiagram
 - Instructor privileges are granted only after checking the instructor's assignment and meeting authority.
 - Never accept client-supplied `isHost`, room name, identity or publish grants as authorization evidence.
 - Token lifetime should be short and configurable.
-- Revocation and removal procedures must be defined for suspended users and revoked access.
+- Revocation and removal: the **room guard** (AUTHORIZATION §7). It is needed because an open-source
+  LiveKit server lets a removed person back in with a token that hasn't expired, even when asked to
+  refuse it. Measured: such a person is out again in about 0.2 seconds.
 
 ## 5. Capacity and media behavior
 
@@ -105,7 +107,9 @@ Use an appropriate scalable video strategy (for example, simulcast/adaptive subs
 | Webhook delayed | Reconciliation repairs attendance from trusted provider data where available |
 | Duplicate webhook | Ignore duplicate side effect |
 | Participant reconnects | Start a new attendance interval |
-| Account suspended | Deny future token issuance and trigger session/access revocation policy |
+| Account suspended | No new tokens; the room guard removes them from any live class at once |
+| Removed person returns with an old token | The join webhook makes the room guard remove them again |
+| LiveKit doesn't answer a host control | The rule is saved and applies at the next join; the host is told to try again; the 2-minute check repeats it |
 | Meeting cancelled | Deny new joins and execute room closure/removal policy |
 | Capacity reached | Deny additional joins with a clear error |
 

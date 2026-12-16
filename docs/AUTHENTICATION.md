@@ -84,6 +84,8 @@ Implementation requirements:
 - Detect refresh-token reuse after rotation and revoke the affected session according to the security policy.
 - If the device is lost, provide a secure recovery/support process to revoke its session.
 
+**Website sessions** (Phase 13, ADR-002): the join website counts as the one device. It refreshes every 10 minutes while open; once it has been closed for 30 minutes, a new sign-in replaces it. An app session is never replaced this way. `ACTIVE_SESSION_EXISTS` says where the person is signed in (`signedInOn`: `APP` or `WEB`).
+
 A device record is useful for displaying session context, but the session record is the authority.
 
 ## 7. Web and mobile security
@@ -94,6 +96,8 @@ A device record is useful for displaying session context, but the session record
 - Protect cookie-authenticated state-changing requests against CSRF.
 - Restrict CORS to exact trusted origins.
 - Never store long-lived refresh tokens in `localStorage`.
+
+As built for the join website (ADR-006): the refresh token is in an `HttpOnly; Secure; SameSite=Strict` cookie limited to `/api/v1/auth/web`; the access token is in page memory only. The three `/auth/web/*` routes need the exact `Origin` of `WEB_BASE_URL` and an `X-Musa-Web` header, so another site can't use the cookie. Sessions last 14 days and the token is not rotated, because two open tabs would look like token theft. App and website tokens are refused on each other's routes.
 
 ### Flutter
 

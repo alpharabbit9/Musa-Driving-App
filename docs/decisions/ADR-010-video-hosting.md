@@ -30,6 +30,26 @@ Start Phase 10 on **LiveKit Cloud Ship** with a spending alert, and review self-
 beta using real usage. Reason: it removes operations work during the riskiest build phase, and
 the likely cost at this school's size is modest.
 
+## Client input (2026-12-11)
+
+The client expects classes **6 days a week, about 4 hours a day, about 60 students** (one
+instructor). That is about **104 class hours a month** (6 × 4 × 52 ÷ 12), **6,240 student-hours**
+and **380,640 participant-minutes** (61 people). Assumes students' cameras are off and one
+instructor stream (camera or screen share) reaches everyone; student cameras multiply the cost.
+
+| Average video per student | Download per month | LiveKit Cloud Ship ($50 + $115 extra minutes + extra GB at $0.12) |
+| --- | --- | --- |
+| 0.3 Mbps (mostly slides) | 842 GB | about **$236/month** |
+| 0.6 Mbps | 1,685 GB | about **$337/month** |
+| 1.3 Mbps (full camera, measured locally) | 3,650 GB | about **$573/month** (Scale: about $565) |
+
+Self-hosting on one London VPS with unmetered traffic (OVHcloud UK lists about £11/month incl.
+VAT for 4 vCores and £21 for 8, read 2026-12-11; check before ordering) needs at most ~80 Mbps
+at peak for this class size. At this usage self-hosting is roughly 10–25× cheaper, so it is now
+the leading option, with LiveKit Cloud kept as the emergency fallback (only settings change).
+Still to confirm with a load test on the chosen server (Phase 12) and the owner's acceptance of
+the operations work and single-server risk.
+
 ## Open questions (needed to confirm)
 
 - The client's planned 150-student class hours per month.

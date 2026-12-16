@@ -54,3 +54,10 @@ Rejected because it contradicts the one-session-across-platforms requirement.
 ## Open implementation parameters
 
 Access-token lifetime, refresh-token lifetime, idle timeout and recovery verification policy must be configured and approved before release.
+
+## Amendment: website sessions (2026-12-15, approved; built in Phase 13)
+
+- One active session per user stays, across the app and the website (product owner decision).
+- A website session that hasn't been refreshed for **30 minutes** can be replaced by a new sign-in. Otherwise someone who closed a browser without signing out would be locked out of the app until an admin helped. An open website page refreshes well within that time.
+- An app session is never replaced this way.
+- The conflict answer says whether the other sign-in is the app or the website.

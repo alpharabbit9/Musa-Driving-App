@@ -45,3 +45,12 @@ Simpler, but the confirmed architecture docs require a code.
 
 1. May the assigned instructor rotate the code, or only admins?
 2. Should enrolled students see the code in the app, or receive it only from the instructor?
+
+## Amendment: links, lookup and showing a code again (2026-12-15, approved; built in Phase 13)
+
+- **Showing it again:** the class's hosts (people who can manage it) can see and share the code and link at any time. This replaces "shown once". The code is stored encrypted (AES-256-GCM, bound to the class id) beside its hash.
+- **Finding a class by code:** a second hash, independent of the class id and unique among active codes, lets a person join with the code alone.
+- **Link:** `https://join.<domain>/join/<code>`. It carries the code, so one tap is enough. Rotating the code also stops the old link.
+- **Guessing:** an unknown code gets one generic answer, with limits per person and per network and a security event.
+- Keys are derived from `JOIN_CODE_HASH_SECRET` with separate labels. Someone with both the database and that secret could read active codes. A code alone still admits nobody without an approved, enrolled account.
+- Codes made before this change can't be shown again or found by code; hosts make a new one.

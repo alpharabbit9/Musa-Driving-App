@@ -50,9 +50,10 @@ Still open (none block current work):
 
 ### Still to do before Phase 1 exits (plan.md Phase 1 exit)
 
-- Run the app on an Android emulator and an iOS simulator (iOS needs a Mac).
+- ~~Run the app on an Android emulator~~ (done 2026-12-11, see "Emulator run and design pass" below).
+  An iOS simulator run still needs a Mac.
 - Profile the circular reveal on a mid-range Android phone (`flutter run --profile`) and
-  confirm no dropped frames.
+  confirm no dropped frames. The emulator uses a software GPU, so its frame times mean nothing.
 - Push to GitHub and get CI green.
 
 ### Tooling
@@ -629,6 +630,10 @@ locally in Docker. Setting up the accounts, servers and store listings is a step
   Bangladeshi numbers; TestFlight and Play internal testing; the beta checklist on four phones.
 
 ### What is left of Phase 8 (only you can do these)
+The full to-do list with free and paid options and every key is in
+[SETUP_GUIDE.md](SETUP_GUIDE.md) (2026-12-11; it also notes Oracle's halved free allowance and
+Neon's per-project limits).
+
 All of it needs an account, a server or a phone. Do them in this order; the step-by-step is in
 [DEPLOYMENT_RUNBOOK.md](DEPLOYMENT_RUNBOOK.md).
 
@@ -699,6 +704,60 @@ both are done.
   and tokens but did not get the design-skills review that real screens get (that is Phase 10's
   rebuilt room).
 
+## Emulator run and design pass (2026-12-11, Phase 12 work done early)
+
+### On the Android emulator against the local API
+Pixel 6 emulator (software GPU), debug build with `config/dev.json`, API and worker running locally.
+- **Worked:** native and in-app splash; sign-in with the dev mailbox code; the one-device (D4) block;
+  the suspended screen with the school's reason; admin home and the theme switch with its reveal;
+  approving a registration; a group's past students; "Start a class now", its join code sheet and the
+  share text (UK times correct with the PC on another time zone); the student home with a live class;
+  the join code field (upper case, dash added, "Code accepted"); sign-out keeping the number; the
+  waiting screen's Appearance sheet. Notifications say "Not available" in the dev build, which has no
+  Firebase, as expected.
+- **Fixed from the run:**
+  - Status-bar icons stayed white (from the splash) on light screens without an app bar. The app now
+    sets them from the theme on every screen.
+  - After a blocked sign-in (suspended, D4), "Back to sign in" lost the number. The number is now kept,
+    since the right code proves it belongs to them.
+  - On the join screen the keyboard covered the answer card. It now closes when the code is accepted.
+- **Not done:** an instructor walk-through; reveal frame timing (needs a real phone); a real push
+  (needs `FCM_SERVICE_ACCOUNT_JSON` in the local API's `.env` and a build with Firebase keys).
+
+### Small fixes from the known limitations
+- **Past students** (admins): a closed "Show N past students" row on the group screen lists who was
+  removed, when, by whom and why, and opens the person.
+- **Open phone settings**: when notifications are off, a row opens the app's notification page in the
+  phone's Settings (Android built; iOS written, not built). Coming back to the app re-reads the
+  permission and registers the phone if it was turned on.
+- **Appearance while waiting**: the waiting screen has the theme switch and an Appearance sheet.
+
+### Every-screen audit (`test/screens/screen_audit_test.dart`)
+44 screens across the five roles (signed out, waiting, student, instructor, admin), each in light and
+dark: 48 dp tap targets, a label on everything tappable, WCAG AA text contrast; and each at 200% text on
+a 360 dp phone with no overflow. 132 checks, run in CI.
+- **Found and fixed:** at 200% text the Notifications app bar's "Mark all read" text button pushed the
+  title off screen (now a labelled icon button), and the announcements summary's heading and push pill
+  overflowed (they now wrap).
+
+### Golden images (`test/goldens/`)
+A picture of every screen in light and dark at 393 × 852 dp (86 images, 2.6 MB, in
+`test/goldens/screens/`), drawn with Roboto and the Lucide icons so they can be read. The week view
+of the schedule is left out because it shows today's date. Font rendering differs between operating
+systems, so they are tagged `golden` and CI runs `flutter test --exclude-tags golden`. Run them on the
+development machine:
+
+    flutter test --tags golden                   # compare
+    flutter test --tags golden --update-goldens  # accept a deliberate change
+
+The type scale now names the platform's system font (Roboto on Android, the San Francisco font on iOS)
+instead of leaving it unset, so app bar titles and buttons use the same font as body text. Nothing is
+bundled.
+
+### Checks
+- Mobile: 310 tests pass (CI set) plus 86 golden images; `flutter analyze` and `dart format` are clean.
+- The design review of the goldens in both themes found nothing else to change.
+
 ## Launch splash (dark artwork)
 
 The client supplied dark splash artwork (`assets/splashLogo.png`, a badge on black, with a mock-up
@@ -713,10 +772,166 @@ showing "LEARN • PRACTICE • PASS" and a thin progress bar). It replaces the 
 - **Design.md deviation, on purpose:** the splash is black in both themes (Design.md's canvas is
   #F5F5F7). It is a brand moment and the artwork only works on black. Everything after it follows
   the normal theme.
-- **Not seen on a phone or emulator.** Layout is covered by widget tests (`test/features/splash_test.dart`);
-  the native launch screens were generated but the app was not run. Check the hand-off from the native
-  screen to the in-app one on a real device, and that the status-bar icons are readable on the black
-  native screen on a phone set to light mode (they follow the phone's theme until Flutter draws).
+- **Seen on the Android emulator** (2026-12-11): the native screen hands off to the in-app one without
+  a jump. Still to check on a real phone: the status-bar icons on the black native screen with the
+  phone in light mode (they follow the phone's theme until Flutter draws).
+
+## Work while waiting for the server accounts (2026-12-15)
+
+### One course: courses removed, groups kept
+The school runs one course (driving theory), so the course layer is gone and groups stay as the way
+admins and instructors organise students.
+- **API:** the `courses` table, `CourseStatus` and `groups.course_id` are dropped (migration
+  `20261215100000_single_course`; there was no production data). `modules/courses` is now
+  `modules/groups`; `/courses` routes are gone; a class's `group` is `{ id, name }`. Seeds and
+  tests updated; the OpenAPI contract is regenerated.
+- **Mobile:** Admin home → **Groups** opens one list (search by name, Active/Archived, "Add a
+  group" in the app bar) instead of Courses → Course → Groups. Golden images regenerated; the two
+  course screens and their goldens are deleted.
+
+### Archiving a group cancels its upcoming classes
+- Archiving cancels every scheduled class of the group that hasn't ended yet (reason "The group
+  was archived.", audited, reminders cleared through the outbox). Students get no cancellation
+  push: the group is archived, so the dispatcher skips it.
+- A **live** class blocks the archive (`422`, "“Road signs” is live now. End it before archiving
+  the group.").
+- Restoring the group doesn't bring the cancelled classes back; the app's confirm sheet and the
+  archived group's footer say so. The success message says how many classes were cancelled.
+
+### Notification icon
+The Android status-bar icon (`res/drawable/ic_notification.xml`) is now the **steering wheel**
+from the bottom of the Musa badge, as a white silhouette (rim, hub, three spokes), instead of a
+plain bell. Checked at 24 px. The full badge stays the app icon.
+
+### Attendance logic (Phase 11, without moderation; run against local LiveKit)
+Follows ATTENDANCE_SYSTEM §4, §5 and §7 and the proposed A4 policy (actual live duration;
+instructors and admins left out; "pending" until a minimum percentage is set).
+- **Webhook receiver** (`modules/attendance/attendance-webhook.routes.ts`), `POST
+  /api/v1/webhooks/livekit`: now mounted whenever LiveKit is configured, not only with the spike.
+  Signature and 5-minute freshness checked on the raw body; a bad signature is `401` and a
+  security event. Every verified event is stored once in `attendance_events` (keyed by LiveKit's
+  event id) with what was done with it: PROCESSED, or IGNORED with a reason (UNKNOWN_ROOM,
+  UNKNOWN_PARTICIPANT, NOT_TRACKED, ALREADY_RECORDED…). A database failure answers `500` so LiveKit
+  retries.
+- **Intervals** (`attendance-events.ts`): the room name leads to the class
+  (`meetings.provider_room_name`, which will be `meeting-<class id>` from Phase 10) and the identity
+  `user:<id>` to the account. One interval per LiveKit connection (new unique index on the participant
+  SID). Events for one class are applied one at a time (an advisory lock). A leave that arrives
+  before its join builds the interval from the join time LiveKit puts in every event; a repeated
+  join changes nothing; a new connection ends the same person's older open one; a real leave time
+  replaces an inferred one; the room finishing closes everyone; an admin's correction is never
+  overwritten.
+- **Calculation** (`attendance-calculator.ts`, pure): clip to start → end, merge overlaps,
+  `P = A / D × 100`, Present ⇔ `A × 100 ≥ T × D` exactly (the stored percentage is rounded to 2
+  places for display only). Pending while T isn't set or any interval needs review.
+- **Summaries** (`attendance-summaries.ts`): every student enrolled while the class ran (so a
+  no-show gets 0 % / absent, and someone removed later keeps their record) plus anyone else with
+  only the student role who joined; never the host, instructors or admins. Stamped in the new
+  `meetings.attendance_calculated_at`.
+- **Clean-up job** (`attendance-reconciliation.ts`, worker queue `system`, every 2 minutes):
+  finalises a class 2 minutes after it ends; for anyone still recorded as connected it asks
+  LiveKit who is in the room. Still there after the end → closed at the end. Gone (lost "left"
+  webhook, crashed app) → no time counted, marked for review, result "pending" until an admin
+  corrects it, or until LiveKit's own late "left" event fills in the real time. LiveKit
+  unreachable → waits, and after an hour finalises with those intervals marked for review. During
+  a live class it flags drop-outs the same way.
+- **Setting the minimum later:** when an admin sets the minimum percentage, classes whose results
+  are "pending" only for that reason are worked out again within minutes. Results already decided
+  keep the minimum they were judged against.
+- **Spike:** the in-memory webhook inbox is gone; `GET /api/v1/dev/livekit/webhooks` (admin, spike
+  only) now lists the last 200 receipts from PostgreSQL.
+- **Against the local LiveKit:** the room-state call returns nothing for a missing or closed room,
+  the participants for an open one, and an error when LiveKit is down. A participant joining a
+  class room end to end needs Phase 10's join (rooms named after classes, the app's client).
+- **Not built yet:** the attendance screens and the admin correction endpoint (`ATTENDANCE_CORRECTED`
+  is reserved), moderation (lock, remove, ban, mute), and the Phase 10 join that sets
+  `provider_room_name`.
+
+### Checks
+- API: 190 unit tests (13 new) and 220 integration tests (20 new in `attendance.test.ts`; the spike
+  tests updated) pass. Lint, typecheck and `prettier --check` pass; no schema drift.
+- Mobile: 315 tests pass (CI set); `flutter analyze` is clean; golden images regenerated (the
+  Groups screens in both themes reviewed).
+
+## Phase 10: Live meeting room (code complete; device matrix outstanding)
+
+Built on the user's **LiveKit Cloud** project (`wss://musa-dev-8x06vg06.livekit.cloud`, keys in
+`apps/api/.env`). The local Docker LiveKit still works for offline development.
+
+### Backend (`apps/api`)
+- **Join issues a room ticket.** `POST /meetings/:id/join` runs every Phase 6 check, then, when the
+  class is live and video is on, adds `connection: { url, token, room, identity, expiresAt }`. The
+  server picks everything: room `meeting-<class id>`, identity `user:<id>`, the display name, a
+  10-minute token, and the grants. Hosts (the class's instructors and admins) may publish microphone,
+  camera and screen share; students what the class allows (microphone on by default, camera and
+  screen share off). **Nobody gets LiveKit room-admin rights**: moderation goes through the API
+  (Phase 11). The token carries a `role` attribute (`host` / `student`) so the app can mark hosts.
+- Students can join as soon as a host **starts** a class, even before the 15-minute window.
+- **Room lifecycle:** starting a class (or an instant class) opens the LiveKit room after the
+  transaction commits (capacity + 10 places for staff, empty timeout 10 min, departure timeout 20 s);
+  ending it, by hand or by the auto-end job, closes the room, which disconnects everyone. Both are
+  best effort: if LiveKit is briefly unreachable the room is created by the first join anyway, and
+  the attendance clean-up job closes rooms left open after a class ended.
+- `features.videoEnabled` in a class is true only when the setting is on **and** LiveKit is
+  configured; the admin setting refuses to turn on (422) without LiveKit.
+- **Checked against LiveKit Cloud** (2026-12-15): room opened with the right limits, host and
+  student tokens verified (sources, no room admin, role attribute), room closed, a second close is
+  harmless. That check found that Cloud answers a missing room with "requested room does not
+  exist" (404 / `not_found`), which the close didn't recognise; fixed (`isRoomGone`, unit-tested).
+
+### Mobile (`apps/mobile`)
+- **Pre-join check** (`lib/features/meetings/room/`): camera preview, microphone and camera
+  switches, "Turned off for students in this class" when the class doesn't allow one, and a blocked
+  permission opens the app's own Settings page (new `openAppSettings` on the `musa/phone_settings`
+  channel, Android and iOS) and is checked again on return. Hosts start with both on, students with
+  both off.
+- **Waiting for the host:** a student who enters before the class is live waits on the pre-join
+  page; the phone reads the class every 15–20 s (jittered) and joins once it is live. It doesn't
+  poll the join endpoint, whose rate limits are sized for joining (400 per network per 10 min).
+- **Live room:** always Obsidian Glass. Focus layout (a shared screen first, then a host's camera,
+  then whoever spoke last; your own screen share shows a notice, not a mirror) with a lazily built
+  strip, or a grid of six per page. Only tiles on screen are built, so adaptive stream pauses video
+  nobody sees; dynacast and simulcast as in the spike. A silver rim marks who is speaking; name
+  chips show "Host" and a muted microphone. Controls: microphone, camera, screen share (hosts,
+  Android), chat with an unread badge, people (read-only list), and More (switch camera,
+  loudspeaker/earpiece, layout). Leave is a red pill at the top right; hosts choose "Leave, keep
+  it live" or "End class for everyone".
+- **Chat** is meeting-wide over LiveKit's data channel on LiveKit's own chat topic and format, so a
+  future web client built on LiveKit's components can read it. Only people in the room see it;
+  nothing is stored (max 500 characters, last 200 kept on the phone).
+- **Connection states:** "Reconnecting…" while LiveKit restores a short drop; a weak-connection
+  notice; if LiveKit gives up, the app asks the join endpoint for a new ticket (2 s, 5 s, 10 s) and
+  then shows a clear failure with Try again. The class ending, being removed, or joining on another
+  device each get their own end page. Leaving on purpose returns to the class page.
+- **Phone states:** the screen stays awake in a class (`wakelock_plus`, new package); the camera
+  turns off while the app is in the background and back on when it returns.
+- **Entry points:** "Enter class" on the class page for hosts when the class is live and video is
+  on; for students on the join screen once the code is accepted (the code travels as route data,
+  never in the address). The room is `<classes>/<id>/room` under each role's own path, drawn over
+  the tabs.
+- **Android manifest:** camera, microphone, Bluetooth and the media-projection foreground service
+  moved from the debug/profile manifests into the main one, so release builds can use them.
+- The Phase 9 spike screen (`lib/features/dev/livekit_spike/`), its route and screenshot are
+  deleted. The API's spike token route stays behind `LIVEKIT_SPIKE_ENABLED` for now.
+
+### Checks
+- API: typecheck, lint, 192 unit and 236 integration tests pass.
+- Mobile: `flutter analyze` clean, 414 tests (new: room rules, join → pre-join → waiting → joins
+  once started, host entry, redirect), 82 golden images (new: the pre-join check), screenshots
+  regenerated.
+- **Emulator run on LiveKit Cloud** (2026-12-15, Android emulator as the instructor): start a class
+  now → Enter class → camera and microphone permission prompts → live camera preview → connected
+  and published camera and microphone → the emulator's network dropped the media path, the
+  "Reconnecting…" banner showed and the room recovered by itself → chat message sent → "End class
+  for everyone" showed the end page, and LiveKit Cloud listed no open rooms afterwards.
+  Fixed from that run: button labels were cut off ("Camera …", "Stop vid…") and unreadable over
+  bright video, so labels are now short nouns (Mic, Camera, Share) with the off state shown by the
+  slashed icon and white fill, over a shade in the preview; and sheets opened from tab pages (group
+  picker, new join code, admin sheets, profile photo) now open above the floating tab bar instead
+  of under it.
+- Not yet done: the plan's device matrix (2+ Android, 2+ iOS, poor networks, Bangladesh → London)
+  and the exit test (a tablet sharing slides to 10+ phones with chat). iOS screen share still needs
+  the broadcast extension added in Xcode (a Mac), so the share button shows on Android only.
 
 ## Decisions to confirm
 
@@ -725,10 +940,10 @@ showing "LEARN • PRACTICE • PASS" and a thin progress bar). It replaces the 
 | Dark palette | Proposed values in `apps/mobile/lib/core/theme/tokens/primitives.dart`, all checked for WCAG AA (text ≥ 6.3:1, input borders 5.2:1, status text ≥ 7.2:1). Review them in the gallery's Theme section; sign-off needed before Phase 3 (plan.md §9 Q8). |
 | App name | Launcher label is "Musa Theory". The logo says "Musa Driving Theory **Training** Center"; the docs say "**Practice** Center". Confirm the official name. |
 | App IDs | Android `com.musadrivingtheory.musa_theory` and the matching iOS bundle ID are placeholders. Confirm before the first store upload (Phase 8). |
-| Small logo | The badge's lettering is unreadable at launcher size and in notifications. Phase 7 uses a plain bell silhouette as the Android notification icon for now; a simplified brand mark would be better there. |
+| Small logo | The badge's lettering is unreadable at launcher size and in notifications. The Android notification icon is now the badge's steering wheel as a white silhouette (2026-12-15). Confirm the client is happy with it. |
 | Join codes (A2) | ADR-007 is unconfirmed. Phase 6 uses its proposed defaults: a code is made with each class; the class's instructors and admins can make a new code (the old one stops working); only admins can revoke; students never see a code in the app, only type it. Wrong-code limits are 5 per person per class and 100 per class in 15 minutes. |
 | Token lifetimes | See ADR-006 (before release). |
-| Rate-limit values | Starting values in `apps/api/src/config/rate-limits.ts`, for example 5 OTP requests per phone per hour and 10 per day. Tune them against real usage before release. |
+| Rate-limit values | Tested with 150 people; listed in RATE_LIMITING §7. Still to decide: 30 sign-in codes an hour from one address is too few for a whole room's first sign-in on one Wi-Fi. |
 | School contact details | Settings → Help says "speak to your instructor or the school office" because the docs give no phone number or email. The blocked screens also say "contact the school". Add the real details once the client provides them. |
 | Country list | The phone screen lists the UK first, then 22 countries chosen as likely for students. Typing `+` and the full number works for any other country. Confirm the list with the client. |
 | Lost sign-in reply | If the app never receives the answer to a correct code (connection drops at that moment), the server has a full session the phone doesn't know about, and D4 blocks the next sign-in until an admin ends it from Devices and sessions. This follows D4 strictly; the alternative is to let a new sign-in replace a session that has never been refreshed. |
@@ -738,43 +953,184 @@ showing "LEARN • PRACTICE • PASS" and a thin progress bar). It replaces the 
 
 | Item | Notes |
 | --- | --- |
-| CI and deploys not yet run | The CI and deploy workflows are written but the repo has no GitHub remote yet. The deploy workflow and `deploy.sh` have not run yet; the images, compose file and Caddyfile they use were tested locally. |
+| Deploys not yet run | The repository is on GitHub; check its *Actions* page for CI results. The deploy workflow has never run on a server. The images, migrations and `deploy.sh` were rehearsed on the development PC (DEPLOYMENT_RUNBOOK §15). |
 | Logo vs monochrome UI | The logo is used as an image only; its colours don't enter the UI palette. |
 | Local PostgreSQL port | Docker PostgreSQL runs on **5433**, because a PostgreSQL install on this machine already uses 5432. |
 | Accessible colours | Design.md's semantic colours fail 4.5:1 as text on their soft backgrounds, its border colour fails 3:1 on inputs, and its tertiary grey fails as hint text. Darker `*Text` variants, a stronger input border, and secondary-grey hints are used instead. |
 | Native flavours | Separate dev/staging/prod app IDs and icons are still deferred: one app ID for all environments, so a phone holds either the staging or the production build. |
-| Attendance rules | Assumption A4 needs the client's confirmation before Phase 11. |
+| Attendance rules | Built as A4 proposes (actual live duration, staff left out, "pending" until a minimum is set). Still to confirm with the client: the minimum percentage, and whether short drop-outs get a grace period (none now: a reconnect's gap isn't counted). |
 | SMS needs the Twilio account | Twilio is built in (Phase 8). Until `TWILIO_*` is set on a server, production runs with `SMS_PROVIDER=none`: sign-in codes return `503`. |
 | Dev mailbox is in memory | Texts in `GET /api/v1/dev/sms` are lost on restart and are per process. Dev and test only. |
 | Lost refresh reply | If a refresh reply is lost, the next refresh uses the old token, which looks like reuse (ADR-006). The session ends and the person signs in again with a code. |
 | Android SMS autofill | The code field uses the one-time-code autofill hint (iOS Messages, and Android autofill services). The Android SMS Retriever / User Consent API isn't used: it needs the app's signing hash in the text, which is only known once the Play upload key exists. |
 | Offline launch | With no connection at launch, the app shows "Couldn't connect" and a retry instead of opening. Tokens are kept. |
 | Desktop dev builds | Windows and macOS development builds report their platform as `WEB` (the API accepts Android, iOS and Web). |
-| Pending users have no Settings | The waiting screen offers only "Check status" and "Sign out". The theme follows the saved choice, or the phone's setting by default. |
+| Pending users have only Appearance | The waiting screen has "Check status", "Sign out", the theme switch and an Appearance sheet (light, dark or the phone's setting). Notification and other settings wait for approval. |
 | No Firebase project yet | Pushes run end to end in development with `PUSH_PROVIDER=log` (written to the API log) and in tests through fakes. Real pushes need a Firebase project: `FCM_SERVICE_ACCOUNT_JSON` on the API and the `FIREBASE_*` keys in `apps/mobile/config/<env>.json`. Without them, notifications still appear in the in-app list. |
 | iOS push needs the Apple account | The Push Notifications capability and an APNs key uploaded to Firebase come with the Apple developer account (Phase 8). Until then iOS gets in-app notifications only. |
 | Retention defaults need sign-off | The cleanup job applies the retention settings (Phase 8). The defaults (365/90/365/180 days) are proposals; confirm them with the client and match the privacy notice. |
-| Opening the phone's settings | When notifications are turned off, the app explains where to turn them on but can't open the phone's settings page (that needs another plugin). |
+| Opening the phone's settings | When notifications are turned off, "Open phone settings" opens the app's notification page (a small platform channel, `musa/phone_settings`, no plugin). The Android side is built and unit-tested through a fake; the iOS side is written but not built (needs a Mac). It can only be tried on a device with a Firebase build, because without Firebase the row says "Not available". |
 | Reminders and settings changes | Changing the reminder offsets re-plans reminders for classes in the next 7 days at once; later classes pick the change up from the sweep. |
 | Append-only is not tamper-proof | The trigger stops the app from editing audit rows. It doesn't stop the database owner, who can drop the trigger. |
-| pg warning in course tests | Some course integration tests log a `client.query() when the client is already executing a query` deprecation warning from `pg`. Prisma's pg adapter loads relations in parallel inside a transaction; results are correct. Revisit when the adapter changes. |
-| Group search | Searching groups matches the group's name only, not its course's name. |
-| Removed students in the app | The API keeps removed enrolments and lists them with `status=ALL`, but the app shows only current students. |
+| pg warning in group tests | Some group integration tests log a `client.query() when the client is already executing a query` deprecation warning from `pg`. Prisma's pg adapter loads relations in parallel inside a transaction; results are correct. Revisit when the adapter changes. |
+| Removed students in the app | Admins see "Past students" on a group (who removed them, when and why). Instructors see current students only. |
 | Join check reveals a class exists | Anyone signed in who has a class's ID gets an answer from `POST /meetings/:id/join` (404 only if it doesn't exist). Someone outside the group without a valid code is told the code is wrong, not that they aren't in the group. |
-| Archiving a group | Archiving a group or course doesn't cancel its scheduled classes; they are hidden from students and instructors. Cancel them first, or add cascading cancellation later. |
-| Capacity | "Full" counts open attendance sessions, which don't exist until video and attendance (Phases 10–11). Until then no class is ever full. |
-| Lock and ban | Locked classes and per-class bans are checked, but nothing sets them yet except the database (Phase 11 moderation). |
-| Platform settings | `videoEnabled` (off) and `meetingCapacityDefault` (150) are read from `platform_settings` with these defaults; there is no settings screen until Phase 7. |
+| Archiving a group | Archiving cancels the group's upcoming classes and is refused while one is live. Restoring the group doesn't bring them back. |
+| Capacity | "Full" counts open attendance sessions, which come from LiveKit's webhooks. A server LiveKit can't reach (a developer PC on Cloud) never records any, so there no class is ever full. |
 | Code shown once | A host who loses a code must make a new one, which stops the old one for everyone. |
 | Clock-change hours | A class can't start in the hour the clocks go forward (the form says so). For the repeated hour in October, the first (BST) one is used. |
-| Privacy text is a draft | The privacy notice (app screen and `infra/deployment/site/privacy.html`) needs the legal name, address, privacy contact and ICO number filled in, and a legal review, before beta. |
+| Privacy text needs the owner | The notice (app and web page) matches what the app does on 15 December 2026. It still needs the legal name, address, privacy contact, ICO number and a legal review ([UK_GDPR.md](UK_GDPR.md) §5). |
 | iOS builds need the Apple account | TestFlight, the iOS push key and signing wait for the Apple Developer account and a Mac. Nothing iOS-specific has been built or run on a device in this phase. |
 | Images built under emulation | GitHub's runners are x86, so the arm64 images for the Ampere VM are built with QEMU, which is slow. Switch to an arm64 runner if that becomes a problem. |
 | One database role | The app and migrations use the same Neon role (the branch owner). A separate least-privilege runtime role is a later hardening step. |
-| Export is admin-only | People can't download their own data in the app; a subject access request goes through an admin, who uses Export. |
+| Export is admin-only | Students can delete their own account in the app, but a copy of their data goes through an admin, who uses Export. |
 | Local images | The Phase 8 Docker test left `musa-api:local` and `musa-migrate:local` (about 2.4 GB) on the development machine. Remove them with `docker image rm musa-api:local musa-migrate:local` when not needed. |
-| LiveKit spike is throwaway | The token route, the in-memory webhook inbox and the spike screen are replaced in Phases 10 and 11. The spike room is one fixed room for everyone. |
-| Android foreground service | The spike uses `flutter_background` for the screen-share service; decide in Phase 10 whether to keep it or write a small purpose-built service (Play foreground-service declaration, Phase 12). |
+| Spike token route | The spike screen is gone (Phase 10). `POST /api/v1/dev/livekit/token` and the admin webhook list stay behind `LIVEKIT_SPIKE_ENABLED` until no longer useful; keep it off on servers. |
+| Android foreground service | Screen share keeps `flutter_background` for the media-projection service. The Play declaration is written in [STORE_RELEASE.md](STORE_RELEASE.md) §6; it also needs a short video from a real phone. |
+| Microphone in the background | The camera turns off in the background; the microphone keeps the connection but Android may give silence without a microphone foreground service. Students mostly listen, so this waits for the device tests. |
+| iOS screen share | Needs the broadcast extension added in Xcode (a Mac and the Apple account). Until then the share button is Android only. |
+| Chat is not kept | Class chat lives only on the phones in the room; someone who joins late doesn't see earlier messages. |
 | Gradle Kotlin-plugin warning | `flutter_background` and `flutter_webrtc` use the older Kotlin Gradle plugin; Flutter warns future versions may refuse them. Check on each Flutter upgrade. |
 | Local LiveKit image | `livekit/livekit-server` and `livekit/livekit-cli` images (a few hundred MB) are now on the development machine. |
 | Debug cleartext | Android debug builds allow plain HTTP/WS to any address (LAN testing of the spike). Release builds are unchanged. |
+| Lost "left" webhooks | LiveKit retries a webhook, but the receiver only accepts events up to 5 minutes old (replay protection). A "left" event lost for longer leaves that interval for an admin to review (it never counts invented time). |
+
+## Phase 11: Moderation and attendance (code complete; phone checks outstanding)
+
+### Done
+
+- **Host controls** (class hosts and admins, live classes only, audited): lock and unlock, mute
+  one student or everyone, block or allow a student's mic, camera or screen share, remove, remove
+  and block, let back in. Hosts can't be targets. Blocks and bans are saved before LiveKit is told,
+  so they hold at the next join even when LiveKit doesn't answer (503; repeating is safe).
+- In the app: the People list opens a student's controls; "More" has the class controls. Students
+  are told when they are muted, blocked or removed, and can't turn a blocked mic back on.
+- **Attendance** in the app: a student's own history (S7); for instructors and admins, classes with
+  totals, each class's students, and each student's joins and leaves (I9, I10, A9). Admins correct or
+  add a time with a reason. New entries are named in the activity log.
+- **Room guard** (new, fixes a real hole): LiveKit lets a removed person back in with a room ticket
+  that hasn't expired, and a suspended person stayed connected until the class ended. Access is now
+  checked again on every join, on every change that could end it, and every 2 minutes. See
+  AUTHORIZATION §7.
+- Migration `20261215120000_moderation` (new restriction types). Not applied to staging. No new
+  environment variables.
+
+### Checked on a real local LiveKit server (2026-12-15)
+
+- A scripted class with three students: 20 of 20 checks passed (sound, chat, mute, block, unblock,
+  mute all, lock, remove and block, an old ticket being thrown out again after 0.2 s, let back in, end).
+- The app itself as host of a live class (browser build, because this PC has too little free memory
+  for the emulator and a class together): mute, block, remove and block, lock, mute all, end, then the
+  class's attendance. It showed one bug, now fixed: the host's label didn't fit on a small tile.
+- **Exit check passed:** recorded attendance was 102 s for 102 s observed, 100 s for 94 s with a crash
+  and reconnect (LiveKit keeps a dropped person for up to 20 s), and 12 s for 13 s.
+
+### Left
+
+- The same on real phones, with the Phase 10 device checks (video, screen share, iPhone).
+- The client's minimum attendance percentage. Until it is set every result is "pending".
+- A locked class also refuses a student who dropped out fully; a host has to unlock it.
+- Waiting room, raise hand and reactions (P1) are not built: not approved (A11).
+
+## Phase 12: Hardening and store release (done here; accounts, phones and sign-offs outstanding)
+
+Done before Phase 13 (the website), so the final tests and store builds repeat after it.
+
+### Done
+
+- **Security** ([SECURITY.md](SECURITY.md) §7, §9): all 15 scenarios automated, plus checks over every route and
+  the logs. Dependencies and secrets clean.
+- **Load** ([CAPACITY.md](CAPACITY.md)): 150 people signed in, browsed and joined with no failures. Video was clean
+  up to 25 on one PC; **150 is not proven** and needs the real video server. Fixed: rare dropped connections between
+  Caddy and the API, and a refresh limit that one shared Wi-Fi could reach.
+- **Accessibility:** every screen and sheet, light and dark, at 200% text, with labels, contrast and touch sizes
+  checked by tests. Fixed: buttons that a screen reader announced but could not press (microphone, camera, Leave,
+  country picker, notifications), and motion that ignored "reduce motion".
+- **Account deletion** (`DELETE /auth/me`; Settings → Delete account, and on the waiting screen). Both stores require
+  it. Students and applicants only; the school closes staff accounts.
+- **UK GDPR** ([UK_GDPR.md](UK_GDPR.md)): the export was missing attendance; erasing left names in the activity log.
+  Both fixed. Privacy notice rewritten for live classes. Retention and provider agreements listed for the client.
+- **Operations** ([RUNBOOKS.md](RUNBOOKS.md)): lost phone, outage, data breach, changing each key, outgrowing free
+  plans, restoring. Backup, restore and release rehearsed on the development PC.
+- **Stores** ([STORE_RELEASE.md](STORE_RELEASE.md)): listing text, privacy forms, permissions, declarations, review notes.
+  A release build works. iPhone keeps class sound when locked (`audio` background mode; untested).
+  Android's cloud copy of app data is off.
+
+No new environment variables. Two migrations to reach staging with the next deploy:
+`20261215120000_moderation` and `20261215150000_audit_erasure`.
+
+### Left: needs the product owner
+
+1. **Decide:** how store reviewers sign in (STORE_RELEASE §2); video hosting (ADR-010); retention times; the
+   attendance minimum; the app's name and ID, which can't change after the first upload.
+2. **Provide:** legal name, address, privacy contact, ICO number, support email; confirm every student is 18 or over.
+3. **Open:** the production servers and accounts, and later Apple and Google Play.
+4. **Test with phones:** [BETA_CHECKLIST.md](BETA_CHECKLIST.md), including sound in the background and iPhone.
+5. **Repeat on real servers:** the video load test, one deploy, and a restore.
+6. **Sign off** the capacity profile (CAPACITY §5) and have the privacy notice reviewed.
+
+## From the first two-phone test: photos and the class notification (2026-12-15)
+
+- **Profile photos are shown to others**: people lists, groups, a class's host, attendance, pickers, admin records, the
+  live room (camera off) and Home. Initials show without one. A photo goes only where the person's name already goes.
+  In the API, `PersonRef` (name only) stays for "approved by" and the like; `Person` adds `photoUrl`, a link valid for
+  an hour. The room ticket carries a 12-hour link in the server-set `photo` attribute.
+- **Class notification**: Android pushes are now data only, and the app draws them (`PushReceiver.kt`,
+  `ClassNotifications.kt`): road artwork, "Live now" with a running timer, and **Join**, which opens the code screen.
+  Reminders use the same card. One notification per class; it goes away when the class is over.
+  With the app open, the same card slides in at the top (`push_banner.dart`). iPhone still shows Apple's plain one.
+- **Update order:** app versions from before this change show nothing for the new pushes on Android, so testers need
+  the new build before the new worker is deployed.
+- Photos need object storage (`STORAGE_PROVIDER` and the `S3_*` settings, [ENVIRONMENT.md](ENVIRONMENT.md)). Without it
+  uploads answer 503 and everyone shows initials.
+
+## Phase 13: Join-a-class website and class links (code complete; domain, store accounts and phones outstanding)
+
+Decisions: [ADR-011](decisions/ADR-011-join-website-and-links.md), with changes to ADR-002, ADR-006 and ADR-007.
+
+### Done
+
+- **One message for everyone.** *Share link and code* on a class gives a link and a code, any time, to its hosts and
+  admins. The link opens the app where it is installed and set up, otherwise the website. The code works in both.
+- **API:** joining with only a code; showing a code again (kept encrypted); website sign-in with the long-lived
+  token in a cookie the page can't read. Every join still goes through the same `checkJoin()`.
+- **One device at a time** covers the website too. A website closed for 30 minutes no longer blocks the app.
+- **App:** *Join with a code* on Home and Classes; links that wait through sign-in and approval.
+- **Website** (`apps/web`): code, sign-in, asking for approval, camera check, waiting, class room with chat, people,
+  grid and screen sharing from a computer. Hosts can start, control and end a class. Light and dark, phone and laptop.
+- **Hosting:** Caddy serves the website on its own address next to the API; codes stay out of its logs; the deploy
+  switches the website only after the new API is healthy. CI builds and tests it.
+
+### Found by the tests and fixed
+
+- A camera that stopped by itself (unplugged, or taken by another app) was reported as "A host turned off your camera",
+  and one that stopped on the check page was still shown as on. Both now say the camera stopped.
+
+- A camera in use by another app said "Blocked. Allow it from the icon beside the address". It now says to close the
+  other app.
+
+### Tried for real (2026-12-16, on the development PC)
+
+One class, the instructor in the Android app (emulator) and a student in Chrome, with the same link:
+
+- The link, tapped signed out with the app closed, was kept through sign-in and found the class.
+- The student waited on the website and went in by itself when the instructor started the class.
+- Video both ways, chat both ways, a mute from the phone, and ending the class for everyone.
+- With the same link: waiting for approval, refused; suspended, refused; already signed in on the app, refused.
+
+Sound was not listened to: neither side had a real microphone.
+
+### New settings
+
+`WEB_BASE_URL` (API and app builds), `WEB_DOMAIN` (server), `JOIN_HOST` (iPhone builds), optional GitHub variable
+`LIVEKIT_HOSTS`, and `apps/web/app-links.json`. None is secret. Steps: [ENVIRONMENT.md](ENVIRONMENT.md) §1.1, §2–4.1 and
+[DEPLOYMENT_RUNBOOK.md](DEPLOYMENT_RUNBOOK.md) §7.1. Migration to deploy: `20261215200000_join_website`.
+
+### Left
+
+1. **A domain** for production, with DNS for `join`. Staging can use a second free DuckDNS name
+   ([SETUP_GUIDE.md](SETUP_GUIDE.md) step 7).
+2. **The Android signing fingerprint**, so links open the app; **an Apple Developer account** for the same on iPhone.
+   Until then links open the website.
+3. **The website on real iPhones and Android phones** (Safari has not been tried), and BETA_CHECKLIST 3.5–3.11.
+4. Codes made before this phase can't be shown again: the app offers *Make a new code*.

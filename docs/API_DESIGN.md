@@ -72,7 +72,11 @@ Do not expose stack traces or sensitive internal details to clients.
 | GET | `/auth/registration-status` | Read own registration state | Verified limited session or scoped challenge |
 | POST | `/auth/session/refresh` | Refresh session credentials | Valid refresh credential |
 | POST | `/auth/logout` | Revoke current session | Authenticated |
+| POST | `/auth/web/verify` | Join website: verify OTP. The refresh token goes into a cookie, never the body | Public, rate-limited, exact `Origin` + `X-Musa-Web: 1` |
+| POST | `/auth/web/refresh` | Join website: new access token from the cookie | Session cookie, same two checks |
+| POST | `/auth/web/logout` | Join website: end the session and clear the cookie | Same two checks |
 | GET | `/auth/me` | Current user and role summary | Authenticated |
+| DELETE | `/auth/me` | Delete your own account and personal data, for good. Staff: 422 `ERASE_NOT_ALLOWED` | Student, or waiting for approval |
 
 ### Student and user management
 
@@ -108,19 +112,41 @@ Do not expose stack traces or sensitive internal details to clients.
 | PATCH | `/meetings/:meetingId` | Update meeting | Authorized manager |
 | POST | `/meetings/:meetingId/cancel` | Cancel meeting | Authorized manager |
 | POST | `/meetings/:meetingId/join-codes` | Create/rotate join code | Admin |
+| GET | `/meetings/:meetingId/join-code` | Show the active code and its link again | Host or admin |
+| POST | `/meetings/join-by-code` | Find a class by its code alone, then the same checks as joining | Active user, rate-limited |
 | POST | `/meetings/:meetingId/join` | Validate access and obtain LiveKit credentials | Active user |
-| POST | `/meetings/:meetingId/join-codes/:codeId/revoke` | Revoke code | Admin |
+| POST | `/meetings/:meetingId/join-codes/revoke` | Revoke the class's code | Admin |
 
 The join endpoint accepts the join code over HTTPS but must never trust a client-supplied LiveKit room or participant identity.
+
+### Host controls (Phase 11)
+
+For the class's hosts (its group's instructors) and admins, while the class is live. Each change is
+audited. A host can't be a target. If LiveKit doesn't answer, the rule is already saved and the
+reply is `503`; sending the same request again is safe.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/meetings/:meetingId/controls` | Lock state, blocks and removed students |
+| POST | `/meetings/:meetingId/lock`, `/unlock` | Stop or allow new joins |
+| POST | `/meetings/:meetingId/mute-all` | Mute every student once |
+| POST | `/meetings/:meetingId/participants/:userId/mute` | Mute one student once |
+| PATCH | `/meetings/:meetingId/participants/:userId/permissions` | Block or allow mic, camera or screen share for the rest of the class |
+| POST | `/meetings/:meetingId/participants/:userId/remove` | Remove; `ban: true` also keeps them out of this class |
+| POST | `/meetings/:meetingId/participants/:userId/unban` | Let them back in |
 
 ### Attendance
 
 | Method | Endpoint | Purpose | Access |
 |---|---|---|---|
+| GET | `/attendance/meetings` | Classes with attendance totals | Admin / instructor (own groups) |
+| GET | `/attendance/students/:userId` | A student's history | Admin / instructor (classes of own groups) |
 | GET | `/meetings/:meetingId/attendance` | View meeting attendance | Admin / authorized instructor |
+| GET | `/meetings/:meetingId/attendance/:userId` | One student's joins, leaves and result | Admin / authorized instructor |
 | GET | `/users/me/attendance` | View own attendance | Active user |
 | POST | `/webhooks/livekit` | Receive signed LiveKit events | Provider-authenticated webhook |
-| POST | `/admin/attendance/:attendanceId/correction` | Audited correction, if product allows | Admin |
+| POST | `/admin/attendance` | Add a missing time, with a reason (audited) | Admin |
+| POST | `/admin/attendance/:attendanceId/correction` | Change a time, with a reason (audited) | Admin |
 
 ### Notifications
 

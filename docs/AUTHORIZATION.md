@@ -102,7 +102,27 @@ Before issuing a LiveKit token, the API must:
 9. Derive participant identity and permitted media capabilities server-side.
 10. Issue a short-lived LiveKit token for the server-selected room and identity.
 
+Joining with only a code (`POST /meetings/join-by-code`, also behind class links) finds the class in step 3 from the code, then runs the same steps. A code or link grants nothing by itself: without an approved account in the class's group the answer is a refusal. An unknown code gets one generic answer.
+
 Never accept a client-selected room name, identity, role or publish permissions as authoritative.
+
+### After someone is in the room (Phase 11)
+
+A room token lasts ten minutes and LiveKit only checks its signature. So the **room guard**
+(`apps/api/src/modules/meetings/room-guard.ts`) checks access again from the database, and removes
+anyone who may no longer be there:
+
+- each time LiveKit reports that someone joined;
+- at once when an account is suspended or deactivated, a role is removed, a session is revoked, a
+  student leaves the group or an instructor is unassigned;
+- every 2 minutes for live classes, in case LiveKit didn't answer.
+
+It removes people when the class isn't live, or they are suspended, signed out everywhere, no longer
+in the group, or banned from the class. A locked class is not a reason: the lock stops new tokens,
+and a student whose phone changes network must not be thrown out by it.
+
+Host controls follow `canManageMeeting`: an instructor of the class's group, or an admin. Hosts can't
+mute, block or remove other hosts.
 
 ## 8. Authorization testing
 

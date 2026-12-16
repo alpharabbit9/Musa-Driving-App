@@ -10,6 +10,12 @@
 > recommended starting tokens inferred from the references and should be
 > validated against the product, platform, and accessibility
 > requirements.
+>
+> **Update 2026-12-12:** the client chose the **Musa Platinum UI** (§16):
+> Pearl Glass (light) and Obsidian Glass (dark). Where §16 differs from
+> §§2–13 (background artwork, glass cards, 24px card radius, Sora as the
+> app typeface, the image-backed hero instead of the black summary card),
+> §16 wins. Everything else here still applies.
 
 ------------------------------------------------------------------------
 
@@ -671,3 +677,134 @@ workflow.
 
 The result should be a consistent, premium, Apple-inspired interface:
 quiet by default, clear when it matters, and functional at every level.
+
+------------------------------------------------------------------------
+
+## 16. Musa Platinum UI (client direction, 2026-12-12)
+
+Apple-inspired minimalism with restrained glass: matte translucent
+surfaces, crisp type, thin silver rims. Two themes:
+
+| Theme | Name | Character |
+|---|---|---|
+| Light | **Pearl Glass** | Soft glassmorphism, subtle neumorphism, pearl white and silver |
+| Dark | **Obsidian Glass** | Dark glassmorphism, black and silver |
+
+Reference: `docs/design-reference/dashboard_dark_sample.webp` (instructor
+Home, dark). Keep the glass restrained: no heavy blur, smoky overlays,
+metallic shine or heavy shadows.
+
+**Refinement 2026-12-15 (client direction).** Four influences, combined:
+Apple-inspired minimalism, matte metallic surfaces, subtle dark
+glassmorphism and premium automotive aesthetics: a premium automotive
+companion app with the simplicity of a native Apple app. Stronger
+typography, restrained metallic surfaces and meaningful content come
+before visual effects.
+
+### 16.1 Background
+
+Every page sits on full-screen wave artwork, painted once under the app
+(`AppBackdrop`) and behind each route; pages and app bars are transparent.
+
+- Light: `assets/backgrounds/app_background_light.webp` (pearl panels, white hairline edges)
+- Dark: `assets/backgrounds/app_background_dark.webp` (obsidian panels, brushed-silver hairline edges)
+
+Sharp, subtle metallic curves: matte panels separated by 1.5px hairline
+edges, each with a short shading falloff on one side. No glow, bloom or
+smoky gradients. A faint counter-curve crosses the middle of the page so
+the space under a short list still sits on a composed surface. Rendered by
+`apps/mobile/tool/make_backgrounds.py` (deterministic).
+
+### 16.2 Colour tokens
+
+| Token | Pearl Glass | Obsidian Glass |
+|---|---|---|
+| Canvas (under the artwork) | `#F4F5F8` | `#09090B` |
+| Card surface | `#FFFFFF` at 90–94% | `#1E1F24`→`#141519` at 80–85% |
+| Secondary surface | `#ECEEF3` | `#24252A` |
+| Icon tile | `#FFFFFF`→`#E8EAF0` | `#3A3B41`→`#24252A` |
+| Primary text | `#141418` | `#F5F5F7` |
+| Secondary text | `#505359`¹ | `#A1A1AA` |
+| Card border (0.75px) | `#D9DCE3` at 70% | white at 12% |
+| Divider | `#E5E7EB` | white at 9% |
+| Active navigation (frosted silver, flat) | `#DADDE4` at 78% + white 95% rim | `#E6E8EE` at 14% + white 18% rim |
+| Card shadow | `#182034` 4% (0, 1) blur 2 + 6% (0, 8) blur 24 | none |
+
+¹ The brief's Graphite Grey is `#62656D`; it is darkened so secondary
+text on the bare artwork keeps 4.5:1 over the wave shading (WCAG AA).
+Silver accent `#C0C0C0` is reserved for rims and highlights, never text.
+
+### 16.3 Components
+
+| Component | Spec | Flutter |
+|---|---|---|
+| Hero card | Image-backed: road photo on the right, theme wash from the left (pearl or obsidian), 48px icon tile, 24/600 title, meta line with icon, round glass chevron | `HeroCard` |
+| Frosted card | Glass surface, 24px radius, 1px rim, 16–20px padding, icon tile + 16/500 title + 13/400 detail + chevron | `GlassRowCard`, `AppCard` |
+| Grouped inset card | Several rows in one glass container, dividers inset 16px both sides | `GroupedSection`, `ListRow` |
+| Icon tile | 40px squircle (14px radius), silver gradient, inner highlight rim, monochrome outline icon; light mode adds a soft lift | `GlassIconTile` |
+| Round buttons | 44px glass circles in a 48dp target (notifications, theme) | `GlassRoundButton` |
+| Floating navigation | Slim 60px pill capsule, translucent blurred fill, 0.75px rim, frosted-silver lens (flat fill, hairline rim, no gradient) that glides on a spring, 20px icons, 12/500 labels | `AppBottomNav` |
+| Form frame | Fields scroll at the top; the one action is pinned to the bottom edge and rides above the keyboard; optional note under it | `FormLayout` |
+| List end | A fully loaded list closes with its icon in a glass tile, a count ("3 groups") and optionally its next step, centred in the space below the rows | `PagedListView(countLabel:)` |
+
+Hero photos: `assets/images/hero_road.webp` (dusk, dark theme) and
+`hero_road_day.webp` (daylight, light theme), rendered by
+`apps/mobile/tool/make_hero_road.py`.
+
+### 16.4 Shape and spacing
+
+| Property | Value |
+|---|---|
+| Card radius | 24px (cards, list groups, dialogs, sheets: one family, 20–24px) |
+| Icon tile radius | 14px |
+| Borders | 0.75px hairlines on decorative rims (cards, tiles, tab bar); 1px on inputs and controls (3:1 contrast) |
+| Screen padding | 20px horizontal (20–24px) |
+| Icons | Lucide rounded outline icons only, one library |
+| Card padding | 20px (16px for list cards) |
+| Card spacing | 12px within a list, 16px between card groups |
+| Section spacing | 32px |
+| Backdrop blur | sigma 14 (dark), 10 (light) |
+
+### 16.5 Typography
+
+Sora across the whole app (bundled, SIL OFL 1.1).
+
+| Element | Weight | Size |
+|---|---|---|
+| Greeting | SemiBold 600 | 32 |
+| Hero title | SemiBold 600 | 24 |
+| Section heading | SemiBold 600 | 20 |
+| Card title | Medium 500 | 16 |
+| Card description | Regular 400 | 13 |
+| Navigation label | Medium 500 | 12 |
+
+### 16.6 Dashboard composition (all roles)
+
+1. Top bar: "Home" left, notification and theme buttons right.
+2. Greeting and one-line overview.
+3. Hero card: next class (students, instructors) or registrations to review (admins).
+4. "Coming up" / "Classes": one frosted card per class; hosts get a grouped card with "Schedule a class" and "Start a class now".
+5. Groups (students, instructors) or People stats, Manage and Accounts (admins).
+
+### 16.7 Using the space
+
+Short screens must still read as finished, not as a mostly empty page:
+
+- Forms use `FormLayout`: the primary action sits at the bottom, where
+  the thumb is, so the space between fields and action is deliberate.
+- Lists close with the list-end summary (count, icon, next step).
+- Dashboards stack hero, sections and cards with 32px between sections.
+- The background artwork carries quiet structure through the empty areas.
+- Never pad with filler content or decorative cards that carry no
+  information.
+
+### 16.8 Motion, haptics and system bars
+
+| Element | Spec |
+|---|---|
+| Content entrance | Dashboard sections fade in and rise 12px over 300ms, 100ms apart (max 5 steps), first appearance only (`Entrance`) |
+| Springs | Critically damped, bounce 0, 380ms (`AppMotion.spring`): the tab lens |
+| Press | Scale 0.96, 150ms ease-out; never when disabled |
+| Haptics | Selection click on tab switch, filter chip and theme change; light impact on switches. Never on plain navigation taps (`AppHaptics`) |
+| Reduce motion | Movement and scale drop out; opacity fades remain |
+| Status/navigation bars | Edge to edge, fully transparent, no contrast scrim; icons follow the theme (`AppSystemUi`) |

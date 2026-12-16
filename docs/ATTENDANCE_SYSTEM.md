@@ -100,11 +100,44 @@ Before implementation is finalized, the product owner must decide:
 
 Until decided, keep the threshold and policy in configuration and mark attendance as pending/unfinalized rather than guessing.
 
+**As built (Phase 11).** These are the proposed answers (plan.md A4); the client has not confirmed them.
+
+| # | Built as |
+| --- | --- |
+| 1 | Not decided. `attendanceThresholdPercent` in platform settings is empty, so every result is "pending"; setting it works out ended classes' results from then on. |
+| 2 | The time the class was actually live (start to end), never the scheduled time. |
+| 3, 4 | Yes: only time in the room counts. |
+| 5 | No grace period. LiveKit itself keeps a dropped connection for up to about 20 seconds before it reports a leave, so a short drop is counted as attended. |
+| 6 | Merged, so no time is counted twice. |
+| 7 | Yes, staff are left out. |
+| 8 | A cancelled class has no attendance; a shortened one uses its real length. |
+| 9 | Yes: admins only, after the class ended, with a reason. Audited with before and after. |
+| 10 | Compared unrounded; the app shows the percentage rounded down, so 79.9% never reads as 80%. |
+
 ## 7. Reconciliation
 
 A scheduled worker should inspect meetings that have ended and attendance intervals that remain open. Reconcile with trusted LiveKit room/participant information where available. Close stale intervals using a documented timeout rule and preserve the reason/source of the correction.
 
 Reconciliation must be idempotent and auditable. Never invent attendance duration when evidence is unavailable; mark uncertain records for review.
+
+**The rule as built (Phase 11, `attendance-reconciliation.ts`).** Every 2 minutes; a class is
+finalised 2 minutes after it ends. For each interval with no leave time:
+
+| LiveKit says | Class | What happens |
+| --- | --- | --- |
+| The connection is still in the room | Ended | Closed at the class's end time (source RECONCILIATION). |
+| The connection is still in the room | Live | Nothing. |
+| The connection (or the room) is gone | Either | Closed with no time counted (left = joined), marked for review; the result is pending until an admin corrects it or LiveKit's own late "left" event replaces it with the real time. |
+| No answer (LiveKit unreachable) | Either | Nothing; tried again next run. One hour after the class ended it is finalised with these intervals marked for review. |
+
+Event ordering (§4) is handled when events arrive: one interval per LiveKit connection (participant
+SID); a leave that arrives before its join builds the interval from the join time carried in the
+event; a repeated join changes nothing; a new connection ends the same person's older open one at
+its own join time; a real leave time replaces any inferred one; `room_finished` closes everyone; an
+admin correction is never overwritten.
+
+The same 2-minute run also checks who is in each live room against the database (the room guard,
+REALTIME_ARCHITECTURE §4).
 
 ## 8. Security and audit
 
@@ -132,3 +165,7 @@ Reconciliation must be idempotent and auditable. Never invent attendance duratio
 - Participant just below threshold.
 - Overlapping intervals.
 - Meeting cancelled or shortened.
+
+**Checked on a real LiveKit server (2026-12-15).** A scripted class on a local server, then the same
+class hosted from the app: 102 s recorded against 102 s observed; 100 s against 94 s for a student who
+crashed and reconnected (the 20-second rule above); 12 s against 13 s for one who was removed.

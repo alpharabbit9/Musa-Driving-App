@@ -7,6 +7,7 @@ current progress and known limitations are in [docs/STATUS.md](docs/STATUS.md).
 ```
 apps/api        Express 5 API + BullMQ worker (TypeScript, Prisma, PostgreSQL, Redis)
 apps/mobile     Flutter app (Android + iOS)
+apps/web        Join-a-class website (Next.js, exported as static files)
 packages/api-contract   Generated OpenAPI document (do not edit by hand)
 infra/          Local Docker setup
 assets/logo.png Client logo (source for app icon, splash and in-app logo)
@@ -52,6 +53,17 @@ pnpm format:check; pnpm lint; pnpm typecheck; pnpm test; pnpm test:integration
 ```
 
 `pnpm openapi` regenerates `packages/api-contract/openapi.json`; CI fails if it is out of date.
+
+## Join website
+
+For joining a class from a browser, with the API running (`WEB_BASE_URL=http://localhost:3100` in `apps/api/.env`):
+
+```powershell
+pnpm dev:web
+```
+
+Open http://localhost:3100, or a class link from the app. Structure, tests and the built version:
+[apps/web/README.md](apps/web/README.md).
 
 ## Mobile app
 

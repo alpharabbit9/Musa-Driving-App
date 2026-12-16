@@ -2,7 +2,7 @@
 
 **Client:** driving school based in **London, United Kingdom**. Testing also happens from Bangladesh.
 **Scope of this plan:** Backend (API + worker) and the Flutter app (Android + iOS).
-**Out of scope for now:** Next.js website. It comes after the backend and app are complete, with instructions to follow.
+**Website:** a small Next.js site only for joining a class from a link or code (Phase 13, planned 2026-12-15). It is not a web version of the app.
 **Last updated:** 2026-12-08
 **Source documents:** everything in `docs/` and `docs/decisions/` (ADR-001 to ADR-004).
 
@@ -29,7 +29,7 @@ A private online theory-class platform for a UK driving school. Students registe
 | D3 | **Instructors teach from phone/tablet.** Screen sharing is required in the app on Android (MediaProjection) and iOS (Broadcast Upload Extension). | Proven in the video spike (Phase 9) before the meeting room is built. |
 | D4 | **Lost device recovery is admin-only.** A user blocked by `ACTIVE_SESSION_EXISTS` must contact an admin, who revokes the old session in Device & Session Management. | No self-service "sign out other device". The blocked screen shows clear "contact the school" guidance. |
 | D5 | **Admins can do all instructor jobs**, platform-wide and not limited to assigned groups. | The authorization policy treats ADMIN as a manager of every group and meeting. Admins can host meetings. |
-| D6 | **Backend and Flutter app first; website later.** | The website is Phase 13, which is a placeholder for now. |
+| D6 | **Backend and Flutter app first; website later.** | The website is Phase 13: joining classes only. It was planned between Phases 11 and 12; Phase 12 was then done first, so its final tests repeat afterwards. The aim was that the links and the site are covered by final testing. |
 | D7 | **The client is in London, UK.** | UK defaults for phone numbers and time zone; London hosting region; UK GDPR (see §2.5). |
 | D8 | **Video/LiveKit comes later.** The non-video platform is built and beta-tested first. | Phases 1–8 have no video; Phases 9–12 add it. |
 | D9 | **Free providers for roughly the first 6 months**, then re-evaluate using real traffic. | Hosting plan in §3.2; the system is designed to stay inside free-tier limits. |
@@ -52,15 +52,15 @@ The PRD and techspec are older and conflict with the newer architecture docs in 
 | # | Assumption | Status |
 |---|---|---|
 | A1 | The **first admin** is created by a seed/CLI script (`pnpm admin:create --phone ...`). After that, admins create instructors and other admins in the app. | Default |
-| A2 | **Join codes:** one code is auto-generated when a meeting is created and shown once to the creator. It is reusable by eligible students and expires when the meeting ends. Admins can rotate or revoke it; the meeting's instructor can also rotate it, which creates a new visible code. Only the hash is stored. Hosts (the assigned instructor and admins) don't need a code. | **Confirm before Phase 6.** API_DESIGN lists rotate as admin-only. |
+| A2 | **Join codes:** one code is auto-generated when a meeting is created and shown once to the creator. It is reusable by eligible students and expires when the meeting ends. Admins can rotate or revoke it; the meeting's instructor can also rotate it, which creates a new visible code. Only the hash is stored. Hosts (the assigned instructor and admins) don't need a code. **Changed for Phase 13 (2026-12-15):** hosts can see and share the code and link again at any time; the code is also stored encrypted. | **Confirm before Phase 6.** API_DESIGN lists rotate as admin-only. |
 | A3 | A meeting targets **one group** (`meetings.group_id`). A student **may be enrolled in more than one group.** | Default (DATABASE_DESIGN §7) |
-| A4 | **Attendance:** the threshold `T` is a platform setting with no default value. Until an admin sets it, results show as "pending". The proposed denominator is **actual live duration (start → end)**. Instructors and admins are excluded from student attendance. | **Confirm before Phase 11.** |
+| A4 | **Attendance:** the threshold `T` is a platform setting with no default value. Until an admin sets it, results show as "pending". The proposed denominator is **actual live duration (start → end)**. Instructors and admins are excluded from student attendance. | Built as proposed (2026-12-15). **Client to confirm** `T` and any reconnect grace period. |
 | A5 | **Time zone:** store UTC; display and validate in **`Europe/London`**, including the GMT ↔ BST clock changes. **Phones:** stored as E.164 with **UK (+44) as the default country** in the input. Other countries are allowed, so Bangladesh testers can sign in. | Default (D7) |
 | A6 | **Token lifetimes** (configurable): access token 15 minutes; refresh token 30 days with rotation; LiveKit token 10 minutes (reconnects call the join endpoint again). | Must be approved before release (ADR-002) |
 | A7 | **SMS:** an `SmsProvider` interface. In development, a console adapter logs "OTP sent" without the code; the code is visible only in a dev-only mailbox endpoint that is disabled in production. Staging/production use a **UK-capable provider** (e.g. Twilio Verify or Vonage), chosen in Phase 8. **This is never free:** it is paid per message. | Provider TBD |
 | A8 | **LiveKit:** LiveKit Cloud (free Build plan) for the spike and testing. Real 150-student classes need a paid plan or self-hosting, decided with the client in Phase 9. | Video budget TBD |
 | A9 | **Chat** is meeting-wide only and carried over LiveKit data/text streams. It is not stored on the server in Release 1. | Default (PRD MTG-07) |
-| A10 | **"Notifications Management" (admin)** means admins can send announcements to everyone, a course or a group (push + in-app) and see delivery status. | Default, from your screen list |
+| A10 | **"Notifications Management" (admin)** means admins can send announcements to everyone or a group (push + in-app; one course, so no course audience) and see delivery status. | Default, from your screen list |
 | A11 | **Waiting room, raise hand and reactions** are P1. They are built in Phase 11 only if approved by then. | Pending approval |
 | A12 | **Recording, private chat, co-hosts, payments, attendance export (P2)** are not built. | Out of scope |
 | A13 | **Profile photos** are optional and stored in Cloudflare R2 (private bucket, signed URLs). Only the file key is stored in Postgres. | Default |
@@ -304,8 +304,8 @@ Each phase ends with a working, tested, demoable result. The backend work for a 
 
 ```
 PART A — Platform without video      PART B — Video and attendance        PART C — Later
-P0 → P1 → P2 → P3 → P4 → P5 → P6 → P7 → P8 ──▶ P9 → P10 → P11 → P12 ──▶ P13 Website
-                                       (internal beta)                  (store release)
+P0 → P1 → P2 → P3 → P4 → P5 → P6 → P7 → P8 ──▶ P9 → P10 → P11 ──▶ P13 Website → P12
+                                       (internal beta)                         (store release)
 ```
 
 ---
@@ -497,6 +497,10 @@ The first real deployment. Testers in Bangladesh and the client in London use th
 ---
 
 ### Phase 10 — Live meeting room
+> **Status (2026-12-15):** built on LiveKit Cloud; API and app tests pass. The device matrix and
+> the exit test are still to run, and iOS screen share waits for the Xcode broadcast extension.
+> Details in docs/STATUS.md, "Phase 10".
+
 **Backend**
 - `POST /meetings/:id/join` extended: after the Phase 6 eligibility checks pass → **server-derived room name, identity (`user:<id>`) and grants** (students: subscribe + publish per meeting policy; host: admin grants) → short-lived token + LiveKit URL.
 - Room creation/cleanup on start/end via RoomService; `end` disconnects everyone.
@@ -515,6 +519,9 @@ The first real deployment. Testers in Bangladesh and the client in London use th
 ---
 
 ### Phase 11 — Moderation and attendance
+> **Status:** code complete 2026-12-15, checked against a real local LiveKit server. Real phones and the client's
+> minimum percentage are outstanding ([STATUS.md](docs/STATUS.md)).
+
 **Backend**
 - Moderation (host/admin only, audited): mute track, restrict publish (update participant permissions), **remove**, **remove + ban** (`meeting_restrictions`, enforced at join), lock meeting (no new joins), end for all.
 - `POST /webhooks/livekit`: signature verification via the SDK, freshness check, raw-body handling, dedupe by event ID, transactional interval open/close, out-of-order safety, security event on a bad signature.
@@ -534,6 +541,9 @@ The first real deployment. Testers in Bangladesh and the client in London use th
 ---
 
 ### Phase 12 — Hardening and store release
+> **Status (2026-12-15):** everything that needs no outside account, phone or person is done; see
+> [STATUS.md](docs/STATUS.md). Done before Phase 13 at the product owner's request, so the final
+> tests and the store builds are repeated after it.
 - **Security:** run every SECURITY.md §7 scenario as automated tests; dependency audit; secrets review; check log redaction; CORS/headers; webhook replay.
 - **Load:** k6 for login, list and join-token APIs; LiveKit load test against the agreed profile (e.g. 1 host video + screen share, N student mics, 150 subscribers, X concurrent rooms). Results written up for owner sign-off (PRD §12.6). Re-check free-tier headroom and move any service to a paid plan if the numbers require it.
 - **Accessibility/UX:** Design.md §14 checklist on every screen **in both light and dark mode** (WCAG AA contrast in each); dynamic type; 44px targets; TalkBack/VoiceOver labels; states never shown by color alone.
@@ -547,8 +557,49 @@ The first real deployment. Testers in Bangladesh and the client in London use th
 
 ## PART C — Later
 
-### Phase 13 — Website (Next.js) — *instructions pending*
-It reuses the same API and OpenAPI contract. The UI uses the §2.4 skills, including React Bits for animated components. Adding the web client will need: the cookie-based refresh flow + CSRF protection (AUTHENTICATION §7), CORS origins, and the LiveKit JS client. The backend is designed so these are additive. Vercel's free plan is suitable for hosting the website.
+### Phase 13 — Join-a-class website, class links and code-only joining
+> **Status:** code complete 2026-12-16. Left: a domain, the Android fingerprint, an Apple account, and real phones ([STATUS.md](docs/STATUS.md)).
+> Decisions: [ADR-011](docs/decisions/ADR-011-join-website-and-links.md), with changes to ADR-002, ADR-006 and ADR-007.
+
+For people without the app, like Zoom's "join from your browser". The instructor shares one message with a **link** and a **code**. The link opens the app if it is installed, otherwise the website. The code works in both. Only approved accounts in the class's group get in.
+
+**Product owner decisions (2026-12-15)**
+- One signed-in device at a time stays, across app and website.
+- Students, instructors and admins can join on the website.
+- A new number can ask for approval there (name → "Waiting for approval").
+- The class's hosts can see and share the link and code again at any time.
+
+Because of the one-device rule, hosts can also **start and end** a class on the website (they can't be signed in to the app at the same time), and a website closed for 30 minutes no longer blocks signing in on the app.
+
+**Part A: API**
+- `MeetingAccessCode`: nullable `lookupHash` (unique among active codes) and `codeCipher` (AES-256-GCM bound to the class id). Keys derived from `JOIN_CODE_HASH_SECRET` with separate labels; no new secret.
+- `POST /meetings/join-by-code`: finds the class, then the existing `checkJoin()`. Unknown code: one generic answer, limits on wrong guesses per person and per network, and the security event.
+- `GET /meetings/:id/join-code`: code and link for people who manage the class. Create and rotate also return `link`. Older classes offer "Make a new code".
+- `/auth/web/verify`, `/refresh`, `/logout`: refresh token in an `HttpOnly; Secure; SameSite=Strict` cookie, access token in page memory, exact `Origin` plus a custom header. 14-day sessions, not rotated (two tabs would look like token theft). App and website tokens are refused on each other's routes.
+- 30-minute website takeover in sign-in. `ACTIVE_SESSION_EXISTS` says whether the other sign-in is the app or the website.
+
+**Part B: Flutter**
+- "Join with a code" on Home and Classes; "Share link and code" always available to hosts.
+- `/join/:code` links, held through sign-in and then opened once. Android App Links; iOS Universal Links.
+
+**Part C: Website (`apps/web`)**
+- Next.js and TypeScript as static files, types from `packages/api-contract/openapi.json`, `livekit-client`.
+- Pages: code, sign in, ask for approval, pre-join check, class room, and end and problem pages. Nothing else.
+- Same room rules, chat format and waiting check as the app. Hosts can share their screen from a computer (phone browsers don't support it).
+- Musa Platinum UI (Design.md §16) in both themes, built with the §2.4 skills; phone and laptop layouts; keyboard and screen-reader support.
+
+**Part D: Hosting**
+- Served by the existing Caddy server at `join.<domain>`, which also passes the needed API paths, so cookies stay on one address. Not Vercel: its free plan is for personal, non-commercial use.
+- Strict security headers, codes removed from logs, `assetlinks.json` and `apple-app-site-association`, a CI job and a deploy step.
+- New settings, not secret: `WEB_BASE_URL`, `WEB_DOMAIN` (§2.7: give setup steps when they are added).
+
+**Needs from the product owner:** a domain; the Android signing fingerprint; an Apple Developer account for links to open the iPhone app (until then they open the website).
+
+**Tests:** codes (right, wrong, rotated, ended); pending, suspended, banned and not-in-group people refused with a valid link; guessing limits; who can see a code; cookie flags, wrong origin and logout; app and website blocking with takeover at 29 and 31 minutes; two tabs refreshing together; app links when signed out, pending, signed in and starting cold; Playwright on every website page with a fake camera; accessibility. Then a real two-person class: Android emulator as instructor, Chrome as student.
+
+**Exit:** an instructor shares one WhatsApp message; a student with the app lands in the class in the app, an approved student without it joins in the browser, and an unapproved person with the same link is refused.
+
+**Not included:** creating or editing classes, class lists, attendance, notifications, profiles and admin tools on the website; guests without an account; recording; a marketing site.
 
 ---
 
@@ -558,9 +609,10 @@ It reuses the same API and OpenAPI contract. The UI uses the §2.4 skills, inclu
 P0 ─▶ P1 ─▶ P2 ─▶ P3 ─▶ P4 ─▶ P5 ─▶ P6 ─▶ P7 ─▶ P8 (beta, no video)
                                                    │
                                                    ▼
-                              P9 (LiveKit spike + video budget) ─▶ P10 ─▶ P11 ─▶ P12 ─▶ P13 (web)
+                              P9 (LiveKit spike + video budget) ─▶ P10 ─▶ P11 ─▶ P13 (web) ─▶ P12
 ```
 
+- P13 is built before P12 (product owner plan, 2026-12-15): the app's links and the website must be in final testing and the store release.
 - P9 needs P6 (join eligibility already built) and should start after P8's beta feedback.
 - P10 must not start until P9 confirms screen sharing on real iOS and Android devices and the client approves the video budget.
 

@@ -35,6 +35,7 @@ ones that matter on a server are repeated in §1.1.
 
 | Name | Purpose and how to get it | Format | Required |
 | --- | --- | --- | --- |
+| `WEB_BASE_URL` (**new in Phase 13**) | The join website's address. Class links start with it, and website sign-in works only from it. Not secret. Locally: `http://localhost:3100`. | `https://join.example.co.uk`, no `/` at the end | No. Empty: codes work, but there are no links and no website sign-in |
 | `DATABASE_URL` | Neon **pooled** connection string. Neon console → project → Dashboard → Connect → branch `staging` or `main`, the app role, "Connection pooling" **on**. Secret. | `postgresql://<user>:<password>@<endpoint>-pooler.eu-west-2.aws.neon.tech/musa?sslmode=require&channel_binding=require` | Yes. The API won't start. |
 | `DIRECT_URL` | Same, with pooling **off**. Used for migrations and backups (pg_dump can't use the pooler). Secret. | Same, without `-pooler` | Yes on servers. Without it migrations and backups fall back to `DATABASE_URL` and fail through the pooler. |
 | `ACCESS_TOKEN_SECRET`, `IDENTIFIER_HASH_SECRET`, `REFRESH_TOKEN_HASH_SECRET`, `OTP_HASH_SECRET`, `JOIN_CODE_HASH_SECRET` | Signing and hashing keys. Make each with `openssl rand -hex 32`. Different in every environment. Secret. Changing one signs everybody out (or invalidates join codes). | 64 hex characters | Yes. Placeholder-looking values are refused in production. |
@@ -203,7 +204,7 @@ in production. Phase 10 reuses `LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API
 real meeting room. Local setup: [LIVEKIT_SPIKE.md](LIVEKIT_SPIKE.md) §2.
 
 #### `LIVEKIT_SPIKE_ENABLED`
-1. **Purpose:** turns on the throwaway token route (`POST /api/v1/dev/livekit/token`), the admin webhook list and the signed webhook receiver (`POST /api/v1/webhooks/livekit`).
+1. **Purpose:** turns on the throwaway token route (`POST /api/v1/dev/livekit/token`) and the admin webhook list. The signed webhook receiver (`POST /api/v1/webhooks/livekit`) no longer needs it: since Phase 11 it is on whenever `LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` are set.
 2. **Where:** `apps/api/.env` on your computer. Never on production (the API refuses to start).
 3. —
 4. `true` | `false`.
@@ -241,6 +242,7 @@ real meeting room. Local setup: [LIVEKIT_SPIKE.md](LIVEKIT_SPIKE.md) §2.
 | --- | --- | --- | --- | --- |
 | `API_IMAGE`, `MIGRATE_IMAGE` | Which images to run. **Written by `deploy.sh`** on every deploy; set by hand only for a manual run. | `ghcr.io/<github-owner>/musa-api:<git-sha>` and `…/musa-migrate:<git-sha>` | Yes (compose refuses to start without them) | No |
 | `API_DOMAIN` | The public API hostname. Caddy gets its HTTPS certificate for it. Point a DNS **A record** at the VM's public IP first. | `api-staging.example.co.uk` / `api.example.co.uk` | Yes | No |
+| `WEB_DOMAIN` (**new in Phase 13**) | The join website's hostname. Add a second DNS **A record** (`join`) to the same VM first; Caddy then gets its certificate. Set it together with `WEB_BASE_URL`. | `join-staging.example.co.uk` / `join.example.co.uk`, without `https://` | No. Empty: no website | No |
 | `ACME_EMAIL` | Let's Encrypt contact for certificate expiry warnings. | an address you read | Yes | No (personal data: keep it out of git) |
 
 ## 3. GitHub environment secrets (deploy workflow)
@@ -255,6 +257,8 @@ GitHub → repository → *Settings* → *Environments* → create `staging` and
 | `SSH_KNOWN_HOSTS` | Pins the server's identity (no blind trust on first connect) | `ssh-keyscan -t ed25519 <vm-ip>` after bootstrapping; paste the line | `203.0.113.10 ssh-ed25519 AAAA…` |
 
 All three are required for deploys; the deploy job fails at "SSH setup" without them.
+Optional *variable* (not a secret), same page: `LIVEKIT_HOSTS`, the addresses browsers use to reach LiveKit,
+only if it isn't LiveKit Cloud: `https://live.example.co.uk wss://live.example.co.uk`.
 `SSH_PRIVATE_KEY` is a secret. `GITHUB_TOKEN` (used to pull the images) is provided by GitHub.
 
 ## 4. Mobile app build values (`apps/mobile/config/<env>.json`)
@@ -268,8 +272,21 @@ console → APIs & Services → Credentials.)
 | --- | --- | --- | --- |
 | `APP_ENV` | `dev`, `staging` or `prod`. Already set in each file. | text | Yes |
 | `API_BASE_URL` | The API's address. **Phase 8 changed the staging and prod files to a placeholder** (`https://REPLACE-WITH-…-API-DOMAIN.invalid`): put `https://<API_DOMAIN>` there once DNS is set. Dev is empty (the app uses the local API). | `https://api-staging.example.co.uk` | Yes for staging/prod builds (the app stops at launch without it) |
+| `WEB_BASE_URL` (**new in Phase 13**) | The join website's address, so class links open the app. The same value as the server's. Replace the placeholder in the staging and prod files. After the first build with it, fill in `apps/web/app-links.json` (§4.1). | `https://join-staging.example.co.uk` | Optional. With the placeholder the app works, but links open the website |
 | `FIREBASE_PROJECT_ID`, `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_ANDROID_API_KEY`, `FIREBASE_ANDROID_APP_ID`, `FIREBASE_IOS_API_KEY`, `FIREBASE_IOS_APP_ID`, `FIREBASE_IOS_BUNDLE_ID` | Firebase console → ⚙ *Project settings* → *General* → *Your apps* → add an Android app (package `com.musadrivingtheory.musa_theory`) and an iOS app (the bundle ID). From the Android app's `google-services.json`: `project_id`, `project_number` (sender ID), `api_key[0].current_key`, `mobilesdk_app_id`. From the iOS `GoogleService-Info.plist`: `API_KEY`, `GOOGLE_APP_ID`, `BUNDLE_ID`. Don't add those files to the project. | `1:123456789012:android:abc123…` etc. | Optional. With any key empty the app runs without push. |
 | `SENTRY_DSN` (**new in Phase 8**) | Sentry → *Create project* → Flutter → "musa-app" → *Client Keys (DSN)*. | `https://<key>@o<org>.ingest.de.sentry.io/<project>` | Optional. Empty: no crash reporting. |
+
+### 4.1 Class links opening the app (`apps/web/app-links.json`)
+
+Phones open a link in the app only if the website names the app. None of this is secret; commit it.
+
+| Name | How to get it | Format |
+| --- | --- | --- |
+| `androidCertSha256` | Every certificate the app is signed with. Play Console → *Test and release* → *App integrity* → *App signing key certificate* → SHA-256. For builds you install yourself: `keytool -list -v -keystore <your .jks>` → SHA256 | `["14:6D:E9:…"]` |
+| `appleAppId` | `<Team ID>.com.musadrivingtheory.musaTheory`. Team ID: Apple Developer → *Membership*. Needs the paid account | `"A1B2C3D4E5.com.musadrivingtheory.musaTheory"` |
+
+Empty values are fine: the link opens the website instead. For iPhone also set `JOIN_HOST` in
+`apps/mobile/ios/Flutter/Release.xcconfig` to the website's hostname ([app README](../apps/mobile/README.md), "Class links").
 
 ## 5. Secret files
 

@@ -58,3 +58,10 @@ Viable, but the signed JWT lets the API reject expired or forged tokens without 
 ## Open parameters
 
 Access and refresh lifetimes, OTP attempt limit and idle timeout must be approved before release (plan.md A6).
+
+## Amendment: website tokens (2026-12-15, approved; built in Phase 13)
+
+- The website's refresh token lives only in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie. The access token is kept in page memory.
+- Website sessions last **14 days** and their refresh token is **not rotated**. Two tabs refreshing together would otherwise look like token reuse and sign the person out. The shorter lifetime and the cookie flags limit the risk. App tokens still rotate.
+- Cookie routes also require the website's exact `Origin` and a custom header (CSRF protection).
+- App and website refresh tokens are refused on each other's routes.
