@@ -120,44 +120,21 @@ export const SEED_USERS: readonly SeedUser[] = [
   },
 ];
 
-const COURSES = [
-  {
-    key: 'car',
-    name: 'Car Theory Test Preparation',
-    description: 'Highway Code, road signs and hazard perception for the DVSA car theory test.',
-    status: 'ACTIVE' as const,
-  },
-  {
-    key: 'motorcycle',
-    name: 'Motorcycle Theory Test',
-    description: 'Theory and hazard perception for the DVSA motorcycle theory test.',
-    status: 'ACTIVE' as const,
-  },
-  {
-    key: 'hazard2025',
-    name: 'Hazard Perception Workshop (2025)',
-    description: 'Last year’s intensive workshop, kept for its history.',
-    status: 'ARCHIVED' as const,
-  },
-];
-
+// The school teaches one course (Driving Theory), so groups stand on their own.
 const GROUPS = [
   {
     key: 'carWeekday',
-    course: 'car',
     name: 'Weekday Evenings – Group A',
     description: 'Tuesdays and Thursdays, 18:30–20:00',
   },
   {
     key: 'carSaturday',
-    course: 'car',
     name: 'Saturday Mornings – Group B',
     description: 'Saturdays, 10:00–12:00',
   },
   {
     key: 'motorcycleSunday',
-    course: 'motorcycle',
-    name: 'Sunday Group',
+    name: 'Sunday Afternoons – Group C',
     description: 'Sundays, 11:00–12:30',
   },
 ] as const;
@@ -186,7 +163,6 @@ const ASSIGNMENTS: { key: string; instructor: string; group: string; status: Ass
 
 export interface SeedSummary {
   users: number;
-  courses: number;
   groups: number;
   enrollments: number;
   assignments: number;
@@ -195,7 +171,6 @@ export interface SeedSummary {
 /** Fixed IDs, exported so tests can refer to seeded records. */
 export const seedIds = {
   user: (key: string) => seedId(1, SEED_USERS.findIndex((user) => user.key === key) + 1),
-  course: (key: string) => seedId(2, COURSES.findIndex((course) => course.key === key) + 1),
   group: (key: string) => seedId(3, GROUPS.findIndex((group) => group.key === key) + 1),
 };
 
@@ -234,22 +209,9 @@ export async function seedDevData(db: Database): Promise<SeedSummary> {
       }
     }
 
-    for (const course of COURSES) {
-      const id = seedIds.course(course.key);
-      const data = {
-        name: course.name,
-        description: course.description,
-        status: course.status,
-        archivedAt: course.status === 'ARCHIVED' ? seededAt : null,
-        createdById: adminId,
-      };
-      await tx.course.upsert({ where: { id }, create: { id, ...data }, update: data });
-    }
-
     for (const group of GROUPS) {
       const id = seedIds.group(group.key);
       const data = {
-        courseId: seedIds.course(group.course),
         name: group.name,
         description: group.description,
         createdById: adminId,
@@ -295,7 +257,6 @@ export async function seedDevData(db: Database): Promise<SeedSummary> {
 
   return {
     users: SEED_USERS.length,
-    courses: COURSES.length,
     groups: GROUPS.length,
     enrollments: ENROLLMENTS.length,
     assignments: ASSIGNMENTS.length,

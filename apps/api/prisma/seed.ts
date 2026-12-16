@@ -31,7 +31,7 @@ async function main(): Promise<number> {
   try {
     const summary = await seedDevData(db);
     console.log(
-      `Seeded ${summary.users} users, ${summary.courses} courses, ${summary.groups} groups, ` +
+      `Seeded ${summary.users} users, ${summary.groups} groups, ` +
         `${summary.enrollments} enrollments and ${summary.assignments} instructor assignments.`,
     );
     return 0;

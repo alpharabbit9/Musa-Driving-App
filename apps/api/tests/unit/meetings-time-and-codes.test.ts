@@ -4,6 +4,7 @@ import {
   generateJoinCode,
   JOIN_CODE_ALPHABET,
   JoinCodeHasher,
+  joinLink,
   normalizeJoinCode,
 } from '../../src/modules/meetings/join-code.js';
 import { canTransition } from '../../src/modules/meetings/meetings.service.js';
@@ -107,4 +108,37 @@ describe('meeting state machine', () => {
       expect(canTransition(from, to)).toBe(allowed.has(`${from}>${to}`));
     },
   );
+});
+
+describe('codes that can be found and shown again (Phase 13)', () => {
+  const hasher = new JoinCodeHasher('a'.repeat(32));
+  const classA = '01936b2e-0000-7000-8000-00000000000a';
+  const classB = '01936b2e-0000-7000-8000-00000000000b';
+
+  it('opens a sealed code only for its own class, with its own key, untouched', () => {
+    const sealed = hasher.seal(classA, 'ABCDEFGH');
+    expect(sealed.length).toBeLessThanOrEqual(80);
+    expect(sealed).not.toContain('ABCDEFGH');
+    expect(hasher.unseal(classA, sealed)).toBe('ABCDEFGH');
+    expect(hasher.unseal(classB, sealed)).toBeNull();
+    expect(new JoinCodeHasher('b'.repeat(32)).unseal(classA, sealed)).toBeNull();
+    const middle = sealed[20] === 'A' ? 'B' : 'A';
+    expect(hasher.unseal(classA, sealed.slice(0, 20) + middle + sealed.slice(21))).toBeNull();
+    for (const junk of ['', 'v1.', 'v2.abc', 'ABCDEFGH']) {
+      expect(hasher.unseal(classA, junk)).toBeNull();
+    }
+  });
+
+  it('never seals the same way twice, and looks up the same way every time', () => {
+    expect(hasher.seal(classA, 'ABCDEFGH')).not.toBe(hasher.seal(classA, 'ABCDEFGH'));
+    expect(hasher.lookupHash('ABCDEFGH')).toBe(hasher.lookupHash('ABCDEFGH'));
+    expect(hasher.lookupHash('ABCDEFGH')).not.toBe(hasher.hash(classA, 'ABCDEFGH'));
+  });
+
+  it('makes a link only when the website is set up', () => {
+    expect(joinLink('https://join.example.org', 'ABCDEFGH')).toBe(
+      'https://join.example.org/join/ABCD-EFGH',
+    );
+    expect(joinLink(undefined, 'ABCDEFGH')).toBeNull();
+  });
 });

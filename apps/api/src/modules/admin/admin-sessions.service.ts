@@ -15,6 +15,7 @@ import {
   toSessionView,
   type AdminSessionView,
 } from './admin-views.js';
+import type { AccessChanged } from '../meetings/room-guard.js';
 
 /**
  * Device & Session Management (plan.md A8, D4). There is at most one active session per user;
@@ -30,7 +31,15 @@ export interface AdminSessionAction {
 export class AdminSessionsService {
   private readonly now: () => Date;
 
-  constructor(private readonly deps: { db: Database; logger: AppLogger; now?: () => Date }) {
+  constructor(
+    private readonly deps: {
+      db: Database;
+      logger: AppLogger;
+      /** Takes the signed-out person out of any live class they're in. */
+      accessChanged?: AccessChanged;
+      now?: () => Date;
+    },
+  ) {
     this.now = deps.now ?? (() => new Date());
   }
 
@@ -89,6 +98,7 @@ export class AdminSessionsService {
       where: { id: sessionId },
       select: sessionSelect,
     });
+    if (changed) await this.deps.accessChanged?.(row.user.id);
     return { changed, session: toSessionView(row, now) };
   }
 

@@ -22,7 +22,8 @@ import { revocationReasonFor } from '../auth/session.service.js';
  *
  * Every change goes through here, so the allowed transitions are enforced in one place:
  *
- *   PENDING_APPROVAL -> ACTIVE (approve) | REJECTED (reject)
+ *   PENDING_APPROVAL -> ACTIVE (approve) | REJECTED (reject) | DEACTIVATED (the applicant
+ *                       deletes their own account; admins reject instead)
  *   REJECTED         -> ACTIVE (approve, to correct a mistaken rejection)
  *   ACTIVE           -> SUSPENDED | DEACTIVATED
  *   SUSPENDED        -> ACTIVE (reactivate) | DEACTIVATED
@@ -33,7 +34,7 @@ import { revocationReasonFor } from '../auth/session.service.js';
  */
 
 export const ALLOWED_TRANSITIONS: Readonly<Record<AccountStatus, readonly AccountStatus[]>> = {
-  PENDING_APPROVAL: ['ACTIVE', 'REJECTED'],
+  PENDING_APPROVAL: ['ACTIVE', 'REJECTED', 'DEACTIVATED'],
   REJECTED: ['ACTIVE'],
   ACTIVE: ['SUSPENDED', 'DEACTIVATED'],
   SUSPENDED: ['ACTIVE', 'DEACTIVATED'],

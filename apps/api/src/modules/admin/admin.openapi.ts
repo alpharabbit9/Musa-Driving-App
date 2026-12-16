@@ -354,7 +354,7 @@ registry.registerPath({
   summary: 'Export everything held about a person',
   description:
     'A subject access request: account, roles, enrolments, assignments, classes hosted, ' +
-    'devices, sessions, notifications, activity and security events, as JSON. Tokens, code ' +
+    'attendance with join and leave times, class blocks and bans, devices, sessions, notifications, activity and security events, as JSON. Tokens, code ' +
     'hashes and hashed IP addresses are not included. Writes a user.data_exported audit row.',
   security: bearerSecurity,
   request: { params: userIdParams },

@@ -33,6 +33,8 @@ import {
   type AdminUserDetailView,
   type AdminUserView,
 } from './admin-views.js';
+import type { ProfilePhotoService } from '../users/profile-photo.service.js';
+import type { AccessChanged } from '../meetings/room-guard.js';
 
 /**
  * Admin account management (plan.md Phase 4): the registration queue, user records, account
@@ -64,6 +66,10 @@ export interface AdminUsersDeps {
   logger: AppLogger;
   outbox: OutboxWriter;
   settings: { allowFictionalPhones: boolean };
+  /** Takes someone who lost access out of any live class they're in. */
+  accessChanged?: AccessChanged;
+  /** Adds photo links. Absent without file storage. */
+  photos?: Pick<ProfilePhotoService, 'attach'>;
   now?: () => Date;
 }
 
@@ -94,15 +100,17 @@ export class AdminUsersService {
     return findPage(query, where, {
       count: (w) => this.deps.db.user.count({ where: w }),
       find: async (w, skip, take) =>
-        (
-          await this.deps.db.user.findMany({
-            where: w,
-            select: userSelect(now),
-            orderBy,
-            skip,
-            take,
-          })
-        ).map(toUserView),
+        this.withPhotos(
+          (
+            await this.deps.db.user.findMany({
+              where: w,
+              select: userSelect(now),
+              orderBy,
+              skip,
+              take,
+            })
+          ).map(toUserView),
+        ),
     });
   }
 
@@ -117,15 +125,17 @@ export class AdminUsersService {
     return findPage(query, { status: query.status } satisfies Prisma.UserWhereInput, {
       count: (w) => this.deps.db.user.count({ where: w }),
       find: async (w, skip, take) =>
-        (
-          await this.deps.db.user.findMany({
-            where: w,
-            select: userSelect(now),
-            orderBy,
-            skip,
-            take,
-          })
-        ).map(toUserView),
+        this.withPhotos(
+          (
+            await this.deps.db.user.findMany({
+              where: w,
+              select: userSelect(now),
+              orderBy,
+              skip,
+              take,
+            })
+          ).map(toUserView),
+        ),
     });
   }
 
@@ -136,7 +146,14 @@ export class AdminUsersService {
       select: userDetailSelect(now),
     });
     if (!row) throw new NotFoundError('No account with this id.');
-    return toUserDetailView(row, now);
+    const view = toUserDetailView(row, now);
+    await this.deps.photos?.attach([view]);
+    return view;
+  }
+
+  private async withPhotos(users: AdminUserView[]): Promise<AdminUserView[]> {
+    await this.deps.photos?.attach(users);
+    return users;
   }
 
   // Registrations ---------------------------------------------------------------------------
@@ -224,6 +241,7 @@ export class AdminUsersService {
       }
       return outcome;
     });
+    if (result.changed && change.removesAccess) await this.deps.accessChanged?.(userId);
     return { changed: result.changed, user: await this.getUser(userId) };
   }
 
@@ -379,6 +397,7 @@ export class AdminUsersService {
       });
       return true;
     });
+    if (changed) await this.deps.accessChanged?.(userId);
     return { changed, user: await this.getUser(userId) };
   }
 

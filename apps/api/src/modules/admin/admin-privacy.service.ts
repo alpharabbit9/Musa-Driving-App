@@ -12,6 +12,8 @@ import {
 import { NotFoundError, UnprocessableError } from '../../shared/errors/app-error.js';
 import { ErrorCode } from '../../shared/errors/error-codes.js';
 import { sortRoles } from '../auth/me.js';
+import { setAccountStatus } from '../users/account-status.js';
+import type { AccessChanged } from '../meetings/room-guard.js';
 import type { AdminActor } from './admin-users.service.js';
 
 /**
@@ -20,13 +22,18 @@ import type { AdminActor } from './admin-users.service.js';
  * - **Export**: everything the platform holds about one person, as JSON (a subject access
  *   request). Tokens, code hashes and hashed IP addresses are never included.
  * - **Erasure**: for a deactivated or rejected account, removes the name, phone number,
- *   status reason, devices, sessions, push tokens, notifications and profile photo. The row
+ *   status reason, devices, sessions, push tokens, notifications and profile photo, ends group
+ *   membership, and clears the name and typed reasons from the activity log. The row
  *   stays, with `erased_at` set and an unusable placeholder number, so classes, enrolments and
  *   the audit log keep pointing at an anonymous account. The person can register again with
  *   their number as a new account. Rejected applicants are erased automatically by the daily
  *   cleanup after the retention period in platform settings.
  *
- * Both write an audit row without personal data.
+ * - **Own account**: a student (or an applicant) can delete their account in the app, which
+ *   deactivates and erases it at once. Apple and Google both require this of apps people can
+ *   register in. Staff accounts are made by an admin and closed by an admin.
+ *
+ * All write an audit row without personal data.
  */
 
 /** Placeholder numbers for erased accounts: +999 is not assigned to any country (ITU-T E.164). */
@@ -80,12 +87,25 @@ export async function erasePersonalData(
   await tx.session.deleteMany({ where: { userId } });
   await tx.device.deleteMany({ where: { userId } });
   await tx.file.deleteMany({ where: { ownerId: userId } });
+  await tx.enrollment.updateMany({
+    where: { studentId: userId, status: 'ACTIVE' },
+    data: { status: 'REMOVED', removedAt: now },
+  });
   // Free-text reasons an admin may have written about the person.
   await tx.enrollment.updateMany({
     where: { studentId: userId, removalReason: { not: null } },
     data: { removalReason: null },
   });
+  await tx.meetingRestriction.updateMany({
+    where: { userId, reason: { not: null } },
+    data: { reason: null },
+  });
+  await tx.attendanceSession.updateMany({
+    where: { userId, correctionReason: { not: null } },
+    data: { correctionReason: null },
+  });
 
+  await redactAuditHistory(tx, userId);
   await writeAuditLog(tx, {
     actor,
     action: AuditAction.ACCOUNT_ERASED,
@@ -98,6 +118,24 @@ export async function erasePersonalData(
   };
 }
 
+/**
+ * Replaces the person's name and the reasons typed about them in the activity log with
+ * "[erased]". What happened, when and by whom stays. The database allows this one edit only
+ * inside a transaction that opts in (migration 20261215150000_audit_erasure).
+ */
+async function redactAuditHistory(tx: DbClient, userId: string): Promise<void> {
+  await tx.$executeRaw`SELECT set_config('musa.personal_data_erasure', 'on', true)`;
+  await tx.$executeRaw`
+    UPDATE audit_logs SET
+      before = jsonb_set(before, '{name}', '"[erased]"', false),
+      after = jsonb_set(after, '{name}', '"[erased]"', false),
+      metadata = jsonb_set(metadata, '{reason}', '"[erased]"', false)
+    WHERE ((target_type = ${AuditTarget.USER} AND target_id = ${userId})
+        OR metadata->>'userId' = ${userId} OR metadata->>'studentId' = ${userId})
+      AND (before ? 'name' OR after ? 'name' OR metadata ? 'reason')`;
+  await tx.$executeRaw`SELECT set_config('musa.personal_data_erasure', 'off', true)`;
+}
+
 export class AdminPrivacyService {
   constructor(
     private readonly deps: {
@@ -105,6 +143,8 @@ export class AdminPrivacyService {
       logger: AppLogger;
       storage: ObjectStorage;
       now: () => Date;
+      /** Takes someone who lost access out of any live class they're in. */
+      accessChanged?: AccessChanged;
     },
   ) {}
 
@@ -135,69 +175,111 @@ export class AdminPrivacyService {
     if (!user) throw new NotFoundError('No account with this id.');
 
     const group = {
-      select: { id: true, name: true, course: { select: { id: true, name: true } } },
+      select: { id: true, name: true },
     } as const;
-    const [enrollments, assignments, hosted, devices, sessions, notifications, audit, security] =
-      await Promise.all([
-        db.enrollment.findMany({
-          where: { studentId: userId },
-          select: {
-            status: true,
-            enrolledAt: true,
-            removedAt: true,
-            removalReason: true,
-            group,
-          },
-          orderBy: { enrolledAt: 'asc' },
-        }),
-        db.instructorAssignment.findMany({
-          where: { instructorId: userId },
-          select: { status: true, assignedAt: true, removedAt: true, group },
-          orderBy: { assignedAt: 'asc' },
-        }),
-        db.meeting.findMany({
-          where: { hostId: userId },
-          select: { id: true, title: true, status: true, startsAt: true, endsAt: true },
-          orderBy: { startsAt: 'asc' },
-        }),
-        db.device.findMany({
-          where: { userId },
-          select: {
-            platform: true,
-            model: true,
-            osVersion: true,
-            appVersion: true,
-            firstSeenAt: true,
-            lastSeenAt: true,
-          },
-        }),
-        db.session.findMany({
-          where: { userId },
-          select: {
-            scope: true,
-            createdAt: true,
-            expiresAt: true,
-            revokedAt: true,
-            revocationReason: true,
-          },
-          orderBy: { createdAt: 'asc' },
-        }),
-        db.notification.findMany({
-          where: { userId },
-          select: { type: true, title: true, body: true, createdAt: true, readAt: true },
-          orderBy: { createdAt: 'asc' },
-        }),
-        db.auditLog.findMany({
-          where: { OR: [{ targetType: AuditTarget.USER, targetId: userId }, { actorId: userId }] },
-          select: { action: true, actorId: true, targetType: true, createdAt: true },
-          orderBy: { createdAt: 'asc' },
-        }),
-        db.securityEvent.findMany({
-          where: { userId },
-          select: { type: true, severity: true, createdAt: true },
-          orderBy: { createdAt: 'asc' },
-        }),
-      ]);
+    const meeting = { select: { id: true, title: true, startsAt: true } } as const;
+    const [
+      enrollments,
+      assignments,
+      hosted,
+      attendance,
+      attendanceTimes,
+      restrictions,
+      devices,
+      sessions,
+      notifications,
+      audit,
+      security,
+    ] = await Promise.all([
+      db.enrollment.findMany({
+        where: { studentId: userId },
+        select: {
+          status: true,
+          enrolledAt: true,
+          removedAt: true,
+          removalReason: true,
+          group,
+        },
+        orderBy: { enrolledAt: 'asc' },
+      }),
+      db.instructorAssignment.findMany({
+        where: { instructorId: userId },
+        select: { status: true, assignedAt: true, removedAt: true, group },
+        orderBy: { assignedAt: 'asc' },
+      }),
+      db.meeting.findMany({
+        where: { hostId: userId },
+        select: { id: true, title: true, status: true, startsAt: true, endsAt: true },
+        orderBy: { startsAt: 'asc' },
+      }),
+      db.attendanceSummary.findMany({
+        where: { userId },
+        select: {
+          result: true,
+          percentage: true,
+          thresholdPercent: true,
+          attendedSeconds: true,
+          meetingSeconds: true,
+          needsReview: true,
+          meeting,
+        },
+        orderBy: { meeting: { startsAt: 'asc' } },
+      }),
+      db.attendanceSession.findMany({
+        where: { userId },
+        select: {
+          joinedAt: true,
+          leftAt: true,
+          source: true,
+          needsReview: true,
+          correctionReason: true,
+          meeting,
+        },
+        orderBy: { joinedAt: 'asc' },
+      }),
+      db.meetingRestriction.findMany({
+        where: { userId },
+        select: { type: true, reason: true, createdAt: true, liftedAt: true, meeting },
+        orderBy: { createdAt: 'asc' },
+      }),
+      db.device.findMany({
+        where: { userId },
+        select: {
+          platform: true,
+          model: true,
+          osVersion: true,
+          appVersion: true,
+          firstSeenAt: true,
+          lastSeenAt: true,
+        },
+      }),
+      db.session.findMany({
+        where: { userId },
+        select: {
+          scope: true,
+          createdAt: true,
+          expiresAt: true,
+          revokedAt: true,
+          revocationReason: true,
+        },
+        orderBy: { createdAt: 'asc' },
+      }),
+      db.notification.findMany({
+        where: { userId },
+        select: { type: true, title: true, body: true, createdAt: true, readAt: true },
+        orderBy: { createdAt: 'asc' },
+      }),
+      db.auditLog.findMany({
+        where: { OR: [{ targetType: AuditTarget.USER, targetId: userId }, { actorId: userId }] },
+        select: { action: true, actorId: true, targetType: true, createdAt: true },
+        orderBy: { createdAt: 'asc' },
+      }),
+      db.securityEvent.findMany({
+        where: { userId },
+        select: { type: true, severity: true, createdAt: true },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ]);
 
     await withTransaction(this.deps, (tx) =>
       writeAuditLog(tx, {
@@ -236,6 +318,13 @@ export class AdminPrivacyService {
       enrollments,
       instructorAssignments: assignments,
       classesHosted: hosted,
+      attendance: attendance.map((row) => ({
+        ...row,
+        percentage: row.percentage.toNumber(),
+        thresholdPercent: row.thresholdPercent?.toNumber() ?? null,
+      })),
+      attendanceTimes,
+      classRestrictions: restrictions,
       devices,
       sessions,
       notifications,
@@ -281,6 +370,36 @@ export class AdminPrivacyService {
     if (!result) return { erased: false };
     await deleteStoredFiles(this.deps, result.storageKeys);
     return { erased: true };
+  }
+
+  /** A student or applicant deletes their own account: deactivated and erased in one step. */
+  async deleteOwnAccount(userId: string, requestId?: string): Promise<void> {
+    const { storageKeys } = await withTransaction(this.deps, async (tx) => {
+      const now = this.deps.now();
+      const actor = { userId };
+      const trace = requestId ? { requestId } : {};
+      // Locks the account first, so a role given at the same moment can't slip past the check.
+      await setAccountStatus(tx, {
+        userId,
+        status: 'DEACTIVATED',
+        from: ['ACTIVE', 'PENDING_APPROVAL'],
+        actor,
+        now,
+        ...trace,
+      });
+      const staff = await tx.userRole.count({
+        where: { userId, role: { name: { not: 'STUDENT' } } },
+      });
+      if (staff > 0) {
+        throw new UnprocessableError(
+          'Instructor and admin accounts are closed by the school. Ask an admin.',
+          ErrorCode.ERASE_NOT_ALLOWED,
+        );
+      }
+      return erasePersonalData(tx, userId, actor, now, requestId);
+    });
+    await deleteStoredFiles(this.deps, storageKeys);
+    await this.deps.accessChanged?.(userId);
   }
 }
 

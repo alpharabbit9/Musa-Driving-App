@@ -13,7 +13,6 @@ import {
   readPlatformSettings,
   SETTING_KEYS,
   SETTING_LIMITS,
-  VIDEO_AVAILABLE,
   type SettingKey,
 } from '../../shared/settings/platform-settings.js';
 import type { CreateAnnouncementBody, UpdateSettingsBody } from './admin-notifications.schemas.js';
@@ -72,6 +71,8 @@ export interface AdminNotificationsDeps {
   logger: AppLogger;
   outbox: OutboxWriter;
   pushProvider: PushProviderName;
+  /** LiveKit is configured, so video can be switched on (plan.md Phase 10). */
+  videoAvailable: boolean;
   now?: () => Date;
 }
 
@@ -266,15 +267,15 @@ export class AdminNotificationsService {
       defaults: PLATFORM_SETTING_DEFAULTS,
       updated,
       limits: SETTING_LIMITS,
-      videoAvailable: VIDEO_AVAILABLE,
+      videoAvailable: this.deps.videoAvailable,
     };
   }
 
   /** Saves only what changed; one audit row per changed setting. */
   async updateSettings(changes: UpdateSettingsBody, actor: AdminActor) {
-    if (changes.videoEnabled === true && !VIDEO_AVAILABLE) {
+    if (changes.videoEnabled === true && !this.deps.videoAvailable) {
       throw new UnprocessableError(
-        'Video classes aren’t available yet, so video can’t be turned on.',
+        'Video isn’t set up on this server yet, so it can’t be turned on.',
         ErrorCode.UNPROCESSABLE,
         { setting: 'videoEnabled' },
       );
@@ -302,6 +303,16 @@ export class AdminNotificationsService {
           after: { [key]: next },
           ...(actor.requestId ? { requestId: actor.requestId } : {}),
         });
+      }
+      if (changed.includes('attendanceThresholdPercent') && changes.attendanceThresholdPercent) {
+        // Results still "pending" only because no minimum was set get decided by the attendance
+        // clean-up job within a few minutes. Results already decided keep the minimum they were
+        // judged against: changing it later doesn't rewrite past classes.
+        await tx.$executeRaw`
+          UPDATE meetings SET attendance_calculated_at = NULL
+          WHERE status = 'ENDED' AND id IN (
+            SELECT DISTINCT meeting_id FROM attendance_summaries WHERE threshold_percent IS NULL
+          )`;
       }
       if (changed.length > 0) {
         await this.deps.outbox.write(tx, ctx, {

@@ -5,15 +5,16 @@ import type { AppLogger } from '../logger/logger.js';
  * Push notifications (plan.md Phase 7): Firebase Cloud Messaging for Android and iOS (APNs is
  * reached through FCM). The worker sends; the API never does.
  *
- * Payloads carry a title, a short body and IDs only (a meeting or notification id). Never a
- * join code, a phone number or anything else sensitive: a push can show on a locked screen.
+ * Payloads carry a title, a short body, ids and, for a class, its name, group and times. Never a
+ * join code, a person's name or photo, a phone number or anything else sensitive: a push passes
+ * through Google and Apple and can show on a locked screen.
  */
 
 export interface PushMessage {
   token: string;
   title: string;
   body: string;
-  /** String values only (FCM rule). IDs and the notification type. */
+  /** String values only (FCM rule). The type, ids and what the app's class card shows. */
   data: Record<string, string>;
   /** Replaces an earlier push with the same key on the device (e.g. one reminder per class). */
   collapseKey?: string;
@@ -178,23 +179,28 @@ export class FcmPushProvider implements PushProvider {
   }
 }
 
+/**
+ * Android gets data only, no `notification` block: with one, Android draws a plain text
+ * notification itself and the app has no say. With data, the app draws its own (the class card
+ * with a timer and a Join button, ClassNotifications.kt), also while it is closed. iOS draws
+ * from `aps.alert`.
+ */
 function fcmMessage(message: PushMessage) {
   return {
     token: message.token,
-    notification: { title: message.title, body: message.body },
-    data: message.data,
+    data: { ...message.data, title: message.title, body: message.body },
     android: {
       priority: 'HIGH',
       ...(message.collapseKey ? { collapse_key: message.collapseKey } : {}),
-      // Created by the app (MainActivity.kt). Taps open the app, which reads `data`.
-      notification: { channel_id: 'classes' },
     },
     apns: {
       headers: {
         'apns-priority': '10',
         ...(message.collapseKey ? { 'apns-collapse-id': message.collapseKey.slice(0, 64) } : {}),
       },
-      payload: { aps: { sound: 'default' } },
+      payload: {
+        aps: { alert: { title: message.title, body: message.body }, sound: 'default' },
+      },
     },
   };
 }

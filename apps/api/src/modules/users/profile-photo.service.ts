@@ -29,13 +29,16 @@ import { ErrorCode } from '../../shared/errors/error-codes.js';
  *    makes it the profile photo. The previous photo is deleted.
  *
  * Only the object key is stored in Postgres. Photos are read through signed GET URLs that
- * expire after an hour. Unfinished uploads are removed by the daily cleanup.
+ * expire after an hour. Other people get one only where they already see the person's name
+ * (their group, their class, or as an admin): see `attach`. Unfinished uploads are removed by the daily cleanup.
  */
 
 export const PHOTO_LIMITS = {
   maxBytes: 2 * 1024 * 1024,
   uploadUrlSeconds: 10 * 60,
   readUrlSeconds: 60 * 60,
+  /** In a class room the link is handed out once, at joining, so it must outlast the class. */
+  roomUrlSeconds: 12 * 60 * 60,
 } as const;
 
 export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
@@ -68,6 +71,19 @@ export function sniffImageType(bytes: Uint8Array): PhotoType | null {
   return null;
 }
 
+/** Someone as others see them. `photoUrl` is filled in by `ProfilePhotoService.attach`. */
+export interface PersonWithPhoto {
+  id: string;
+  name: string | null;
+  photoUrl: string | null;
+}
+
+export function withoutPhoto<T extends { id: string; name: string | null }>(
+  person: T,
+): T & { photoUrl: string | null } {
+  return { ...person, photoUrl: null };
+}
+
 export interface PhotoUploadView {
   fileId: string;
   upload: SignedUpload;
@@ -88,14 +104,37 @@ export class ProfilePhotoService {
   }
 
   /** A signed read URL for a stored photo key, or null without storage. */
-  async readUrl(storageKey: string | null | undefined): Promise<string | null> {
+  async readUrl(
+    storageKey: string | null | undefined,
+    expiresInSeconds: number = PHOTO_LIMITS.readUrlSeconds,
+  ): Promise<string | null> {
     if (!storageKey || !this.available) return null;
     try {
-      return await this.deps.storage.signDownload(storageKey, PHOTO_LIMITS.readUrlSeconds);
+      return await this.deps.storage.signDownload(storageKey, expiresInSeconds);
     } catch (err) {
       this.deps.logger.warn({ err }, 'Could not sign a photo URL');
       return null;
     }
+  }
+
+  /**
+   * Fills in `photoUrl` for people already in a response, with one query however many there are.
+   * The caller has checked that the reader may see them.
+   */
+  async attach(people: readonly { id: string; photoUrl: string | null }[]): Promise<void> {
+    if (!this.available || people.length === 0) return;
+    const rows = await this.deps.db.user.findMany({
+      where: { id: { in: [...new Set(people.map((p) => p.id))] }, profilePhotoId: { not: null } },
+      select: { id: true, profilePhoto: { select: { storageKey: true } } },
+    });
+    const urls = new Map(
+      await Promise.all(
+        rows.map(
+          async (row) => [row.id, await this.readUrl(row.profilePhoto?.storageKey)] as const,
+        ),
+      ),
+    );
+    for (const person of people) person.photoUrl = urls.get(person.id) ?? null;
   }
 
   async startUpload(

@@ -1,6 +1,7 @@
 import type { Queue } from 'bullmq';
 import type { Database } from '../../infrastructure/database/prisma.js';
 import { withTransaction, type Tx } from '../../infrastructure/database/transaction.js';
+import { roomNameForMeeting, type RoomControl } from '../../infrastructure/livekit/livekit.js';
 import type { AppLogger } from '../../infrastructure/logger/logger.js';
 import { AuditAction, AuditTarget, writeAuditLog } from '../../shared/audit/audit-log.js';
 
@@ -54,6 +55,8 @@ export interface EndOverdueDeps {
   logger: AppLogger;
   now: () => Date;
   graceMinutes: number;
+  /** Closes the room of a class it ends (Phase 10). Absent when LiveKit isn't configured. */
+  rooms?: Pick<RoomControl, 'close'>;
 }
 
 /**
@@ -74,7 +77,13 @@ export async function endOverdueMeetings(
   let ended = 0;
   for (const { id } of due) {
     const changed = await withTransaction(deps, async (tx) => endIfOverdue(tx, id, deps, cutoff));
-    if (changed) ended++;
+    if (changed) {
+      ended++;
+      await deps.rooms?.close(roomNameForMeeting(id)).catch((err: unknown) => {
+        // The attendance clean-up job closes it on its next run.
+        deps.logger.warn({ err, meetingId: id }, 'Could not close the LiveKit room');
+      });
+    }
   }
   if (ended > 0) {
     deps.logger.info({ ended }, 'Ended meetings left live past their end time');

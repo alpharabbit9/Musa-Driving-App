@@ -66,6 +66,12 @@ export const ERROR_CATALOGUE = {
     status: 404,
     description: 'The resource does not exist, or the caller is not allowed to know it exists.',
   },
+  JOIN_CODE_UNKNOWN: {
+    status: 404,
+    description:
+      'No class uses this join code now: it is wrong, or was replaced or revoked. The answer is ' +
+      'the same in every case.',
+  },
   ROUTE_NOT_FOUND: { status: 404, description: 'No endpoint at this path.' },
   ORIGIN_NOT_ALLOWED: { status: 403, description: 'The browser origin is not on the allowlist.' },
 
@@ -74,7 +80,9 @@ export const ERROR_CATALOGUE = {
   ACTIVE_SESSION_EXISTS: {
     status: 409,
     description:
-      'The account is already signed in on another device. Only an admin can sign it out (plan.md D4).',
+      'The account is already signed in somewhere else. details.signedInOn says where: APP (only ' +
+      'an admin can sign it out, plan.md D4) or WEB (sign out there, or wait 30 minutes after ' +
+      'closing the page).',
   },
   ALREADY_EXISTS: { status: 409, description: 'A record with the same unique value exists.' },
   UNPROCESSABLE: { status: 422, description: 'The request is valid but cannot be applied.' },

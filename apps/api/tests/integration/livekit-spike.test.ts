@@ -8,7 +8,8 @@ import { connectTestDb, createUser, resetDatabase } from '../helpers/db.js';
 
 /**
  * plan.md Phase 9: the spike's token endpoint and signed webhook receiver, through the real
- * API and PostgreSQL.
+ * API and PostgreSQL. Since Phase 11 the receiver is the attendance receiver
+ * (tests/integration/attendance.test.ts covers what it does with events).
  */
 
 const LIVEKIT = {
@@ -145,10 +146,13 @@ describe('POST /webhooks/livekit', () => {
       .set(...bearer(admin.accessToken));
     expect(list.status).toBe(200);
     expect(list.body.data).toHaveLength(1);
+    // The spike room isn't a class, so the receipt is kept but changes no attendance.
     expect(list.body.data[0]).toMatchObject({
       id: 'EV_1',
       event: 'participant_joined',
-      room: 'musa-spike',
+      status: 'IGNORED',
+      reason: 'UNKNOWN_ROOM',
+      meetingId: null,
       participant: 'user:abc',
     });
   });
@@ -188,12 +192,16 @@ describe('POST /webhooks/livekit', () => {
     expect((await post(old.raw, old.authorization)).status).toBe(401);
   });
 
-  it('is not mounted when the spike is off', async () => {
+  it('stays on when the spike is off: it is the attendance receiver now', async () => {
     const off = buildApi(db, { env: { ...LIVEKIT, LIVEKIT_SPIKE_ENABLED: false } });
-    const res = await request(off.app)
+    const unsigned = await request(off.app)
       .post('/api/v1/webhooks/livekit')
       .set('content-type', 'application/webhook+json')
       .send('{}');
-    expect(res.status).toBe(404);
+    expect(unsigned.status).toBe(401);
+    const list = await request(off.app)
+      .get('/api/v1/dev/livekit/webhooks')
+      .set(...bearer(admin.accessToken));
+    expect(list.status).toBe(404);
   });
 });

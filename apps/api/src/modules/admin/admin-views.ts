@@ -31,6 +31,7 @@ export interface AdminUserView {
   lastSignedInAt: Date | null;
   /** Set once personal data was erased (UK GDPR, Phase 8). */
   erasedAt: Date | null;
+  photoUrl: string | null;
 }
 
 export interface AdminDeviceView {
@@ -145,6 +146,7 @@ export function toUserView(row: UserRow): AdminUserView {
     statusChangedAt: row.statusChangedAt,
     lastSignedInAt: row.lastSignedInAt,
     erasedAt: row.erasedAt,
+    photoUrl: null,
   };
 }
 

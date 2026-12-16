@@ -4,7 +4,7 @@ import { requireAuth, requireRole } from '../../middleware/authorize.js';
 import { parseRequest } from '../../middleware/validate.js';
 import { sendData } from '../../shared/http/response.js';
 import { profileUpdateBody } from '../auth/auth.schemas.js';
-import type { CoursesService } from '../courses/courses.service.js';
+import type { GroupsService } from '../groups/groups.service.js';
 import {
   photoConfirmBody,
   photoUploadBody,
@@ -15,7 +15,7 @@ import type { UsersService } from './users.service.js';
 export interface UsersRouterDeps {
   users: UsersService;
   /** For `GET /users/me/groups` (plan.md Phase 5). */
-  courses: CoursesService;
+  groups: GroupsService;
   photos: ProfilePhotoService;
   limiter: RateLimiter;
   /** `protect(...)`: signed in, ACTIVE account, full session. */
@@ -69,9 +69,9 @@ export function usersRouter(deps: UsersRouterDeps): Router {
     sendData(res, await deps.users.getProfile(userId));
   });
 
-  /** The student's enrolled groups: active groups in active courses (plan.md Phase 5). */
+  /** The student's enrolled groups: active groups only (plan.md Phase 5). */
   router.get('/me/groups', requireRole('STUDENT'), async (req, res) => {
-    sendData(res, await deps.courses.myGroups(requireAuth(req)));
+    sendData(res, await deps.groups.myGroups(requireAuth(req)));
   });
 
   return router;

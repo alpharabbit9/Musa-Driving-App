@@ -66,7 +66,12 @@ const envSchema = z
     DIRECT_URL: z.url({ protocol: /^postgres(ql)?$/ }).optional(),
     REDIS_URL: z.url({ protocol: /^rediss?$/ }),
 
-    /** Exact origins allowed to call the API from a browser (the website, later). */
+    /**
+     * The join website's address, e.g. https://join.example.org (plan.md Phase 13). Class links
+     * start with it, and website sign-in only works from it. Unset: no links and no website.
+     */
+    WEB_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
+    /** Other exact origins allowed to call the API from a browser. The website isn't needed here. */
     CORS_ALLOWED_ORIGINS: commaSeparatedList,
     /**
      * Number of trusted reverse proxies in front of the API (e.g. 1 for Caddy).
@@ -283,6 +288,23 @@ const envSchema = z
         });
       }
     }
+    if (env.WEB_BASE_URL) {
+      const url = new URL(env.WEB_BASE_URL);
+      if (url.href !== `${url.origin}/`) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['WEB_BASE_URL'],
+          message: 'must be only the address, like https://join.example.org',
+        });
+      }
+      if (env.NODE_ENV === 'production' && url.protocol !== 'https:') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['WEB_BASE_URL'],
+          message: 'must use https in production',
+        });
+      }
+    }
     if (env.NEON_API_KEY && !env.NEON_PROJECT_ID) {
       ctx.addIssue({
         code: 'custom',
@@ -326,6 +348,7 @@ const envSchema = z
     const production = env.NODE_ENV === 'production';
     return {
       ...env,
+      WEB_BASE_URL: env.WEB_BASE_URL ? new URL(env.WEB_BASE_URL).origin : undefined,
       API_DOCS_ENABLED: production ? false : env.API_DOCS_ENABLED,
       LOG_PRETTY: production ? false : env.LOG_PRETTY,
       SMS_PROVIDER:
@@ -354,8 +377,19 @@ export class EnvValidationError extends Error {
  * Parses and validates environment variables. Error messages name the variable and the
  * problem but never echo the value, so secrets cannot leak into startup logs.
  */
+/**
+ * A line like `SENTRY_DSN=` in an env file (the server template has several) sets the variable
+ * to an empty string. Treat that as "not set", so leaving an optional service blank turns it
+ * off instead of failing validation; required variables still fail as missing.
+ */
+function withoutBlankValues(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(
+    Object.entries(source).filter(([, value]) => value === undefined || value.trim() !== ''),
+  );
+}
+
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
-  const result = envSchema.safeParse(source);
+  const result = envSchema.safeParse(withoutBlankValues(source));
   if (!result.success) {
     const issues = result.error.issues.map((issue) => {
       const name = issue.path.join('.') || '(root)';

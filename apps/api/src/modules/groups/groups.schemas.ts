@@ -1,17 +1,16 @@
 import { z } from 'zod';
 import { pageQuerySchema } from '../../shared/http/pagination.js';
 import { isoDateTime } from '../auth/auth.schemas.js';
-import { PersonRefSchema } from '../admin/admin.schemas.js';
+import { PersonRefSchema, PersonSchema, photoUrl } from '../admin/admin.schemas.js';
 
 /**
- * Request and response shapes for courses, groups, enrolments and instructor assignments
- * (plan.md Phase 5). The same schemas validate requests and generate the OpenAPI contract
- * (courses.openapi.ts).
+ * Request and response shapes for groups, enrolments and instructor assignments (plan.md
+ * Phase 5). The same schemas validate requests and generate the OpenAPI contract
+ * (groups.openapi.ts). The school teaches one course, so a group has no course.
  */
 
 // Path parameters ---------------------------------------------------------------------------
 
-export const courseIdParams = z.object({ courseId: z.uuid() });
 export const groupIdParams = z.object({ groupId: z.uuid() });
 export const enrollmentParams = z.object({ groupId: z.uuid(), studentId: z.uuid() });
 export const assignmentParams = z.object({ groupId: z.uuid(), instructorId: z.uuid() });
@@ -27,12 +26,9 @@ const search = z.string().trim().max(100).optional().meta({
   example: 'theory',
 });
 
-export const coursesQuery = pageQuerySchema.extend({ status: statusFilter, q: search });
-
 export const groupsQuery = pageQuerySchema.extend({
   status: statusFilter,
   q: search,
-  courseId: z.uuid().optional(),
   studentId: z.uuid().optional().meta({
     description: 'Admins only: groups this student is actively enrolled in.',
   }),
@@ -62,23 +58,8 @@ const descriptionSchema = z
   .nullable()
   .meta({ description: 'Optional. An empty string or null clears it.' });
 
-export const createCourseBody = z
-  .strictObject({
-    name: nameSchema.meta({ example: 'Car theory test' }),
-    description: descriptionSchema.optional(),
-  })
-  .meta({ id: 'CreateCourse' });
-
-export const updateCourseBody = z
-  .strictObject({ name: nameSchema.optional(), description: descriptionSchema.optional() })
-  .refine((body) => body.name !== undefined || body.description !== undefined, {
-    error: 'Change the name, the description, or both.',
-  })
-  .meta({ id: 'UpdateCourse' });
-
 export const createGroupBody = z
   .strictObject({
-    courseId: z.uuid(),
     name: nameSchema.meta({ example: 'Weekday evenings' }),
     description: descriptionSchema.optional(),
   })
@@ -110,33 +91,18 @@ export const assignBody = z
 
 // Responses ---------------------------------------------------------------------------------
 
-export const CourseStatusSchema = z.enum(['ACTIVE', 'ARCHIVED']).meta({ id: 'CourseStatus' });
-
-export const CourseSchema = z
-  .object({
-    id: z.uuid(),
-    name: z.string(),
-    description: z.string().nullable(),
-    status: CourseStatusSchema,
-    archivedAt: isoDateTime.nullable(),
-    createdAt: isoDateTime,
-    activeGroupCount: z.number().int().min(0).meta({
-      description: 'Active groups in the course that the caller can see.',
-    }),
-  })
-  .meta({ id: 'Course' });
+export const GroupStatusSchema = z.enum(['ACTIVE', 'ARCHIVED']).meta({ id: 'GroupStatus' });
 
 export const GroupSummarySchema = z
   .object({
     id: z.uuid(),
     name: z.string(),
     description: z.string().nullable(),
-    status: CourseStatusSchema,
+    status: GroupStatusSchema,
     archivedAt: isoDateTime.nullable(),
     createdAt: isoDateTime,
-    course: z.object({ id: z.uuid(), name: z.string(), status: CourseStatusSchema }),
     studentCount: z.number().int().min(0).meta({ description: 'Active enrolments.' }),
-    instructors: z.array(PersonRefSchema).meta({ description: 'Actively assigned instructors.' }),
+    instructors: z.array(PersonSchema).meta({ description: 'Actively assigned instructors.' }),
   })
   .meta({ id: 'GroupSummary' });
 
@@ -149,13 +115,6 @@ export const GroupDetailSchema = GroupSummarySchema.extend({
     .meta({ description: 'What the caller may do, so the app shows the right controls.' }),
 }).meta({ id: 'GroupDetail' });
 
-export const CourseDetailSchema = CourseSchema.extend({
-  groups: z.array(GroupSummarySchema).meta({
-    description:
-      'Groups the caller can see, A to Z. Admins also get archived groups; others only active.',
-  }),
-}).meta({ id: 'CourseDetail' });
-
 export const EnrollmentSchema = z
   .object({
     id: z.uuid(),
@@ -163,6 +122,7 @@ export const EnrollmentSchema = z
       id: z.uuid(),
       name: z.string().nullable(),
       phoneE164: z.string().nullable().meta({ description: 'Admins only; null for instructors.' }),
+      photoUrl,
     }),
     status: z.enum(['ACTIVE', 'REMOVED']),
     enrolledAt: isoDateTime,
@@ -185,7 +145,7 @@ export const EnrollmentActionSchema = z
 export const AssignmentSchema = z
   .object({
     id: z.uuid(),
-    instructor: PersonRefSchema,
+    instructor: PersonSchema,
     status: z.enum(['ACTIVE', 'REMOVED']),
     assignedAt: isoDateTime,
     assignedBy: PersonRefSchema.nullable(),
@@ -198,18 +158,17 @@ export const AssignmentActionSchema = z
   .object({ changed: z.boolean(), assignment: AssignmentSchema })
   .meta({ id: 'AssignmentActionResult' });
 
-export const CourseActionSchema = z
-  .object({ changed: z.boolean(), course: CourseSchema })
-  .meta({ id: 'CourseActionResult' });
-
 export const GroupActionSchema = z
   .object({ changed: z.boolean(), group: GroupDetailSchema })
   .meta({ id: 'GroupActionResult' });
 
-export type CoursesQuery = z.infer<typeof coursesQuery>;
+export const GroupArchiveResultSchema = GroupActionSchema.extend({
+  cancelledClasses: z.number().int().min(0).meta({
+    description: 'Upcoming classes of the group that were cancelled with it.',
+  }),
+}).meta({ id: 'GroupArchiveResult' });
+
 export type GroupsQuery = z.infer<typeof groupsQuery>;
 export type EnrollmentsQuery = z.infer<typeof enrollmentsQuery>;
-export type CreateCourseBody = z.infer<typeof createCourseBody>;
-export type UpdateCourseBody = z.infer<typeof updateCourseBody>;
 export type CreateGroupBody = z.infer<typeof createGroupBody>;
 export type UpdateGroupBody = z.infer<typeof updateGroupBody>;

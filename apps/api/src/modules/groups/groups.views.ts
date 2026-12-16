@@ -1,7 +1,8 @@
-import type { CourseStatus, Prisma } from '../../generated/prisma/client.js';
+import type { GroupStatus, Prisma } from '../../generated/prisma/client.js';
+import { withoutPhoto, type PersonWithPhoto } from '../users/profile-photo.service.js';
 
 /**
- * What callers see of courses, groups, enrolments and assignments, and the Prisma selects
+ * What callers see of groups, enrolments and assignments, and the Prisma selects
  * that load exactly that. Phone numbers appear only in admins' enrolment lists.
  */
 
@@ -12,39 +13,24 @@ interface PersonRef {
 
 const personRef = { select: { id: true, name: true } } as const;
 
-export interface CourseView {
-  id: string;
-  name: string;
-  description: string | null;
-  status: CourseStatus;
-  archivedAt: Date | null;
-  createdAt: Date;
-  activeGroupCount: number;
-}
-
 export interface GroupSummaryView {
   id: string;
   name: string;
   description: string | null;
-  status: CourseStatus;
+  status: GroupStatus;
   archivedAt: Date | null;
   createdAt: Date;
-  course: { id: string; name: string; status: CourseStatus };
   studentCount: number;
-  instructors: PersonRef[];
+  instructors: PersonWithPhoto[];
 }
 
 export interface GroupDetailView extends GroupSummaryView {
   viewer: { canManage: boolean; canTeach: boolean };
 }
 
-export interface CourseDetailView extends CourseView {
-  groups: GroupSummaryView[];
-}
-
 export interface EnrollmentView {
   id: string;
-  student: { id: string; name: string | null; phoneE164: string | null };
+  student: PersonWithPhoto & { phoneE164: string | null };
   status: 'ACTIVE' | 'REMOVED';
   enrolledAt: Date;
   enrolledBy: PersonRef | null;
@@ -55,39 +41,12 @@ export interface EnrollmentView {
 
 export interface AssignmentView {
   id: string;
-  instructor: PersonRef;
+  instructor: PersonWithPhoto;
   status: 'ACTIVE' | 'REMOVED';
   assignedAt: Date;
   assignedBy: PersonRef | null;
   removedAt: Date | null;
   removedBy: PersonRef | null;
-}
-
-/** `activeGroups` is the caller's visibility filter for the group count. */
-export function courseSelect(activeGroups: Prisma.GroupWhereInput) {
-  return {
-    id: true,
-    name: true,
-    description: true,
-    status: true,
-    archivedAt: true,
-    createdAt: true,
-    _count: { select: { groups: { where: { ...activeGroups, status: 'ACTIVE' } } } },
-  } as const satisfies Prisma.CourseSelect;
-}
-
-type CourseRow = Prisma.CourseGetPayload<{ select: ReturnType<typeof courseSelect> }>;
-
-export function toCourseView(row: CourseRow): CourseView {
-  return {
-    id: row.id,
-    name: row.name,
-    description: row.description,
-    status: row.status,
-    archivedAt: row.archivedAt,
-    createdAt: row.createdAt,
-    activeGroupCount: row._count.groups,
-  };
 }
 
 export const groupSelect = {
@@ -97,7 +56,6 @@ export const groupSelect = {
   status: true,
   archivedAt: true,
   createdAt: true,
-  course: { select: { id: true, name: true, status: true } },
   _count: { select: { enrollments: { where: { status: 'ACTIVE' } } } },
   assignments: {
     where: { status: 'ACTIVE' },
@@ -116,9 +74,8 @@ export function toGroupView(row: GroupRow): GroupSummaryView {
     status: row.status,
     archivedAt: row.archivedAt,
     createdAt: row.createdAt,
-    course: row.course,
     studentCount: row._count.enrollments,
-    instructors: row.assignments.map((entry) => entry.instructor),
+    instructors: row.assignments.map((entry) => withoutPhoto(entry.instructor)),
   };
 }
 
@@ -142,6 +99,7 @@ export function toEnrollmentView(row: EnrollmentRow, showPhone: boolean): Enroll
       id: row.student.id,
       name: row.student.name,
       phoneE164: showPhone ? row.student.phoneE164 : null,
+      photoUrl: null,
     },
     status: row.status,
     enrolledAt: row.enrolledAt,
@@ -167,7 +125,7 @@ type AssignmentRow = Prisma.InstructorAssignmentGetPayload<{ select: typeof assi
 export function toAssignmentView(row: AssignmentRow): AssignmentView {
   return {
     id: row.id,
-    instructor: row.instructor,
+    instructor: withoutPhoto(row.instructor),
     status: row.status,
     assignedAt: row.assignedAt,
     assignedBy: row.assignedBy,

@@ -9,11 +9,9 @@ import { requestId } from '../../src/middleware/request-id.js';
 import {
   canTeachGroup,
   canViewGroup,
-  visibleCoursesWhere,
   visibleGroupsWhere,
 } from '../../src/modules/groups/groups.policy.js';
 import { AccessTokenService } from '../../src/shared/auth/access-token.js';
-import type { AuthContext } from '../../src/shared/auth/auth-context.js';
 import { PrismaScopeLookup } from '../../src/shared/auth/scope-lookup.js';
 import { PrismaSessionLoader } from '../../src/shared/auth/session-loader.js';
 import { findPage } from '../../src/shared/http/pagination.js';
@@ -72,16 +70,6 @@ async function signIn(userKey: string): Promise<{ authorization: string; session
   const session = await createSession(db, userId);
   const { token } = await tokens.sign({ userId, sessionId: session.id });
   return { authorization: `Bearer ${token}`, sessionId: session.id };
-}
-
-function auth(userKey: string, roles: AuthContext['roles']): AuthContext {
-  return {
-    userId: seedIds.user(userKey),
-    sessionId: '01936b2e-0000-7000-8000-0000000000aa',
-    sessionScope: 'FULL',
-    status: 'ACTIVE',
-    roles,
-  };
 }
 
 beforeAll(() => {
@@ -151,10 +139,17 @@ describe('authenticate + requireActive against PostgreSQL', () => {
 describe('resource scope against the seeded school', () => {
   it('lists only the groups each caller may see, and counts only those', async () => {
     const cases: [string, string[]][] = [
-      ['admin', ['Saturday Mornings – Group B', 'Sunday Group', 'Weekday Evenings – Group A']],
+      [
+        'admin',
+        [
+          'Saturday Mornings – Group B',
+          'Sunday Afternoons – Group C',
+          'Weekday Evenings – Group A',
+        ],
+      ],
       ['instructorDaniel', ['Saturday Mornings – Group B', 'Weekday Evenings – Group A']],
       // Priya's Saturday assignment was removed: it no longer counts.
-      ['instructorPriya', ['Sunday Group']],
+      ['instructorPriya', ['Sunday Afternoons – Group C']],
       // Oliver is enrolled in two groups (plan.md A3).
       ['studentOliver', ['Saturday Mornings – Group B', 'Weekday Evenings – Group A']],
       // Harry's weekday enrollment was removed.
@@ -201,18 +196,6 @@ describe('resource scope against the seeded school', () => {
       .get(`/api/v1/groups/${seedIds.group('carWeekday')}/students`)
       .set('authorization', student.authorization);
     expect(studentRes.status).toBe(403);
-  });
-
-  it('shows courses only through visible groups (archived course has none)', async () => {
-    const names = async (who: AuthContext) =>
-      (await db.course.findMany({ where: visibleCoursesWhere(who), orderBy: { name: 'asc' } })).map(
-        (course) => course.name,
-      );
-    expect(await names(auth('studentAisha', ['STUDENT']))).toEqual(['Motorcycle Theory Test']);
-    expect(await names(auth('instructorDaniel', ['INSTRUCTOR']))).toEqual([
-      'Car Theory Test Preparation',
-    ]);
-    expect(await names(auth('admin', ['ADMIN']))).toHaveLength(3);
   });
 
   it('PrismaScopeLookup ignores removed enrollments and assignments', async () => {

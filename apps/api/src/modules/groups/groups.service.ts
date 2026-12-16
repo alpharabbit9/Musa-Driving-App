@@ -1,4 +1,4 @@
-import type { CourseStatus, Prisma } from '../../generated/prisma/client.js';
+import type { GroupStatus, Prisma } from '../../generated/prisma/client.js';
 import type { Database } from '../../infrastructure/database/prisma.js';
 import {
   isUniqueViolation,
@@ -27,37 +27,32 @@ import {
   canListGroupEnrollments,
   canTeachGroup,
   canViewGroup,
-  visibleCoursesWhere,
   visibleGroupsWhere,
-} from '../groups/groups.policy.js';
+} from './groups.policy.js';
 import type {
-  CoursesQuery,
-  CreateCourseBody,
   CreateGroupBody,
   EnrollmentsQuery,
   GroupsQuery,
-  UpdateCourseBody,
   UpdateGroupBody,
-} from './courses.schemas.js';
+} from './groups.schemas.js';
 import {
   assignmentSelect,
-  courseSelect,
   enrollmentSelect,
   groupSelect,
   toAssignmentView,
-  toCourseView,
   toEnrollmentView,
   toGroupView,
   type AssignmentView,
-  type CourseDetailView,
-  type CourseView,
   type EnrollmentView,
   type GroupDetailView,
   type GroupSummaryView,
-} from './courses.views.js';
+} from './groups.views.js';
+import type { ProfilePhotoService } from '../users/profile-photo.service.js';
+import type { AccessChanged } from '../meetings/room-guard.js';
 
 /**
- * Courses, groups, enrolments and instructor assignments (plan.md Phase 5).
+ * Groups, enrolments and instructor assignments (plan.md Phase 5). The school teaches one
+ * course (Driving Theory), so groups stand on their own: there is no course above them.
  *
  * Visibility (groups.policy.ts): admins see everything, including archived records;
  * instructors see the active groups they are assigned to, and their students; students see the
@@ -65,23 +60,27 @@ import {
  * so its existence is not revealed.
  *
  * Writes are admin-only (the router checks the role) and run in a transaction with an audit
- * row. Courses and groups are archived, never deleted; enrolments and assignments are ended
+ * row. Groups are archived, never deleted; enrolments and assignments are ended
  * (status REMOVED), never deleted, so history is kept. Repeating a change is a no-op that
  * answers `changed: false`, and the partial unique indexes stop two concurrent requests from
  * creating duplicate active rows.
  */
 
 /** The signed-in admin making a change. */
-export interface CoursesActor {
+export interface GroupsActor {
   userId: string;
   requestId?: string;
 }
 
-export interface CoursesDeps {
+export interface GroupsDeps {
   db: Database;
   logger: AppLogger;
   outbox: OutboxWriter;
   scope?: ScopeLookup;
+  /** Takes someone who lost access out of any live class they're in. */
+  accessChanged?: AccessChanged;
+  /** Adds photo links to the people in a group. Absent without file storage. */
+  photos?: Pick<ProfilePhotoService, 'attach'>;
   now?: () => Date;
 }
 
@@ -90,142 +89,13 @@ const ONE_ACTIVE_ASSIGNMENT = 'instructor_assignments_one_active_uq';
 
 const byName = [{ name: 'asc' }, { id: 'asc' }] as const;
 
-export class CoursesService {
+export class GroupsService {
   private readonly now: () => Date;
   private readonly scope: ScopeLookup;
 
-  constructor(private readonly deps: CoursesDeps) {
+  constructor(private readonly deps: GroupsDeps) {
     this.now = deps.now ?? (() => new Date());
     this.scope = deps.scope ?? new PrismaScopeLookup(deps.db);
-  }
-
-  // Courses: reading ------------------------------------------------------------------------
-
-  async listCourses(auth: AuthContext, query: CoursesQuery): Promise<Page<CourseView>> {
-    const where: Prisma.CourseWhereInput = {
-      ...visibleCoursesWhere(auth),
-      ...statusWhere(auth, query.status),
-      ...(query.q ? { name: { contains: query.q, mode: 'insensitive' } } : {}),
-    };
-    const select = courseSelect(groupVisibility(auth));
-    return findPage(query, where, {
-      count: (w) => this.deps.db.course.count({ where: w }),
-      find: async (w, skip, take) =>
-        (
-          await this.deps.db.course.findMany({ where: w, select, orderBy: [...byName], skip, take })
-        ).map(toCourseView),
-    });
-  }
-
-  async getCourse(auth: AuthContext, courseId: string): Promise<CourseDetailView> {
-    const visible = groupVisibility(auth);
-    const course = await this.deps.db.course.findFirst({
-      where: { id: courseId, ...visibleCoursesWhere(auth), ...statusWhere(auth, 'ALL') },
-      select: courseSelect(visible),
-    });
-    if (!course) throw new NotFoundError('No course with this id.');
-    const groups = await this.deps.db.group.findMany({
-      where: { courseId, ...visible },
-      select: groupSelect,
-      orderBy: [{ status: 'asc' }, ...byName],
-    });
-    return { ...toCourseView(course), groups: groups.map(toGroupView) };
-  }
-
-  // Courses: changes ------------------------------------------------------------------------
-
-  async createCourse(input: CreateCourseBody, actor: CoursesActor): Promise<CourseView> {
-    const id = await withTransaction(this.deps, async (tx) => {
-      const course = await tx.course.create({
-        data: {
-          name: input.name,
-          description: input.description ?? null,
-          createdById: actor.userId,
-          createdAt: this.now(),
-        },
-        select: { id: true },
-      });
-      await audit(tx, actor, AuditAction.COURSE_CREATED, AuditTarget.COURSE, course.id, {
-        after: { name: input.name, description: input.description ?? null },
-      });
-      return course.id;
-    });
-    return this.courseView(id);
-  }
-
-  async updateCourse(
-    courseId: string,
-    changes: UpdateCourseBody,
-    actor: CoursesActor,
-  ): Promise<CourseView> {
-    await withTransaction(this.deps, async (tx) => {
-      await lockCourse(tx, courseId);
-      const before = await tx.course.findUniqueOrThrow({
-        where: { id: courseId },
-        select: { name: true, description: true },
-      });
-      const after = {
-        name: changes.name ?? before.name,
-        description: changes.description === undefined ? before.description : changes.description,
-      };
-      const diff = changedFields(before, after, ['name', 'description']);
-      if (Object.keys(diff.after).length === 0) return;
-      await tx.course.update({ where: { id: courseId }, data: diff.after });
-      await audit(tx, actor, AuditAction.COURSE_UPDATED, AuditTarget.COURSE, courseId, diff);
-    });
-    return this.courseView(courseId);
-  }
-
-  /** Archives the course and every active group in it, in one transaction. */
-  async archiveCourse(
-    courseId: string,
-    actor: CoursesActor,
-  ): Promise<{ changed: boolean; course: CourseView }> {
-    const changed = await withTransaction(this.deps, async (tx) => {
-      const status = await lockCourse(tx, courseId);
-      if (status === 'ARCHIVED') return false;
-      const now = this.now();
-      const groups = await tx.group.findMany({
-        where: { courseId, status: 'ACTIVE' },
-        select: { id: true },
-      });
-      await tx.group.updateMany({
-        where: { courseId, status: 'ACTIVE' },
-        data: { status: 'ARCHIVED', archivedAt: now },
-      });
-      await tx.course.update({
-        where: { id: courseId },
-        data: { status: 'ARCHIVED', archivedAt: now },
-      });
-      await audit(tx, actor, AuditAction.COURSE_ARCHIVED, AuditTarget.COURSE, courseId, {
-        before: { status: 'ACTIVE' },
-        after: { status: 'ARCHIVED' },
-        metadata: { archivedGroupIds: groups.map((group) => group.id) },
-      });
-      return true;
-    });
-    return { changed, course: await this.courseView(courseId) };
-  }
-
-  /** Restores the course only; its groups are restored one by one, as needed. */
-  async restoreCourse(
-    courseId: string,
-    actor: CoursesActor,
-  ): Promise<{ changed: boolean; course: CourseView }> {
-    const changed = await withTransaction(this.deps, async (tx) => {
-      const status = await lockCourse(tx, courseId);
-      if (status === 'ACTIVE') return false;
-      await tx.course.update({
-        where: { id: courseId },
-        data: { status: 'ACTIVE', archivedAt: null },
-      });
-      await audit(tx, actor, AuditAction.COURSE_RESTORED, AuditTarget.COURSE, courseId, {
-        before: { status: 'ARCHIVED' },
-        after: { status: 'ACTIVE' },
-      });
-      return true;
-    });
-    return { changed, course: await this.courseView(courseId) };
   }
 
   // Groups: reading -------------------------------------------------------------------------
@@ -238,7 +108,6 @@ export class CoursesService {
       AND: [
         groupVisibility(auth),
         statusWhere(auth, query.status),
-        query.courseId ? { courseId: query.courseId } : {},
         query.q ? { name: { contains: query.q, mode: 'insensitive' } } : {},
         query.studentId
           ? { enrollments: { some: { studentId: query.studentId, status: 'ACTIVE' } } }
@@ -251,15 +120,17 @@ export class CoursesService {
     return findPage(query, where, {
       count: (w) => this.deps.db.group.count({ where: w }),
       find: async (w, skip, take) =>
-        (
-          await this.deps.db.group.findMany({
-            where: w,
-            select: groupSelect,
-            orderBy: [{ course: { name: 'asc' } }, ...byName],
-            skip,
-            take,
-          })
-        ).map(toGroupView),
+        this.withPhotos(
+          (
+            await this.deps.db.group.findMany({
+              where: w,
+              select: groupSelect,
+              orderBy: [...byName],
+              skip,
+              take,
+            })
+          ).map(toGroupView),
+        ),
     });
   }
 
@@ -270,8 +141,10 @@ export class CoursesService {
       select: groupSelect,
     });
     if (!row) throw new NotFoundError('No group with this id.');
+    const view = toGroupView(row);
+    await this.withPhotos([view]);
     return {
-      ...toGroupView(row),
+      ...view,
       viewer: {
         canManage: isAdmin(auth),
         canTeach: await canTeachGroup(auth, groupId, this.scope),
@@ -279,7 +152,7 @@ export class CoursesService {
     };
   }
 
-  /** The student's own groups (`GET /users/me/groups`), A to Z by course then group. */
+  /** The student's own groups (`GET /users/me/groups`), A to Z. */
   async myGroups(auth: AuthContext): Promise<GroupSummaryView[]> {
     if (!hasRole(auth, 'STUDENT')) return [];
     const rows = await this.deps.db.group.findMany({
@@ -288,10 +161,10 @@ export class CoursesService {
         enrollments: { some: { studentId: auth.userId, status: 'ACTIVE' } },
       },
       select: groupSelect,
-      orderBy: [{ course: { name: 'asc' } }, ...byName],
+      orderBy: [...byName],
       take: 100,
     });
-    return rows.map(toGroupView);
+    return this.withPhotos(rows.map(toGroupView));
   }
 
   /** The groups an instructor teaches (`GET /instructor/groups`). */
@@ -302,26 +175,18 @@ export class CoursesService {
         assignments: { some: { instructorId: auth.userId, status: 'ACTIVE' } },
       },
       select: groupSelect,
-      orderBy: [{ course: { name: 'asc' } }, ...byName],
+      orderBy: [...byName],
       take: 100,
     });
-    return rows.map(toGroupView);
+    return this.withPhotos(rows.map(toGroupView));
   }
 
   // Groups: changes -------------------------------------------------------------------------
 
-  async createGroup(input: CreateGroupBody, actor: CoursesActor): Promise<GroupDetailView> {
+  async createGroup(input: CreateGroupBody, actor: GroupsActor): Promise<GroupDetailView> {
     const id = await withTransaction(this.deps, async (tx) => {
-      const courseStatus = await lockCourse(tx, input.courseId, { forShare: true });
-      if (courseStatus === 'ARCHIVED') {
-        throw new UnprocessableError(
-          'This course is archived. Restore it before adding groups.',
-          ErrorCode.INVALID_STATE_TRANSITION,
-        );
-      }
       const group = await tx.group.create({
         data: {
-          courseId: input.courseId,
           name: input.name,
           description: input.description ?? null,
           createdById: actor.userId,
@@ -330,7 +195,7 @@ export class CoursesService {
         select: { id: true },
       });
       await audit(tx, actor, AuditAction.GROUP_CREATED, AuditTarget.GROUP, group.id, {
-        after: { courseId: input.courseId, name: input.name },
+        after: { name: input.name },
       });
       return group.id;
     });
@@ -340,7 +205,7 @@ export class CoursesService {
   async updateGroup(
     groupId: string,
     changes: UpdateGroupBody,
-    actor: CoursesActor,
+    actor: GroupsActor,
   ): Promise<GroupDetailView> {
     await withTransaction(this.deps, async (tx) => {
       await lockGroup(tx, groupId);
@@ -363,40 +228,80 @@ export class CoursesService {
   /**
    * Archived groups disappear for students and instructors at once. Enrolments and
    * assignments are kept, so restoring the group brings everyone back.
+   *
+   * The group's upcoming classes (scheduled, not yet over) are cancelled in the same
+   * transaction, so nobody is reminded of a class that can no longer happen; restoring the group
+   * does not bring them back. A live class must be ended first. Classes whose time has already
+   * passed without being started are left as they are (history).
    */
   async archiveGroup(
     groupId: string,
-    actor: CoursesActor,
-  ): Promise<{ changed: boolean; group: GroupDetailView }> {
-    const changed = await withTransaction(this.deps, async (tx) => {
+    actor: GroupsActor,
+  ): Promise<{ changed: boolean; cancelledClasses: number; group: GroupDetailView }> {
+    const result = await withTransaction(this.deps, async (tx, ctx) => {
+      // The group lock stops new classes being scheduled meanwhile (they take a share lock).
       const { status } = await lockGroup(tx, groupId);
-      if (status === 'ARCHIVED') return false;
+      if (status === 'ARCHIVED') return { changed: false, cancelledClasses: 0 };
+      const now = this.now();
+      const classes = await tx.$queryRaw<{ id: string; status: string; title: string }[]>`
+        SELECT id, status, title FROM meetings
+        WHERE group_id = ${groupId}::uuid
+          AND (status = 'LIVE' OR (status = 'SCHEDULED' AND ends_at > ${now}))
+        ORDER BY starts_at
+        FOR NO KEY UPDATE`;
+      const live = classes.find((row) => row.status === 'LIVE');
+      if (live) {
+        throw new UnprocessableError(
+          `“${live.title}” is live now. End it before archiving the group.`,
+          ErrorCode.INVALID_STATE_TRANSITION,
+          { meetingId: live.id },
+        );
+      }
+      for (const meeting of classes) {
+        await tx.meeting.update({
+          where: { id: meeting.id },
+          data: {
+            status: 'CANCELLED',
+            cancelledAt: now,
+            cancelledById: actor.userId,
+            cancellationReason: GROUP_ARCHIVED_REASON,
+          },
+        });
+        await audit(tx, actor, AuditAction.MEETING_CANCELLED, AuditTarget.MEETING, meeting.id, {
+          before: { status: 'SCHEDULED' },
+          after: { status: 'CANCELLED' },
+          metadata: { reason: GROUP_ARCHIVED_REASON, groupId },
+        });
+        // Clears the class's reminders. No cancellation notice goes out: the group is archived,
+        // so its students no longer see it (outbox-dispatcher.ts).
+        await this.deps.outbox.write(tx, ctx, {
+          type: OutboxEventType.MEETING_CANCELLED,
+          aggregateType: 'meeting',
+          aggregateId: meeting.id,
+          payload: { meetingId: meeting.id, groupId, actorId: actor.userId },
+        });
+      }
       await tx.group.update({
         where: { id: groupId },
-        data: { status: 'ARCHIVED', archivedAt: this.now() },
+        data: { status: 'ARCHIVED', archivedAt: now },
       });
       await audit(tx, actor, AuditAction.GROUP_ARCHIVED, AuditTarget.GROUP, groupId, {
         before: { status: 'ACTIVE' },
         after: { status: 'ARCHIVED' },
+        metadata: { cancelledMeetingIds: classes.map((row) => row.id) },
       });
-      return true;
+      return { changed: true, cancelledClasses: classes.length };
     });
-    return { changed, group: await this.adminGroupView(groupId) };
+    return { ...result, group: await this.adminGroupView(groupId) };
   }
 
   async restoreGroup(
     groupId: string,
-    actor: CoursesActor,
+    actor: GroupsActor,
   ): Promise<{ changed: boolean; group: GroupDetailView }> {
     const changed = await withTransaction(this.deps, async (tx) => {
-      const { status, courseStatus } = await lockGroup(tx, groupId);
+      const { status } = await lockGroup(tx, groupId);
       if (status === 'ACTIVE') return false;
-      if (courseStatus === 'ARCHIVED') {
-        throw new UnprocessableError(
-          'The course is archived. Restore the course first.',
-          ErrorCode.INVALID_STATE_TRANSITION,
-        );
-      }
       await tx.group.update({
         where: { id: groupId },
         data: { status: 'ACTIVE', archivedAt: null },
@@ -431,23 +336,25 @@ export class CoursesService {
     };
     return findPage(query, where, {
       count: (w) => this.deps.db.enrollment.count({ where: w }),
-      find: async (w, skip, take) =>
-        (
-          await this.deps.db.enrollment.findMany({
-            where: w,
-            select: enrollmentSelect,
-            orderBy: [{ status: 'asc' }, { student: { name: 'asc' } }, { id: 'asc' }],
-            skip,
-            take,
-          })
-        ).map((row) => toEnrollmentView(row, showPhone)),
+      find: async (w, skip, take) => {
+        const rows = await this.deps.db.enrollment.findMany({
+          where: w,
+          select: enrollmentSelect,
+          orderBy: [{ status: 'asc' }, { student: { name: 'asc' } }, { id: 'asc' }],
+          skip,
+          take,
+        });
+        const views = rows.map((row) => toEnrollmentView(row, showPhone));
+        await this.deps.photos?.attach(views.map((view) => view.student));
+        return views;
+      },
     });
   }
 
   async enrol(
     groupId: string,
     studentId: string,
-    actor: CoursesActor,
+    actor: GroupsActor,
   ): Promise<{ changed: boolean; enrollment: EnrollmentView }> {
     try {
       return await withTransaction(this.deps, async (tx, ctx) => {
@@ -492,9 +399,9 @@ export class CoursesService {
     groupId: string,
     studentId: string,
     reason: string | undefined,
-    actor: CoursesActor,
+    actor: GroupsActor,
   ): Promise<{ changed: boolean; enrollment: EnrollmentView }> {
-    return withTransaction(this.deps, async (tx) => {
+    const result = await withTransaction(this.deps, async (tx) => {
       await lockGroup(tx, groupId);
       const active = await tx.enrollment.findFirst({
         where: { groupId, studentId, status: 'ACTIVE' },
@@ -526,6 +433,8 @@ export class CoursesService {
       });
       return { changed: true, enrollment: toEnrollmentView(row, true) };
     });
+    if (result.changed) await this.deps.accessChanged?.(studentId);
+    return result;
   }
 
   // Instructor assignments ------------------------------------------------------------------
@@ -533,7 +442,7 @@ export class CoursesService {
   async assignInstructor(
     groupId: string,
     instructorId: string,
-    actor: CoursesActor,
+    actor: GroupsActor,
   ): Promise<{ changed: boolean; assignment: AssignmentView }> {
     try {
       return await withTransaction(this.deps, async (tx, ctx) => {
@@ -584,9 +493,9 @@ export class CoursesService {
   async unassignInstructor(
     groupId: string,
     instructorId: string,
-    actor: CoursesActor,
+    actor: GroupsActor,
   ): Promise<{ changed: boolean; assignment: AssignmentView }> {
-    return withTransaction(this.deps, async (tx) => {
+    const result = await withTransaction(this.deps, async (tx) => {
       await lockGroup(tx, groupId);
       const active = await tx.instructorAssignment.findFirst({
         where: { groupId, instructorId, status: 'ACTIVE' },
@@ -620,17 +529,15 @@ export class CoursesService {
       );
       return { changed: true, assignment: toAssignmentView(row) };
     });
+    if (result.changed) await this.deps.accessChanged?.(instructorId);
+    return result;
   }
 
   // Helpers ---------------------------------------------------------------------------------
 
-  private async courseView(courseId: string): Promise<CourseView> {
-    const row = await this.deps.db.course.findUnique({
-      where: { id: courseId },
-      select: courseSelect({}),
-    });
-    if (!row) throw new NotFoundError('No course with this id.');
-    return toCourseView(row);
+  private async withPhotos<T extends GroupSummaryView>(groups: T[]): Promise<T[]> {
+    await this.deps.photos?.attach(groups.flatMap((group) => group.instructors));
+    return groups;
   }
 
   /** The group as an admin sees it (after an admin's change). */
@@ -640,7 +547,9 @@ export class CoursesService {
       select: groupSelect,
     });
     if (!row) throw new NotFoundError('No group with this id.');
-    return { ...toGroupView(row), viewer: { canManage: true, canTeach: true } };
+    const view = toGroupView(row);
+    await this.withPhotos([view]);
+    return { ...view, viewer: { canManage: true, canTeach: true } };
   }
 
   private async activeEnrollment(groupId: string, studentId: string): Promise<EnrollmentView> {
@@ -654,14 +563,14 @@ export class CoursesService {
 
 // Visibility ----------------------------------------------------------------------------------
 
-const activeOnly = {
-  status: 'ACTIVE',
-  course: { status: 'ACTIVE' },
-} as const satisfies Prisma.GroupWhereInput;
+const activeOnly = { status: 'ACTIVE' } as const satisfies Prisma.GroupWhereInput;
+
+/** Shown on classes cancelled because their group was archived. */
+export const GROUP_ARCHIVED_REASON = 'The group was archived.';
 
 /**
  * Groups the caller may see. Admins see every group, archived ones included; everyone else
- * sees only active groups (in active courses) within their scope.
+ * sees only active groups within their scope.
  */
 function groupVisibility(auth: AuthContext): Prisma.GroupWhereInput {
   if (isAdmin(auth)) return {};
@@ -672,43 +581,22 @@ function groupVisibility(auth: AuthContext): Prisma.GroupWhereInput {
 function statusWhere(
   auth: AuthContext,
   status: 'ACTIVE' | 'ARCHIVED' | 'ALL',
-): { status?: CourseStatus } {
+): { status?: GroupStatus } {
   if (!isAdmin(auth)) return { status: 'ACTIVE' };
   return status === 'ALL' ? {} : { status };
 }
 
 // Locks and checks ----------------------------------------------------------------------------
 
-async function lockCourse(
-  tx: Tx,
-  courseId: string,
-  options: { forShare?: boolean } = {},
-): Promise<CourseStatus> {
-  const rows = options.forShare
-    ? await tx.$queryRaw<{ status: CourseStatus }[]>`
-        SELECT status FROM courses WHERE id = ${courseId}::uuid FOR SHARE`
-    : await tx.$queryRaw<{ status: CourseStatus }[]>`
-        SELECT status FROM courses WHERE id = ${courseId}::uuid FOR NO KEY UPDATE`;
-  const row = rows[0];
-  if (!row) throw new NotFoundError('No course with this id.');
-  return row.status;
-}
-
 /**
  * Locks the group row so an archive and an enrolment can't cross: one waits for the other.
  */
-async function lockGroup(
-  tx: Tx,
-  groupId: string,
-): Promise<{ status: CourseStatus; courseStatus: CourseStatus }> {
-  const rows = await tx.$queryRaw<{ status: CourseStatus; course_status: CourseStatus }[]>`
-    SELECT g.status, c.status AS course_status
-    FROM groups g JOIN courses c ON c.id = g.course_id
-    WHERE g.id = ${groupId}::uuid
-    FOR NO KEY UPDATE OF g`;
+async function lockGroup(tx: Tx, groupId: string): Promise<{ status: GroupStatus }> {
+  const rows = await tx.$queryRaw<{ status: GroupStatus }[]>`
+    SELECT status FROM groups WHERE id = ${groupId}::uuid FOR NO KEY UPDATE`;
   const row = rows[0];
   if (!row) throw new NotFoundError('No group with this id.');
-  return { status: row.status, courseStatus: row.course_status };
+  return { status: row.status };
 }
 
 async function assertGroupOpen(tx: Tx, groupId: string, action: string): Promise<void> {
@@ -748,7 +636,7 @@ async function assertPerson(
 
 async function audit(
   tx: Tx,
-  actor: CoursesActor,
+  actor: GroupsActor,
   action: AuditAction,
   targetType: AuditTarget,
   targetId: string,

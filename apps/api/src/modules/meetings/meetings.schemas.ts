@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { pageQuerySchema } from '../../shared/http/pagination.js';
 import { LOCAL_DATE_TIME } from '../../shared/time/zoned-time.js';
-import { PersonRefSchema } from '../admin/admin.schemas.js';
+import { PersonRefSchema, PersonSchema } from '../admin/admin.schemas.js';
 import { isoDateTime } from '../auth/auth.schemas.js';
 
 /**
@@ -153,6 +153,15 @@ export const cancelMeetingBody = z
   .strictObject({ reason: reasonSchema.optional() })
   .meta({ id: 'CancelMeeting' });
 
+export const joinByCodeBody = z
+  .strictObject({
+    code: z.string().min(1).max(40).meta({
+      description: 'The join code, or the last part of a class link. Any case, dash optional.',
+      example: 'ABCD-EFGH',
+    }),
+  })
+  .meta({ id: 'JoinByCode' });
+
 export const joinMeetingBody = z
   .strictObject({
     code: z
@@ -191,11 +200,7 @@ export const MeetingSummarySchema = z
     endedAt: isoDateTime.nullable(),
     cancelledAt: isoDateTime.nullable(),
     cancellationReason: z.string().nullable(),
-    group: z.object({
-      id: z.uuid(),
-      name: z.string(),
-      course: z.object({ id: z.uuid(), name: z.string() }),
-    }),
+    group: z.object({ id: z.uuid(), name: z.string() }),
     host: PersonRefSchema,
   })
   .meta({ id: 'MeetingSummary' });
@@ -207,11 +212,13 @@ export const JoinCodeStatusSchema = z
   })
   .meta({
     id: 'JoinCodeStatus',
-    description: 'Never contains the code: it is shown once, when created or rotated.',
+    description: 'Never contains the code. Hosts read it from GET …/join-code.',
   });
 
 export const MeetingDetailSchema = MeetingSummarySchema.extend({
+  host: PersonSchema,
   description: z.string().nullable(),
+  locked: z.boolean().meta({ description: 'Live, and a host has stopped new joins.' }),
   settings: z.object({
     capacity: z.number().int().nullable().meta({ description: 'Null: the platform default.' }),
     effectiveCapacity: z.number().int(),
@@ -234,20 +241,50 @@ export const MeetingDetailSchema = MeetingSummarySchema.extend({
     .meta({ description: 'What the caller may do, so the app shows the right controls.' }),
   features: z.object({
     videoEnabled: z.boolean().meta({
-      description: 'Off until Phase 10: the app hides "Enter class" while it is off.',
+      description:
+        'Video classes are on (the platform setting, and LiveKit is configured). The app hides ' +
+        '"Enter class" while it is off.',
     }),
   }),
 }).meta({ id: 'MeetingDetail' });
 
+const linkSchema = z
+  .url()
+  .nullable()
+  .meta({
+    description:
+      'Opens the app where it is installed, the join website otherwise. Null when the website ' +
+      'isn’t set up.',
+    example: 'https://join.example.org/join/ABCD-EFGH',
+  });
+
 export const IssuedJoinCodeSchema = z
   .object({
     code: z.string().meta({
-      description: 'Shown once. Only its hash is stored; rotate to get a new one.',
+      description: 'For the class’s hosts to share.',
       example: 'ABCD-EFGH',
     }),
+    link: linkSchema,
     createdAt: isoDateTime,
   })
   .meta({ id: 'IssuedJoinCode' });
+
+export const SharedJoinCodeSchema = z
+  .object({
+    active: z.boolean().meta({ description: 'False: no code works. Make a new one.' }),
+    code: z
+      .string()
+      .nullable()
+      .meta({
+        description:
+          'Null when there is no active code, or it was made before codes could be shown again: ' +
+          'make a new one to share it.',
+        example: 'ABCD-EFGH',
+      }),
+    link: linkSchema,
+    createdAt: isoDateTime.nullable(),
+  })
+  .meta({ id: 'SharedJoinCode' });
 
 export const CreatedMeetingSchema = z
   .object({ meeting: MeetingDetailSchema, joinCode: IssuedJoinCodeSchema })
@@ -279,7 +316,8 @@ export const JoinDenialReasonSchema = z.enum(JOIN_DENIAL_REASONS).meta({
     'MEETING_CANCELLED / MEETING_ENDED: the class is over or off. MEETING_LOCKED: no new joins. ' +
     'CODE_REQUIRED / CODE_INVALID: no code, or the code is wrong, replaced, revoked or for ' +
     'another class. NOT_ENROLLED: not in the class group. BANNED: removed from this class. ' +
-    'NOT_OPEN_YET: opens 15 minutes before the start (see opensAt). MEETING_FULL: at capacity.',
+    'NOT_OPEN_YET: opens 15 minutes before the start (see opensAt), or as soon as a host starts ' +
+    'it. MEETING_FULL: at capacity.',
 });
 
 export const JoinEligibilitySchema = z
@@ -301,6 +339,26 @@ export const JoinEligibilitySchema = z
       .object({ mic: z.boolean(), camera: z.boolean(), screenShare: z.boolean() })
       .nullable()
       .meta({ description: 'What the person may publish in the room, when eligible.' }),
+    connection: z
+      .object({
+        url: z.string().meta({ description: 'The LiveKit server to connect to (wss://…).' }),
+        token: z.string().meta({
+          description:
+            'Short-lived room token. Its room, identity and permissions are set by the server.',
+        }),
+        room: z.string(),
+        identity: z.string().meta({ example: 'user:01936b2e-…' }),
+        expiresAt: isoDateTime.meta({
+          description:
+            'Connect before this. An open connection outlives it; after a drop, call join again.',
+        }),
+      })
+      .nullable()
+      .meta({
+        description:
+          'How to enter the room. Null unless eligible, the class is live and video is on ' +
+          '(features.videoEnabled). Hosts must start the class first.',
+      }),
   })
   .meta({ id: 'JoinEligibility' });
 

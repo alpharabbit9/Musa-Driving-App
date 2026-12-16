@@ -1,5 +1,11 @@
 import type { Express } from 'express';
 import request from 'supertest';
+import type {
+  MediaSource,
+  PublishCapabilities,
+  RoomControl,
+  RoomModeration,
+} from '../../src/infrastructure/livekit/livekit.js';
 import { createApiServices, type ApiEnv, type ApiServices } from '../../src/composition.js';
 import { defaultRateLimitPolicy, type RateLimitPolicy } from '../../src/config/rate-limits.js';
 import type { Database } from '../../src/infrastructure/database/prisma.js';
@@ -34,6 +40,7 @@ export const testApiEnv: ApiEnv = {
   SMS_PROVIDER: 'dev_mailbox',
   ALLOW_FICTIONAL_PHONES: true,
   STORAGE_PROVIDER: 'none',
+  WEB_BASE_URL: 'https://join.example.test',
 };
 
 export class TestClock {
@@ -47,6 +54,64 @@ export class TestClock {
   }
 }
 
+/** Records what the API asked LiveKit to do with rooms; never calls LiveKit. */
+export class FakeRoomControl implements RoomControl, RoomModeration {
+  opened: { room: string; maxParticipants: number }[] = [];
+  closed: string[] = [];
+  failing = false;
+  open(room: string, options: { maxParticipants: number }): Promise<void> {
+    if (this.failing) return Promise.reject(new Error('connect ECONNREFUSED'));
+    this.opened.push({ room, maxParticipants: options.maxParticipants });
+    return Promise.resolve();
+  }
+  close(room: string): Promise<void> {
+    if (this.failing) return Promise.reject(new Error('connect ECONNREFUSED'));
+    this.closed.push(room);
+    return Promise.resolve();
+  }
+
+  /** Who is "in" the room: identity → whether their microphone is on. */
+  present = new Map<string, { micOn: boolean }>();
+  muted: { room: string; identity: string; source: MediaSource }[] = [];
+  removed: { room: string; identity: string }[] = [];
+  /** The last permissions the API gave each person in the room. */
+  capabilities = new Map<string, PublishCapabilities>();
+
+  mute(room: string, identity: string, source: MediaSource): Promise<{ inRoom: boolean }> {
+    if (this.failing) return Promise.reject(new Error('connect ECONNREFUSED'));
+    const person = this.present.get(identity);
+    if (!person) return Promise.resolve({ inRoom: false });
+    if (source === 'MICROPHONE') person.micOn = false;
+    this.muted.push({ room, identity, source });
+    return Promise.resolve({ inRoom: true });
+  }
+  muteMicrophones(_room: string, identities: ReadonlySet<string>): Promise<number> {
+    if (this.failing) return Promise.reject(new Error('connect ECONNREFUSED'));
+    const on = [...this.present].filter(([id, person]) => identities.has(id) && person.micOn);
+    for (const [, person] of on) person.micOn = false;
+    return Promise.resolve(on.length);
+  }
+  setCapabilities(
+    _room: string,
+    capabilities: ReadonlyMap<string, PublishCapabilities>,
+  ): Promise<{ updated: number }> {
+    if (this.failing) return Promise.reject(new Error('connect ECONNREFUSED'));
+    let updated = 0;
+    for (const [identity, allowed] of capabilities) {
+      if (!this.present.has(identity)) continue;
+      this.capabilities.set(identity, allowed);
+      updated++;
+    }
+    return Promise.resolve({ updated });
+  }
+  remove(room: string, identity: string): Promise<{ inRoom: boolean }> {
+    if (this.failing) return Promise.reject(new Error('connect ECONNREFUSED'));
+    const inRoom = this.present.delete(identity);
+    if (inRoom) this.removed.push({ room, identity });
+    return Promise.resolve({ inRoom });
+  }
+}
+
 export interface TestApi {
   app: Express;
   services: ApiServices;
@@ -56,6 +121,8 @@ export interface TestApi {
   published: string[];
   /** Auto-end jobs the API scheduled: meeting id and when the job would run. */
   autoEnds: { meetingId: string; runAt: Date }[];
+  /** LiveKit rooms the API opened and closed (used only when LIVEKIT_* is set). */
+  rooms: FakeRoomControl;
 }
 
 export function buildApi(
@@ -73,6 +140,7 @@ export function buildApi(
   const mailbox = new DevMailboxSmsProvider(silentLogger, 50, clock.now);
   const published: string[] = [];
   const autoEnds: { meetingId: string; runAt: Date }[] = [];
+  const rooms = new FakeRoomControl();
   const logger = options.logger ?? silentLogger;
   const services = createApiServices({
     env: { ...testApiEnv, ...options.env },
@@ -95,6 +163,7 @@ export function buildApi(
     sms: options.sms ?? mailbox,
     now: clock.now,
     ...(options.fileStorage ? { fileStorage: options.fileStorage } : {}),
+    liveKitRooms: rooms,
   });
   return {
     app: buildTestApp({ services, logger }),
@@ -103,6 +172,7 @@ export function buildApi(
     clock,
     published,
     autoEnds,
+    rooms,
   };
 }
 

@@ -12,8 +12,9 @@ import {
 import { connectTestDb, createUser, nextPhone, resetDatabase } from '../helpers/db.js';
 
 /**
- * plan.md Phase 5: courses, groups, enrolments and instructor assignments, through the real
- * API and PostgreSQL.
+ * plan.md Phase 5: groups, enrolments and instructor assignments, through the real API and
+ * PostgreSQL. The school teaches one course (Driving Theory), so there are no courses: groups
+ * stand on their own.
  */
 
 let db: Database;
@@ -57,13 +58,11 @@ const as = (who: SignedIn) => ({
   patch: (path: string, body: object) => call(who, 'patch', path, body),
 });
 
-/** An admin-built course with one group; returns their ids. */
-async function courseWithGroup(name = 'Weekday evenings') {
-  const course = await as(admin).post('/courses', { name: 'Car theory test' });
-  expect(course.status).toBe(201);
-  const group = await as(admin).post('/groups', { courseId: course.body.data.id, name });
+/** An admin-built group; returns its id. */
+async function newGroup(name = 'Weekday evenings') {
+  const group = await as(admin).post('/groups', { name });
   expect(group.status).toBe(201);
-  return { courseId: course.body.data.id as string, groupId: group.body.data.id as string };
+  return { groupId: group.body.data.id as string };
 }
 
 async function enrol(groupId: string, studentId: string) {
@@ -91,19 +90,16 @@ const ids = (res: { body: { data: { id: string }[] } }) => res.body.data.map((it
 
 // ---------------------------------------------------------------------------------------------
 
-describe('exit criterion: an admin builds a course; each role sees the right view', () => {
+describe('exit criterion: an admin builds the groups; each role sees the right view', () => {
   it('works end to end', async () => {
-    const { courseId, groupId } = await courseWithGroup();
-    const other = await as(admin).post('/groups', { courseId, name: 'Saturday mornings' });
+    const { groupId } = await newGroup();
+    const other = await as(admin).post('/groups', { name: 'Saturday mornings' });
     expect((await enrol(groupId, student.userId)).status).toBe(201);
     expect((await assign(groupId, instructor.userId)).status).toBe(201);
 
     // Admin: everything, with phone numbers in the class list.
-    const adminCourse = await as(admin).get(`/courses/${courseId}`);
-    expect(pluck(adminCourse.body.data.groups, 'name')).toEqual([
-      'Saturday mornings',
-      'Weekday evenings',
-    ]);
+    const adminGroups = await as(admin).get('/groups');
+    expect(pluck(adminGroups.body.data, 'name')).toEqual(['Saturday mornings', 'Weekday evenings']);
     const adminList = await as(admin).get(`/groups/${groupId}/enrollments`);
     expect(adminList.body.data[0].student.phoneE164).toMatch(/^\+44/);
 
@@ -113,17 +109,17 @@ describe('exit criterion: an admin builds a course; each role sees the right vie
     expect(teaching.body.data[0]).toMatchObject({
       studentCount: 1,
       instructors: [{ id: instructor.userId, name: 'Priya Shah' }],
-      course: { id: courseId, name: 'Car theory test' },
     });
+    expect(teaching.body.data[0]).not.toHaveProperty('course');
     const classList = await as(instructor).get(`/groups/${groupId}/enrollments`);
     expect(classList.status).toBe(200);
     expect(classList.body.data[0].student).toEqual({
       id: student.userId,
       name: 'Amelia Clarke',
       phoneE164: null,
+      photoUrl: null,
     });
-    const instructorCourse = await as(instructor).get(`/courses/${courseId}`);
-    expect(pluck(instructorCourse.body.data.groups, 'id')).toEqual([groupId]);
+    expect(ids(await as(instructor).get('/groups'))).toEqual([groupId]);
     expect((await as(instructor).get(`/groups/${groupId}`)).body.data.viewer).toEqual({
       canManage: false,
       canTeach: true,
@@ -138,14 +134,14 @@ describe('exit criterion: an admin builds a course; each role sees the right vie
       canTeach: false,
     });
     expect((await as(student).get(`/groups/${groupId}/enrollments`)).status).toBe(403);
-    expect(ids(await as(student).get('/courses'))).toEqual([courseId]);
+    expect(ids(await as(student).get('/groups'))).toEqual([groupId]);
+    expect((await as(admin).get('/courses')).status).toBe(404);
 
     // Neither sees the other group.
     expect((await as(student).get(`/groups/${other.body.data.id}`)).status).toBe(404);
     expect((await as(instructor).get(`/groups/${other.body.data.id}`)).status).toBe(404);
 
     expect(await actions()).toEqual([
-      'course.created',
       'group.created',
       'group.created',
       'enrollment.added',
@@ -155,15 +151,12 @@ describe('exit criterion: an admin builds a course; each role sees the right vie
 });
 
 describe('access control', () => {
-  it('only admins change courses, groups, enrolments and assignments', async () => {
-    const { courseId, groupId } = await courseWithGroup();
+  it('only admins change groups, enrolments and assignments', async () => {
+    const { groupId } = await newGroup();
     await assign(groupId, instructor.userId);
     for (const who of [instructor, student]) {
       const responses = await Promise.all([
-        as(who).post('/courses', { name: 'New course' }),
-        as(who).patch(`/courses/${courseId}`, { name: 'Renamed' }),
-        as(who).post(`/courses/${courseId}/archive`),
-        as(who).post('/groups', { courseId, name: 'New group' }),
+        as(who).post('/groups', { name: 'New group' }),
         as(who).patch(`/groups/${groupId}`, { name: 'Renamed' }),
         as(who).post(`/groups/${groupId}/archive`),
         as(who).post(`/groups/${groupId}/enrollments`, { studentId: student.userId }),
@@ -171,46 +164,45 @@ describe('access control', () => {
         as(who).post(`/groups/${groupId}/instructors`, { instructorId: instructor.userId }),
         as(who).post(`/groups/${groupId}/instructors/${instructor.userId}/remove`),
       ]);
-      expect(responses.map((res) => res.status)).toEqual(Array(10).fill(403));
+      expect(responses.map((res) => res.status)).toEqual(Array(7).fill(403));
     }
-    expect((await call(null, 'get', '/courses')).status).toBe(401);
+    expect((await call(null, 'get', '/groups')).status).toBe(401);
   });
 
   it('an instructor cannot read groups they are not assigned to', async () => {
-    const { groupId } = await courseWithGroup();
+    const { groupId } = await newGroup();
     await enrol(groupId, student.userId);
     expect((await as(instructor).get(`/groups/${groupId}`)).status).toBe(404);
     expect((await as(instructor).get(`/groups/${groupId}/enrollments`)).status).toBe(404);
     expect((await as(instructor).get('/groups')).body.data).toEqual([]);
-    expect((await as(instructor).get('/courses')).body.data).toEqual([]);
   });
 
-  it('a pending student cannot list courses', async () => {
-    await courseWithGroup();
+  it('a pending student cannot list groups', async () => {
+    await newGroup();
     const pending = await verifyFor(api, nextPhone());
     const res = await call(
       { accessToken: pending.body.data.tokens.accessToken } as SignedIn,
       'get',
-      '/courses',
+      '/groups',
     );
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('ACCOUNT_PENDING_APPROVAL');
   });
 
-  it('a suspended student cannot list courses', async () => {
-    const { groupId } = await courseWithGroup();
+  it('a suspended student cannot list groups', async () => {
+    const { groupId } = await newGroup();
     await enrol(groupId, student.userId);
     await request(api.app)
       .post(`/api/v1/admin/users/${student.userId}/suspend`)
       .set(...bearer(admin.accessToken))
       .send({});
-    const res = await as(student).get('/courses');
+    const res = await as(student).get('/groups');
     expect(res.status).toBe(401);
     expect((await as(student).get('/users/me/groups')).status).toBe(401);
   });
 
   it('only admins filter groups by person; only students have “my groups”', async () => {
-    const { groupId } = await courseWithGroup();
+    const { groupId } = await newGroup();
     await enrol(groupId, student.userId);
     expect(ids(await as(admin).get(`/groups?studentId=${student.userId}`))).toEqual([groupId]);
     expect((await as(instructor).get(`/groups?studentId=${student.userId}`)).status).toBe(403);
@@ -221,7 +213,7 @@ describe('access control', () => {
 
 describe('enrolments', () => {
   it('no duplicate active enrolment, even for concurrent requests', async () => {
-    const { groupId } = await courseWithGroup();
+    const { groupId } = await newGroup();
     const results = await Promise.all([1, 2, 3].map(() => enrol(groupId, student.userId)));
     expect(results.map((res) => res.status).sort()).toEqual([200, 200, 201]);
     expect(results.filter((res) => res.body.data.changed)).toHaveLength(1);
@@ -235,7 +227,7 @@ describe('enrolments', () => {
   });
 
   it('removing an enrolment removes access immediately, and keeps history', async () => {
-    const { groupId } = await courseWithGroup();
+    const { groupId } = await newGroup();
     await enrol(groupId, student.userId);
     expect((await as(student).get(`/groups/${groupId}`)).status).toBe(200);
 
@@ -251,7 +243,7 @@ describe('enrolments', () => {
 
     expect((await as(student).get(`/groups/${groupId}`)).status).toBe(404);
     expect((await as(student).get('/users/me/groups')).body.data).toEqual([]);
-    expect((await as(student).get('/courses')).body.data).toEqual([]);
+    expect((await as(student).get('/groups')).body.data).toEqual([]);
 
     // History: active list is empty; ALL shows the removed row. Re-enrolling works.
     expect((await as(admin).get(`/groups/${groupId}/enrollments`)).body.data).toEqual([]);
@@ -268,7 +260,7 @@ describe('enrolments', () => {
   });
 
   it('only students with a usable account can be enrolled', async () => {
-    const { groupId } = await courseWithGroup();
+    const { groupId } = await newGroup();
     const notStudent = await enrol(groupId, instructor.userId);
     expect(notStudent.status).toBe(422);
     const suspended = await createUser(db, { status: 'SUSPENDED' });
@@ -281,7 +273,7 @@ describe('enrolments', () => {
 
 describe('instructor assignments', () => {
   it('assigns once, unassigns, and access follows', async () => {
-    const { groupId } = await courseWithGroup();
+    const { groupId } = await newGroup();
     expect((await assign(groupId, instructor.userId)).status).toBe(201);
     expect((await assign(groupId, instructor.userId)).body.data.changed).toBe(false);
     expect((await as(instructor).get(`/groups/${groupId}`)).status).toBe(200);
@@ -298,7 +290,7 @@ describe('instructor assignments', () => {
 
 describe('archiving', () => {
   it('an archived group disappears for its students and instructors, and comes back', async () => {
-    const { courseId, groupId } = await courseWithGroup();
+    const { groupId } = await newGroup();
     await enrol(groupId, student.userId);
     await assign(groupId, instructor.userId);
 
@@ -312,78 +304,137 @@ describe('archiving', () => {
     expect((await enrol(groupId, student.userId)).status).toBe(422);
 
     // Admins still see it with ?status=ARCHIVED.
-    expect(ids(await as(admin).get(`/groups?courseId=${courseId}`))).toEqual([]);
-    expect(ids(await as(admin).get(`/groups?courseId=${courseId}&status=ARCHIVED`))).toEqual([
-      groupId,
-    ]);
+    expect(ids(await as(admin).get('/groups'))).toEqual([]);
+    expect(ids(await as(admin).get('/groups?status=ARCHIVED'))).toEqual([groupId]);
 
     await as(admin).post(`/groups/${groupId}/restore`);
     expect(ids(await as(student).get('/users/me/groups'))).toEqual([groupId]);
   });
 
-  it('archiving a course archives its groups; restoring a group needs the course back', async () => {
-    const { courseId, groupId } = await courseWithGroup();
+  it('archiving cancels the group’s upcoming classes, and refuses while one is live', async () => {
+    const { groupId } = await newGroup();
     await enrol(groupId, student.userId);
+    await assign(groupId, instructor.userId);
+    const now = api.clock.now();
+    const at = (hours: number) => new Date(now.getTime() + hours * 3600_000);
+    const meeting = (title: string, status: 'SCHEDULED' | 'LIVE' | 'ENDED', from: Date, to: Date) =>
+      db.meeting.create({
+        data: {
+          title,
+          groupId,
+          hostId: instructor.userId,
+          createdById: admin.userId,
+          type: 'SCHEDULED',
+          status,
+          startsAt: from,
+          endsAt: to,
+          ...(status === 'LIVE' ? { startedAt: from } : {}),
+          ...(status === 'ENDED' ? { startedAt: from, endedAt: to } : {}),
+        },
+        select: { id: true },
+      });
+    const tomorrow = await meeting('Road signs', 'SCHEDULED', at(24), at(25));
+    const nextWeek = await meeting('Hazard perception', 'SCHEDULED', at(168), at(169));
+    const missed = await meeting('Never started', 'SCHEDULED', at(-5), at(-4));
+    const finished = await meeting('Last week', 'ENDED', at(-170), at(-169));
+    const live = await meeting('Mock test', 'LIVE', at(-0.5), at(0.5));
 
-    const res = await as(admin).post(`/courses/${courseId}/archive`);
-    expect(res.body.data).toMatchObject({ changed: true, course: { status: 'ARCHIVED' } });
-    expect((await db.group.findUniqueOrThrow({ where: { id: groupId } })).status).toBe('ARCHIVED');
-    expect((await as(student).get('/courses')).body.data).toEqual([]);
-    expect((await as(admin).post('/groups', { courseId, name: 'Another' })).body.error.code).toBe(
-      'INVALID_STATE_TRANSITION',
-    );
-    expect((await as(admin).post(`/groups/${groupId}/restore`)).status).toBe(422);
+    // A live class blocks the archive; nothing changes.
+    const refused = await as(admin).post(`/groups/${groupId}/archive`);
+    expect(refused.status).toBe(422);
+    expect(refused.body.error).toMatchObject({
+      code: 'INVALID_STATE_TRANSITION',
+      details: { meetingId: live.id },
+    });
+    expect((await db.group.findUniqueOrThrow({ where: { id: groupId } })).status).toBe('ACTIVE');
 
-    await as(admin).post(`/courses/${courseId}/restore`);
-    expect((await as(admin).post(`/groups/${groupId}/restore`)).status).toBe(200);
-    expect(ids(await as(student).get('/users/me/groups'))).toEqual([groupId]);
+    await db.meeting.update({ where: { id: live.id }, data: { status: 'ENDED', endedAt: now } });
+    const res = await as(admin).post(`/groups/${groupId}/archive`);
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ changed: true, cancelledClasses: 2 });
 
-    expect(await actions()).toEqual(
-      expect.arrayContaining(['course.archived', 'course.restored', 'group.restored']),
-    );
+    const status = async (id: string) =>
+      (await db.meeting.findUniqueOrThrow({ where: { id } })).status;
+    expect(await status(tomorrow.id)).toBe('CANCELLED');
+    expect(await status(nextWeek.id)).toBe('CANCELLED');
+    // History is left alone: a class that was never started, and one that finished.
+    expect(await status(missed.id)).toBe('SCHEDULED');
+    expect(await status(finished.id)).toBe('ENDED');
+    expect(
+      await db.meeting.findUniqueOrThrow({
+        where: { id: tomorrow.id },
+        select: { cancelledById: true, cancellationReason: true },
+      }),
+    ).toEqual({ cancelledById: admin.userId, cancellationReason: 'The group was archived.' });
+
+    // One audit row and one outbox event per cancelled class (the event clears reminders).
+    expect((await actions()).filter((a) => a === 'meeting.cancelled')).toHaveLength(2);
+    expect(await db.outboxEvent.count({ where: { type: 'meeting.cancelled' } })).toBe(2);
+    const archivedAudit = await db.auditLog.findFirstOrThrow({
+      where: { action: 'group.archived' },
+      select: { metadata: true },
+    });
+    expect(archivedAudit.metadata).toEqual({ cancelledMeetingIds: [tomorrow.id, nextWeek.id] });
+
+    // Archiving again changes nothing; restoring does not bring the classes back.
+    const again = await as(admin).post(`/groups/${groupId}/archive`);
+    expect(again.body.data).toMatchObject({ changed: false, cancelledClasses: 0 });
+    await as(admin).post(`/groups/${groupId}/restore`);
+    expect(await status(tomorrow.id)).toBe('CANCELLED');
+    // A new class can be scheduled in the restored group.
+    expect(await db.group.findUniqueOrThrow({ where: { id: groupId } })).toMatchObject({
+      status: 'ACTIVE',
+      archivedAt: null,
+    });
   });
 });
 
 describe('editing', () => {
   it('records only what changed, and ignores a change to the same value', async () => {
-    const { courseId, groupId } = await courseWithGroup();
-    const renamed = await as(admin).patch(`/courses/${courseId}`, {
-      name: '  Car   theory  ',
-      description: 'For learner drivers',
+    const { groupId } = await newGroup();
+    const renamed = await as(admin).patch(`/groups/${groupId}`, {
+      name: '  Weekday   evenings A  ',
+      description: 'Tuesdays and Thursdays',
     });
     expect(renamed.body.data).toMatchObject({
-      name: 'Car theory',
-      description: 'For learner drivers',
+      name: 'Weekday evenings A',
+      description: 'Tuesdays and Thursdays',
     });
-    await as(admin).patch(`/courses/${courseId}`, { name: 'Car theory' });
+    await as(admin).patch(`/groups/${groupId}`, { name: 'Weekday evenings A' });
     const cleared = await as(admin).patch(`/groups/${groupId}`, { description: '' });
     expect(cleared.body.data.description).toBeNull();
 
     const updates = await db.auditLog.findMany({
-      where: { action: 'course.updated' },
+      where: { action: 'group.updated' },
       select: { before: true, after: true },
+      orderBy: { createdAt: 'asc' },
     });
     expect(updates).toEqual([
       {
-        before: { name: 'Car theory test', description: null },
-        after: { name: 'Car theory', description: 'For learner drivers' },
+        before: { name: 'Weekday evenings', description: null },
+        after: { name: 'Weekday evenings A', description: 'Tuesdays and Thursdays' },
       },
+      { before: { description: 'Tuesdays and Thursdays' }, after: { description: null } },
     ]);
-    expect((await as(admin).patch(`/courses/${courseId}`, {})).status).toBe(400);
-    expect((await as(admin).post('/courses', { name: 'x' })).status).toBe(400);
+    expect((await as(admin).patch(`/groups/${groupId}`, {})).status).toBe(400);
+    expect((await as(admin).post('/groups', { name: 'x' })).status).toBe(400);
+    // A course id is no longer accepted.
+    expect((await as(admin).post('/groups', { name: 'Evenings', courseId: groupId })).status).toBe(
+      400,
+    );
   });
 
-  it('lists and searches courses A to Z', async () => {
-    for (const name of ['Motorcycle theory', 'Car theory', 'Hazard perception']) {
-      await as(admin).post('/courses', { name });
+  it('lists and searches groups A to Z', async () => {
+    for (const name of ['Sunday afternoons', 'Evening crash course', 'Saturday mornings']) {
+      await as(admin).post('/groups', { name });
     }
-    const all = await as(admin).get('/courses');
+    const all = await as(admin).get('/groups');
     expect(pluck(all.body.data, 'name')).toEqual([
-      'Car theory',
-      'Hazard perception',
-      'Motorcycle theory',
+      'Evening crash course',
+      'Saturday mornings',
+      'Sunday afternoons',
     ]);
-    const found = await as(admin).get('/courses?q=THEORY');
+    const found = await as(admin).get('/groups?q=DAY');
     expect(found.body.meta.total).toBe(2);
   });
 });

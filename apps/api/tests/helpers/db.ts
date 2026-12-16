@@ -62,6 +62,5 @@ export async function createSession(
 }
 
 export async function createGroup(db: Database, name = 'Group A') {
-  const course = await db.course.create({ data: { name: 'Car Theory Test Preparation' } });
-  return db.group.create({ data: { courseId: course.id, name } });
+  return db.group.create({ data: { name } });
 }

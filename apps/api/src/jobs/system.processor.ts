@@ -1,6 +1,11 @@
 import { UnrecoverableError, type Job } from 'bullmq';
 import type { AppLogger } from '../infrastructure/logger/logger.js';
 import {
+  AttendanceJob,
+  reconcileAttendance,
+  type ReconcileDeps,
+} from '../modules/attendance/attendance-reconciliation.js';
+import {
   endOverdueMeetings,
   MeetingJob,
   type AutoEndJobData,
@@ -29,6 +34,8 @@ export interface SystemProcessorDeps {
   logger: AppLogger;
   /** The meeting safety net (plan.md Phase 6). */
   meetings: EndOverdueDeps;
+  /** The attendance clean-up job (plan.md Phase 11). */
+  attendance: ReconcileDeps;
   /** The outbox, push and reminder sweep (plan.md Phase 7). */
   sweep: SweepDeps;
   /** The `files` bucket, for removing replaced and abandoned uploads. */
@@ -54,6 +61,9 @@ export function createSystemProcessor(deps: SystemProcessorDeps) {
       }
       case MeetingJob.END_OVERDUE_SWEEP:
         await endOverdueMeetings(deps.meetings);
+        return;
+      case AttendanceJob.RECONCILE:
+        await reconcileAttendance(deps.attendance);
         return;
       case SystemJob.OUTBOX_SWEEP:
         await sweepOutbox(deps.sweep);

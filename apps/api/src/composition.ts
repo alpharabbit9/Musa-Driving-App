@@ -4,7 +4,12 @@ import type { Env } from './config/env.js';
 import type { RedisClient } from './infrastructure/cache/redis.js';
 import type { Database } from './infrastructure/database/prisma.js';
 import type { AppLogger } from './infrastructure/logger/logger.js';
-import type { LiveKitConfig } from './infrastructure/livekit/livekit.js';
+import {
+  LiveKitRooms,
+  type LiveKitConfig,
+  type RoomControl,
+  type RoomModeration,
+} from './infrastructure/livekit/livekit.js';
 import { OutboxWriter, type OutboxPublisher } from './infrastructure/outbox/outbox.js';
 import { RateLimiter, type RateLimitStore } from './infrastructure/rate-limit/rate-limiter.js';
 import { RedisRateLimitStore } from './infrastructure/rate-limit/stores.js';
@@ -27,8 +32,13 @@ import { authRouter } from './modules/auth/auth.routes.js';
 import { OtpHasher } from './modules/auth/otp-code.js';
 import { OtpService } from './modules/auth/otp.service.js';
 import { SessionService } from './modules/auth/session.service.js';
-import { CoursesService } from './modules/courses/courses.service.js';
-import { coursesRouter, groupsRouter, instructorRouter } from './modules/courses/courses.routes.js';
+import { AttendanceEvents } from './modules/attendance/attendance-events.js';
+import { attendanceRouter } from './modules/attendance/attendance.routes.js';
+import { AttendanceService } from './modules/attendance/attendance.service.js';
+import { liveKitWebhookRouter } from './modules/attendance/attendance-webhook.routes.js';
+import { groupsRouter, instructorRouter } from './modules/groups/groups.routes.js';
+import { RoomGuard } from './modules/meetings/room-guard.js';
+import { GroupsService } from './modules/groups/groups.service.js';
 import { devRouter } from './modules/dev/dev.routes.js';
 import {
   createLiveKitSpike,
@@ -38,6 +48,7 @@ import { JoinCodeHasher } from './modules/meetings/join-code.js';
 import type { MeetingScheduler } from './modules/meetings/meeting-lifecycle.js';
 import { meetingsRouter } from './modules/meetings/meetings.routes.js';
 import { MeetingsService } from './modules/meetings/meetings.service.js';
+import { ModerationService } from './modules/meetings/moderation.service.js';
 import { notificationsRouter } from './modules/notifications/notifications.routes.js';
 import { NotificationsService } from './modules/notifications/notifications.service.js';
 import { ProfilePhotoService } from './modules/users/profile-photo.service.js';
@@ -86,6 +97,7 @@ export type ApiEnv = Pick<
       | 'LIVEKIT_API_KEY'
       | 'LIVEKIT_API_SECRET'
       | 'LIVEKIT_SPIKE_ENABLED'
+      | 'WEB_BASE_URL'
     >
   > &
   StorageEnv;
@@ -106,6 +118,8 @@ export interface ApiServicesInput {
   sms?: SmsProvider;
   /** Private bucket for profile photos. Built from the S3_* settings when omitted. */
   fileStorage?: ObjectStorage;
+  /** Runs class rooms (open, close, host controls). Built from the LIVEKIT_* settings when omitted. */
+  liveKitRooms?: RoomControl & RoomModeration;
   now?: () => Date;
 }
 
@@ -117,8 +131,10 @@ export interface ApiServices {
   sessions: SessionService;
   users: UsersService;
   photos: ProfilePhotoService;
-  courses: CoursesService;
+  groups: GroupsService;
   meetings: MeetingsService;
+  moderation: ModerationService;
+  attendance: AttendanceService;
   notifications: NotificationsService;
   admin: {
     users: AdminUsersService;
@@ -132,6 +148,10 @@ export interface ApiServices {
   devMailbox: DevMailboxSmsProvider | null;
   /** Phase 9 spike: set when LIVEKIT_SPIKE_ENABLED is on (never in production). */
   liveKitSpike: LiveKitSpike | null;
+  /** The LiveKit webhook receiver (Phase 11): set whenever LiveKit is configured. */
+  liveKitWebhooks: Router | null;
+  /** The join website's origin (Phase 13). Undefined: no website, no class links. */
+  webOrigin: string | undefined;
 }
 
 export function createApiServices(input: ApiServicesInput): ApiServices {
@@ -178,22 +198,49 @@ export function createApiServices(input: ApiServicesInput): ApiServices {
   // The environment check already refuses the spike in production; this is the second lock.
   const liveKitSpike =
     liveKit && env.LIVEKIT_SPIKE_ENABLED && env.DEPLOY_ENV !== 'production'
-      ? createLiveKitSpike({
-          config: liveKit,
-          db,
-          logger,
-          limiter,
-          securityEvents,
-          protect: protect(authDeps),
-          now,
-        })
+      ? createLiveKitSpike({ config: liveKit, db, limiter, protect: protect(authDeps) })
       : null;
+  const rooms = liveKit ? (input.liveKitRooms ?? new LiveKitRooms(liveKit)) : undefined;
+  const guard = rooms ? new RoomGuard({ db, logger, rooms, now }) : undefined;
+  const accessChanged = guard ? { accessChanged: guard.accessChanged } : {};
+  const liveKitWebhooks = liveKit
+    ? liveKitWebhookRouter({
+        config: liveKit,
+        db,
+        logger,
+        securityEvents,
+        attendance: new AttendanceEvents({ db, logger, now }),
+        ...(guard ? { guard } : {}),
+        now,
+      })
+    : null;
+
+  const timeZone = env.APP_TIMEZONE ?? 'Europe/London';
+  const meetings = new MeetingsService({
+    db,
+    logger,
+    outbox,
+    scheduler: input.meetingScheduler,
+    limiter,
+    securityEvents,
+    hasher: new JoinCodeHasher(env.JOIN_CODE_HASH_SECRET),
+    settings: {
+      timeZone,
+      autoEndGraceMinutes: env.MEETING_AUTO_END_GRACE_MINUTES,
+      webBaseUrl: env.WEB_BASE_URL,
+    },
+    now,
+    ...(liveKit && rooms ? { video: { config: liveKit, rooms } } : {}),
+    photos,
+  });
 
   return {
     db,
     limiter,
     authDeps,
     liveKitSpike,
+    liveKitWebhooks,
+    webOrigin: env.WEB_BASE_URL,
     sms,
     devMailbox: sms instanceof DevMailboxSmsProvider ? sms : null,
     otp: new OtpService({
@@ -220,25 +267,15 @@ export function createApiServices(input: ApiServicesInput): ApiServices {
       securityEvents,
       limiter,
       settings: { refreshTokenTtlDays: env.REFRESH_TOKEN_TTL_DAYS },
+      ...accessChanged,
       now,
     }),
     users: new UsersService({ db, logger, photos }),
     photos,
-    courses: new CoursesService({ db, logger, outbox, now }),
-    meetings: new MeetingsService({
-      db,
-      logger,
-      outbox,
-      scheduler: input.meetingScheduler,
-      limiter,
-      securityEvents,
-      hasher: new JoinCodeHasher(env.JOIN_CODE_HASH_SECRET),
-      settings: {
-        timeZone: env.APP_TIMEZONE ?? 'Europe/London',
-        autoEndGraceMinutes: env.MEETING_AUTO_END_GRACE_MINUTES,
-      },
-      now,
-    }),
+    groups: new GroupsService({ db, logger, outbox, photos, now, ...accessChanged }),
+    meetings,
+    moderation: new ModerationService({ db, logger, meetings, now, ...(rooms ? { rooms } : {}) }),
+    attendance: new AttendanceService({ db, logger, meetings, photos, timeZone, now }),
     notifications: new NotificationsService({ db, logger, now }),
     admin: {
       users: new AdminUsersService({
@@ -246,24 +283,42 @@ export function createApiServices(input: ApiServicesInput): ApiServices {
         logger,
         outbox,
         settings: { allowFictionalPhones: env.ALLOW_FICTIONAL_PHONES },
+        photos,
+        ...accessChanged,
         now,
       }),
-      sessions: new AdminSessionsService({ db, logger, now }),
+      sessions: new AdminSessionsService({ db, logger, now, ...accessChanged }),
       reports: new AdminReportsService({ db, now }),
       notifications: new AdminNotificationsService({
         db,
         logger,
         outbox,
         pushProvider: env.PUSH_PROVIDER ?? 'none',
+        videoAvailable: liveKit !== null,
         now,
       }),
-      privacy: new AdminPrivacyService({ db, logger, storage: fileStorage, now }),
+      privacy: new AdminPrivacyService({
+        db,
+        logger,
+        storage: fileStorage,
+        now,
+        ...accessChanged,
+      }),
     },
   };
 }
 
 /** Mounts every business module under /api/v1. */
 export function mountApiRoutes(v1: Router, services: ApiServices): void {
+  // First: its paths sit beside /users, /meetings and /admin, whose own guards run on every
+  // request under them.
+  v1.use(
+    attendanceRouter({
+      attendance: services.attendance,
+      limiter: services.limiter,
+      protect: protect(services.authDeps),
+    }),
+  );
   v1.use(
     '/auth',
     authRouter({
@@ -271,15 +326,17 @@ export function mountApiRoutes(v1: Router, services: ApiServices): void {
       otp: services.otp,
       sessions: services.sessions,
       users: services.users,
+      privacy: services.admin.privacy,
       limiter: services.limiter,
       authenticate: authenticate(services.authDeps),
+      webOrigin: services.webOrigin,
     }),
   );
   v1.use(
     '/users',
     usersRouter({
       users: services.users,
-      courses: services.courses,
+      groups: services.groups,
       photos: services.photos,
       limiter: services.limiter,
       protect: protect(services.authDeps),
@@ -293,18 +350,18 @@ export function mountApiRoutes(v1: Router, services: ApiServices): void {
       protect: protect(services.authDeps),
     }),
   );
-  const coursesDeps = {
-    courses: services.courses,
+  const groupsDeps = {
+    groups: services.groups,
     limiter: services.limiter,
     protect: protect(services.authDeps),
   };
-  v1.use('/courses', coursesRouter(coursesDeps));
-  v1.use('/groups', groupsRouter(coursesDeps));
-  v1.use('/instructor', instructorRouter(coursesDeps));
+  v1.use('/groups', groupsRouter(groupsDeps));
+  v1.use('/instructor', instructorRouter(groupsDeps));
   v1.use(
     '/meetings',
     meetingsRouter({
       meetings: services.meetings,
+      moderation: services.moderation,
       limiter: services.limiter,
       protect: protect(services.authDeps),
     }),
@@ -323,7 +380,9 @@ export function mountApiRoutes(v1: Router, services: ApiServices): void {
   }
   if (services.liveKitSpike) {
     v1.use('/dev/livekit', services.liveKitSpike.devRouter);
-    v1.use('/webhooks/livekit', services.liveKitSpike.webhookRouter);
+  }
+  if (services.liveKitWebhooks) {
+    v1.use('/webhooks/livekit', services.liveKitWebhooks);
   }
 }
 

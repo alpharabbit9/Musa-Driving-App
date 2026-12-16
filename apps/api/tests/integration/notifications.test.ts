@@ -117,16 +117,12 @@ beforeEach(async () => {
   student = await person(['STUDENT'], 'Amelia Clarke');
   otherStudent = await person(['STUDENT'], 'Noah Patel');
 
-  const course = await as(admin).post('/courses', { name: 'Car theory test' });
-  groupId = (await as(admin).post('/groups', { courseId: course.body.data.id, name: 'Evenings' }))
-    .body.data.id;
-  otherGroupId = (
-    await as(admin).post('/groups', { courseId: course.body.data.id, name: 'Weekends' })
-  ).body.data.id;
+  groupId = (await as(admin).post('/groups', { name: 'Evenings' })).body.data.id;
+  otherGroupId = (await as(admin).post('/groups', { name: 'Weekends' })).body.data.id;
   await as(admin).post(`/groups/${groupId}/instructors`, { instructorId: instructor.userId });
   await as(admin).post(`/groups/${groupId}/enrollments`, { studentId: student.userId });
   await as(admin).post(`/groups/${otherGroupId}/enrollments`, { studentId: otherStudent.userId });
-  // Setting up the course produced outbox events too (enrolment, assignment); nothing to send.
+  // Setting up the groups produced outbox events too (enrolment, assignment); nothing to send.
   await worker.drain();
 
   await registerToken(student, STUDENT_TOKEN);

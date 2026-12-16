@@ -1,5 +1,6 @@
 import type { MeetingStatus, MeetingType, Prisma } from '../../generated/prisma/client.js';
 import { toLocalDateTime } from '../../shared/time/zoned-time.js';
+import { withoutPhoto, type PersonWithPhoto } from '../users/profile-photo.service.js';
 
 /**
  * What callers see of a meeting, and the Prisma select that loads exactly that. Join codes are
@@ -33,14 +34,7 @@ export const meetingSelect = {
   groupId: true,
   hostId: true,
   createdAt: true,
-  group: {
-    select: {
-      id: true,
-      name: true,
-      status: true,
-      course: { select: { id: true, name: true, status: true } },
-    },
-  },
+  group: { select: { id: true, name: true, status: true } },
   host: personRef,
   createdBy: personRef,
 } as const satisfies Prisma.MeetingSelect;
@@ -62,7 +56,7 @@ export interface MeetingSummaryView {
   endedAt: Date | null;
   cancelledAt: Date | null;
   cancellationReason: string | null;
-  group: { id: string; name: string; course: { id: string; name: string } };
+  group: { id: string; name: string };
   host: PersonRef;
 }
 
@@ -79,7 +73,9 @@ export interface MeetingViewer {
 }
 
 export interface MeetingDetailView extends MeetingSummaryView {
+  host: PersonWithPhoto;
   description: string | null;
+  locked: boolean;
   settings: {
     capacity: number | null;
     effectiveCapacity: number;
@@ -110,11 +106,7 @@ export function toMeetingSummary(row: MeetingRow, timeZone: string): MeetingSumm
     endedAt: row.endedAt,
     cancelledAt: row.cancelledAt,
     cancellationReason: row.cancellationReason,
-    group: {
-      id: row.group.id,
-      name: row.group.name,
-      course: { id: row.group.course.id, name: row.group.course.name },
-    },
+    group: { id: row.group.id, name: row.group.name },
     host: row.host,
   };
 }
@@ -131,7 +123,9 @@ export function toMeetingDetail(
 ): MeetingDetailView {
   return {
     ...toMeetingSummary(row, extra.timeZone),
+    host: withoutPhoto(row.host),
     description: row.description,
+    locked: row.status === 'LIVE' && row.lockedAt !== null,
     settings: {
       capacity: row.capacity,
       effectiveCapacity: row.capacity ?? extra.defaultCapacity,

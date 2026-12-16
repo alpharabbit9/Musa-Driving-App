@@ -12,6 +12,7 @@ import {
   CreatedMeetingSchema,
   createMeetingBody,
   IssuedJoinCodeSchema,
+  joinByCodeBody,
   JoinEligibilitySchema,
   joinMeetingBody,
   MeetingDetailSchema,
@@ -19,11 +20,12 @@ import {
   meetingsQuery,
   MeetingSummarySchema,
   RevokedJoinCodeSchema,
+  SharedJoinCodeSchema,
   updateMeetingBody,
 } from './meetings.schemas.js';
 
 /**
- * OpenAPI paths for meetings, join codes and join eligibility (plan.md Phase 6).
+ * OpenAPI paths for meetings, join codes, join eligibility and room tokens (plan.md Phases 6, 10).
  * Imported for its side effects by openapi/document.ts.
  */
 
@@ -106,7 +108,7 @@ path('get', '/meetings', 'List classes the caller can see', {
 path('post', '/meetings', 'Create a class (instructor for their groups, or admin)', {
   description:
     'SCHEDULED needs startsAtLocal (London time). INSTANT starts now and is created LIVE. A join ' +
-    'code is made with the class and returned once, in joinCode.code.',
+    'code and link are made with the class and returned in joinCode.',
   request: { body: json(createMeetingBody) },
   ok: {
     status: 201,
@@ -150,10 +152,16 @@ path('post', '/meetings/{meetingId}/cancel', 'Cancel a scheduled class (SCHEDULE
   errors: { 400: invalid, 404: notFound, 422: wrongState },
 });
 
+path('get', '/meetings/{meetingId}/join-code', 'The join code and link to share (its hosts)', {
+  description: 'Scheduled and live classes only. Never cached.',
+  request: { params: meetingIdParams },
+  ok: { description: 'The code and link', schema: envelope(SharedJoinCodeSchema) },
+  errors: { 404: notFound, 422: wrongState },
+});
+
 path('post', '/meetings/{meetingId}/join-codes', 'Make a new join code (its hosts)', {
   description:
-    'Replaces the current code at once (ADR-007). The new code is returned once; only its hash ' +
-    'is stored.',
+    'Replaces the current code at once (ADR-007): the old code and its link stop working.',
   request: { params: meetingIdParams },
   ok: { status: 201, description: 'The new code', schema: envelope(IssuedJoinCodeSchema) },
   errors: {
@@ -170,11 +178,25 @@ path('post', '/meetings/{meetingId}/join-codes/revoke', 'Revoke the join code (a
   errors: { 404: notFound },
 });
 
-path('post', '/meetings/{meetingId}/join', 'Check whether the caller can join (no video yet)', {
+path('post', '/meetings/join-by-code', 'Join with only a code or link', {
+  description:
+    'Finds the class the code belongs to, then answers exactly like POST …/{meetingId}/join. A ' +
+    'code that matches no class is one generic 404, and repeated wrong codes are limited.',
+  request: { body: json(joinByCodeBody) },
+  ok: { description: 'The answer', schema: envelope(JoinEligibilitySchema) },
+  errors: {
+    400: invalid,
+    404: errorResponse('No class uses this code now', ['JOIN_CODE_UNKNOWN']),
+  },
+});
+
+path('post', '/meetings/{meetingId}/join', 'Join a class: check access and get the room token', {
   description:
     'Runs every access rule (AUTHORIZATION §7): the class state, the join code, enrolment or ' +
     'access, bans, the join window and capacity. A "no" is 200 with eligible false and a reason. ' +
-    'Phase 10 adds the video token to an eligible answer.',
+    'An eligible answer for a live class, with video on, carries `connection`: the LiveKit URL ' +
+    'and a 10-minute room token whose room, identity and permissions the server chose. Call it ' +
+    'again to reconnect after a drop.',
   request: { params: meetingIdParams, body: json(joinMeetingBody) },
   ok: { description: 'The answer', schema: envelope(JoinEligibilitySchema) },
   errors: { 400: invalid, 404: notFound },

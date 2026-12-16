@@ -53,6 +53,15 @@ export const otpVerifyBody = z
   })
   .meta({ id: 'OtpVerifyRequest' });
 
+export const webVerifyBody = z
+  .strictObject({
+    challengeId: z.uuid(),
+    code: z.string().regex(OTP_PATTERN, 'Enter the 6-digit code.').meta({ example: '123456' }),
+    browser: z.string().trim().max(100).optional().meta({ example: 'Chrome' }),
+    system: z.string().trim().max(50).optional().meta({ example: 'Windows' }),
+  })
+  .meta({ id: 'WebVerifyRequest' });
+
 export const refreshBody = z
   .strictObject({
     // Loose on purpose: a malformed token is answered like an unknown one (401), not 400.
@@ -113,6 +122,21 @@ export const SignInSchema = z
     me: MeSchema,
   })
   .meta({ id: 'SignIn' });
+
+const webAccess = {
+  accessToken: z.string().meta({ description: 'JWT. Keep it in page memory only.' }),
+  accessTokenExpiresAt: isoDateTime,
+  me: MeSchema,
+};
+
+export const WebSessionSchema = z.object(webAccess).meta({ id: 'WebSession' });
+
+export const WebSignInSchema = z
+  .object({
+    newAccount: z.boolean().meta({ description: 'True when this sign-in registered the number.' }),
+    ...webAccess,
+  })
+  .meta({ id: 'WebSignIn' });
 
 export const RegistrationStatusSchema = z
   .object({

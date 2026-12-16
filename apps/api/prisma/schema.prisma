@@ -56,6 +56,13 @@ enum SessionScope {
   STATUS_ONLY
 }
 
+/// Where a session lives. Website sessions are cookie-based, shorter, and can be replaced once they
+/// have been closed for a while (ADR-002, ADR-006 amendments).
+enum SessionClient {
+  APP
+  WEB
+}
+
 enum SessionRevocationReason {
   LOGOUT
   ADMIN_REVOKED
@@ -64,8 +71,8 @@ enum SessionRevocationReason {
   ACCOUNT_STATUS_CHANGED
   REFRESH_TOKEN_REUSE
   EXPIRED
-  /// A STATUS_ONLY session replaced by a newer sign-in. Status-only sessions grant no platform
-  /// access, so they never block signing in (only FULL sessions do, ADR-002).
+  /// Replaced by a newer sign-in: a STATUS_ONLY session (it grants no platform access, so it never
+  /// blocks signing in), or a website session left closed for 30 minutes (ADR-002).
   SUPERSEDED
 }
 
@@ -73,11 +80,6 @@ enum DevicePlatform {
   ANDROID
   IOS
   WEB
-}
-
-enum CourseStatus {
-  ACTIVE
-  ARCHIVED
 }
 
 enum GroupStatus {
@@ -122,6 +124,10 @@ enum MeetingAccessStatus {
 enum MeetingRestrictionType {
   /// Removed and not allowed back in (plan.md Phase 11).
   BANNED
+  /// May not use this in this class, whatever the class allows students.
+  MIC_BLOCKED
+  CAMERA_BLOCKED
+  SCREEN_SHARE_BLOCKED
 }
 
 enum AttendanceSource {
@@ -241,7 +247,6 @@ model User {
   assignments           InstructorAssignment[] @relation("AssignmentInstructor")
   assignmentsCreated    InstructorAssignment[] @relation("AssignmentCreatedBy")
   assignmentsRemoved    InstructorAssignment[] @relation("AssignmentRemovedBy")
-  coursesCreated        Course[]
   groupsCreated         Group[]
   meetingsHosted        Meeting[]              @relation("MeetingHost")
   meetingsCreated       Meeting[]              @relation("MeetingCreatedBy")
@@ -323,12 +328,16 @@ model Session {
   userId                   String                   @map("user_id") @db.Uuid
   deviceId                 String?                  @map("device_id") @db.Uuid
   scope                    SessionScope
+  client                   SessionClient            @default(APP)
   /// HMAC-SHA256(REFRESH_TOKEN_HASH_SECRET, token), hex. Only the current token.
   refreshTokenHash         String                   @unique(map: "sessions_refresh_token_hash_uq") @map("refresh_token_hash") @db.Char(64)
   /// The token this one replaced. Presenting it again is refresh-token reuse (ADR-006).
   previousRefreshTokenHash String?                  @unique(map: "sessions_previous_refresh_token_hash_uq") @map("previous_refresh_token_hash") @db.Char(64)
   rotationCount            Int                      @default(0) @map("rotation_count")
   lastRotatedAt            DateTime?                @map("last_rotated_at") @db.Timestamptz(3)
+  /// Website sessions only: the last time the page was open and refreshed. Their token isn't
+  /// rotated, so `lastRotatedAt` stays empty.
+  lastRefreshedAt          DateTime?                @map("last_refreshed_at") @db.Timestamptz(3)
   /// Absolute expiry of the refresh token (30 days proposed, ADR-006).
   expiresAt                DateTime                 @map("expires_at") @db.Timestamptz(3)
   revokedAt                DateTime?                @map("revoked_at") @db.Timestamptz(3)
@@ -374,26 +383,10 @@ model Device {
 // Driving-school organisation
 // ---------------------------------------------------------------------------------------------
 
-model Course {
-  id          String       @id @default(uuid(7)) @db.Uuid
-  name        String       @db.VarChar(120)
-  description String?      @db.VarChar(2000)
-  status      CourseStatus @default(ACTIVE)
-  archivedAt  DateTime?    @map("archived_at") @db.Timestamptz(3)
-  createdById String?      @map("created_by_id") @db.Uuid
-  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
-
-  createdBy User?   @relation(fields: [createdById], references: [id], onDelete: Restrict)
-  groups    Group[]
-
-  @@index([status, name], map: "courses_status_name_idx")
-  @@map("courses")
-}
-
+/// A class of students with its instructors. The school teaches one course (Driving Theory),
+/// so groups stand on their own: there is no course record above them.
 model Group {
   id          String      @id @default(uuid(7)) @db.Uuid
-  courseId    String      @map("course_id") @db.Uuid
   name        String      @db.VarChar(120)
   description String?     @db.VarChar(2000)
   status      GroupStatus @default(ACTIVE)
@@ -402,14 +395,13 @@ model Group {
   createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  course        Course                 @relation(fields: [courseId], references: [id], onDelete: Restrict)
   createdBy     User?                  @relation(fields: [createdById], references: [id], onDelete: Restrict)
   enrollments   Enrollment[]
   assignments   InstructorAssignment[]
   meetings      Meeting[]
   announcements Announcement[]
 
-  @@index([courseId, status], map: "groups_course_status_idx")
+  @@index([status, name], map: "groups_status_name_idx")
   @@map("groups")
 }
 
@@ -492,6 +484,9 @@ model Meeting {
   lockedAt                DateTime?     @map("locked_at") @db.Timestamptz(3)
   /// Server-derived LiveKit room name (Phase 10). Never chosen by a client.
   providerRoomName        String?       @unique(map: "meetings_provider_room_name_uq") @map("provider_room_name") @db.VarChar(100)
+  /// When the attendance summaries were last worked out (plan.md Phase 11). Null: not yet, so
+  /// the attendance sweep finalises the class once it has ended.
+  attendanceCalculatedAt  DateTime?     @map("attendance_calculated_at") @db.Timestamptz(3)
   createdById             String        @map("created_by_id") @db.Uuid
   createdAt               DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt               DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -521,6 +516,12 @@ model MeetingAccessCode {
   meetingId        String                    @map("meeting_id") @db.Uuid
   /// HMAC-SHA256(JOIN_CODE_HASH_SECRET, meetingId + code), hex. Never logged or returned.
   codeHash         String                    @map("code_hash") @db.Char(64)
+  /// Keyed hash of the code alone, to find a class by its code (ADR-007 amendment). Null for codes
+  /// made before Phase 13.
+  lookupHash       String?                   @map("lookup_hash") @db.Char(64)
+  /// The code, encrypted for this meeting (AES-256-GCM), so its hosts can see and share it again.
+  /// Cleared when the code is replaced or revoked.
+  codeCipher       String?                   @map("code_cipher") @db.VarChar(80)
   /// Null: valid until the meeting ends or is cancelled.
   expiresAt        DateTime?                 @map("expires_at") @db.Timestamptz(3)
   /// Null: unlimited uses by eligible students.
@@ -539,6 +540,8 @@ model MeetingAccessCode {
   @@unique([meetingId, codeHash], map: "meeting_access_codes_meeting_hash_uq")
   /// One active code per meeting (plan.md A2, ADR-007).
   @@unique([meetingId], map: "meeting_access_codes_one_active_uq", where: raw("revoked_at IS NULL"))
+  /// A code finds exactly one class while it is active.
+  @@unique([lookupHash], map: "meeting_access_codes_active_lookup_uq", where: raw("revoked_at IS NULL"))
   @@map("meeting_access_codes")
 }
 
@@ -615,6 +618,8 @@ model AttendanceSession {
 
   @@index([meetingId, userId], map: "attendance_meeting_user_idx")
   @@index([meetingId], map: "attendance_sessions_open_idx", where: raw("left_at IS NULL"))
+  /// One interval per LiveKit connection: a repeated or late "joined" event can't open a second.
+  @@unique([providerParticipantSid], map: "attendance_sessions_participant_sid_uq", where: raw("provider_participant_sid IS NOT NULL"))
   @@map("attendance_sessions")
 }
 

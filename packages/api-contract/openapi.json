@@ -112,6 +112,7 @@
           "ACCOUNT_DEACTIVATED",
           "FORBIDDEN",
           "NOT_FOUND",
+          "JOIN_CODE_UNKNOWN",
           "ROUTE_NOT_FOUND",
           "ORIGIN_NOT_ALLOWED",
           "CONFLICT",
@@ -127,7 +128,7 @@
           "SERVICE_UNAVAILABLE",
           "INTERNAL_ERROR"
         ],
-        "description": "- `VALIDATION_ERROR` (400): A field is missing or invalid; see details.\n- `MALFORMED_JSON` (400): The request body is not valid JSON.\n- `PAYLOAD_TOO_LARGE` (413): The request body is over the size limit.\n- `UNSUPPORTED_MEDIA_TYPE` (415): Unsupported body encoding or charset.\n- `PHONE_INVALID` (400): Not a valid phone number. UK numbers can omit +44; others need their country code.\n- `OTP_INVALID` (400): The code is wrong. details.attemptsRemaining says how many tries are left.\n- `OTP_EXPIRED` (400): The code has expired, was already used, or a newer code replaced it.\n- `OTP_ATTEMPTS_EXCEEDED` (400): Too many wrong codes. Request a new code.\n- `UNAUTHENTICATED` (401): No access token was sent.\n- `TOKEN_INVALID` (401): The access token is malformed or forged.\n- `TOKEN_EXPIRED` (401): The access token has expired; refresh the session and retry once.\n- `SESSION_REVOKED` (401): The session was signed out, revoked by an admin or ended for security. Sign in again.\n- `SESSION_EXPIRED` (401): The session has expired. Sign in again.\n- `ACCOUNT_PENDING_APPROVAL` (403): The account is waiting for an admin to approve it.\n- `ACCOUNT_REJECTED` (403): The registration was rejected.\n- `ACCOUNT_SUSPENDED` (403): The account is suspended by an admin.\n- `ACCOUNT_DEACTIVATED` (403): The account is deactivated.\n- `FORBIDDEN` (403): Signed in, but not allowed to do this.\n- `NOT_FOUND` (404): The resource does not exist, or the caller is not allowed to know it exists.\n- `ROUTE_NOT_FOUND` (404): No endpoint at this path.\n- `ORIGIN_NOT_ALLOWED` (403): The browser origin is not on the allowlist.\n- `CONFLICT` (409): The request conflicts with the current state.\n- `ACTIVE_SESSION_EXISTS` (409): The account is already signed in on another device. Only an admin can sign it out (plan.md D4).\n- `ALREADY_EXISTS` (409): A record with the same unique value exists.\n- `UNPROCESSABLE` (422): The request is valid but cannot be applied.\n- `INVALID_STATE_TRANSITION` (422): The resource is not in a state that allows this action. details.from and details.to name the states for account status changes.\n- `SELF_ACTION_NOT_ALLOWED` (422): Admins can't suspend or deactivate their own account, remove their own admin role, or revoke the session they are using. Another admin must do it (or sign out instead).\n- `FILE_INVALID` (422): The uploaded file is missing, not the declared size, or not an accepted image type.\n- `ERASE_NOT_ALLOWED` (422): Personal data can only be erased from a deactivated or rejected account, and never from the caller's own.\n- `LAST_ADMIN` (422): The platform must keep at least one active admin.\n- `RATE_LIMITED` (429): Too many requests. Wait for the number of seconds in Retry-After.\n- `SERVICE_UNAVAILABLE` (503): A dependency is temporarily unavailable. Retry shortly.\n- `INTERNAL_ERROR` (500): Unexpected server error. Quote the requestId."
+        "description": "- `VALIDATION_ERROR` (400): A field is missing or invalid; see details.\n- `MALFORMED_JSON` (400): The request body is not valid JSON.\n- `PAYLOAD_TOO_LARGE` (413): The request body is over the size limit.\n- `UNSUPPORTED_MEDIA_TYPE` (415): Unsupported body encoding or charset.\n- `PHONE_INVALID` (400): Not a valid phone number. UK numbers can omit +44; others need their country code.\n- `OTP_INVALID` (400): The code is wrong. details.attemptsRemaining says how many tries are left.\n- `OTP_EXPIRED` (400): The code has expired, was already used, or a newer code replaced it.\n- `OTP_ATTEMPTS_EXCEEDED` (400): Too many wrong codes. Request a new code.\n- `UNAUTHENTICATED` (401): No access token was sent.\n- `TOKEN_INVALID` (401): The access token is malformed or forged.\n- `TOKEN_EXPIRED` (401): The access token has expired; refresh the session and retry once.\n- `SESSION_REVOKED` (401): The session was signed out, revoked by an admin or ended for security. Sign in again.\n- `SESSION_EXPIRED` (401): The session has expired. Sign in again.\n- `ACCOUNT_PENDING_APPROVAL` (403): The account is waiting for an admin to approve it.\n- `ACCOUNT_REJECTED` (403): The registration was rejected.\n- `ACCOUNT_SUSPENDED` (403): The account is suspended by an admin.\n- `ACCOUNT_DEACTIVATED` (403): The account is deactivated.\n- `FORBIDDEN` (403): Signed in, but not allowed to do this.\n- `NOT_FOUND` (404): The resource does not exist, or the caller is not allowed to know it exists.\n- `JOIN_CODE_UNKNOWN` (404): No class uses this join code now: it is wrong, or was replaced or revoked. The answer is the same in every case.\n- `ROUTE_NOT_FOUND` (404): No endpoint at this path.\n- `ORIGIN_NOT_ALLOWED` (403): The browser origin is not on the allowlist.\n- `CONFLICT` (409): The request conflicts with the current state.\n- `ACTIVE_SESSION_EXISTS` (409): The account is already signed in somewhere else. details.signedInOn says where: APP (only an admin can sign it out, plan.md D4) or WEB (sign out there, or wait 30 minutes after closing the page).\n- `ALREADY_EXISTS` (409): A record with the same unique value exists.\n- `UNPROCESSABLE` (422): The request is valid but cannot be applied.\n- `INVALID_STATE_TRANSITION` (422): The resource is not in a state that allows this action. details.from and details.to name the states for account status changes.\n- `SELF_ACTION_NOT_ALLOWED` (422): Admins can't suspend or deactivate their own account, remove their own admin role, or revoke the session they are using. Another admin must do it (or sign out instead).\n- `FILE_INVALID` (422): The uploaded file is missing, not the declared size, or not an accepted image type.\n- `ERASE_NOT_ALLOWED` (422): Personal data can only be erased from a deactivated or rejected account, and never from the caller's own.\n- `LAST_ADMIN` (422): The platform must keep at least one active admin.\n- `RATE_LIMITED` (429): Too many requests. Wait for the number of seconds in Retry-After.\n- `SERVICE_UNAVAILABLE` (503): A dependency is temporarily unavailable. Retry shortly.\n- `INTERNAL_ERROR` (500): Unexpected server error. Quote the requestId."
       },
       "OtpChallenge": {
         "type": "object",
@@ -448,6 +449,84 @@
         ],
         "additionalProperties": false
       },
+      "WebSignIn": {
+        "type": "object",
+        "properties": {
+          "newAccount": {
+            "type": "boolean",
+            "description": "True when this sign-in registered the number."
+          },
+          "accessToken": {
+            "type": "string",
+            "description": "JWT. Keep it in page memory only."
+          },
+          "accessTokenExpiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-08T10:15:00.000Z"
+          },
+          "me": {
+            "$ref": "#/components/schemas/Me"
+          }
+        },
+        "required": [
+          "newAccount",
+          "accessToken",
+          "accessTokenExpiresAt",
+          "me"
+        ]
+      },
+      "WebVerifyRequest": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^\\d{6}$",
+            "example": "123456"
+          },
+          "browser": {
+            "type": "string",
+            "maxLength": 100,
+            "example": "Chrome"
+          },
+          "system": {
+            "type": "string",
+            "maxLength": 50,
+            "example": "Windows"
+          }
+        },
+        "required": [
+          "challengeId",
+          "code"
+        ],
+        "additionalProperties": false
+      },
+      "WebSession": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string",
+            "description": "JWT. Keep it in page memory only."
+          },
+          "accessTokenExpiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-08T10:15:00.000Z"
+          },
+          "me": {
+            "$ref": "#/components/schemas/Me"
+          }
+        },
+        "required": [
+          "accessToken",
+          "accessTokenExpiresAt",
+          "me"
+        ]
+      },
       "Profile": {
         "type": "object",
         "properties": {
@@ -698,6 +777,14 @@
             "format": "date-time",
             "example": "2026-12-08T10:15:00.000Z",
             "description": "When personal data was erased (UK GDPR). The name is null and the number is a placeholder starting +999."
+          },
+          "photoUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "description": "Signed link to the profile photo, valid for an hour. Null without one."
           }
         },
         "required": [
@@ -711,7 +798,8 @@
           "createdAt",
           "statusChangedAt",
           "lastSignedInAt",
-          "erasedAt"
+          "erasedAt",
+          "photoUrl"
         ]
       },
       "PageMeta": {
@@ -820,6 +908,14 @@
             "example": "2026-12-08T10:15:00.000Z",
             "description": "When personal data was erased (UK GDPR). The name is null and the number is a placeholder starting +999."
           },
+          "photoUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "description": "Signed link to the profile photo, valid for an hour. Null without one."
+          },
           "phoneVerifiedAt": {
             "type": [
               "string",
@@ -903,6 +999,7 @@
           "statusChangedAt",
           "lastSignedInAt",
           "erasedAt",
+          "photoUrl",
           "phoneVerifiedAt",
           "approvedAt",
           "approvedBy",
@@ -1280,138 +1377,6 @@
         "type": "object",
         "additionalProperties": {}
       },
-      "Course": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "status": {
-            "$ref": "#/components/schemas/CourseStatus"
-          },
-          "archivedAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time",
-            "example": "2026-12-08T10:15:00.000Z"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "example": "2026-12-08T10:15:00.000Z"
-          },
-          "activeGroupCount": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Active groups in the course that the caller can see."
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "description",
-          "status",
-          "archivedAt",
-          "createdAt",
-          "activeGroupCount"
-        ]
-      },
-      "CourseStatus": {
-        "type": "string",
-        "enum": [
-          "ACTIVE",
-          "ARCHIVED"
-        ]
-      },
-      "CreateCourse": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "example": "Car theory test"
-          },
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "maxLength": 2000,
-            "description": "Optional. An empty string or null clears it."
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "additionalProperties": false
-      },
-      "CourseDetail": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "status": {
-            "$ref": "#/components/schemas/CourseStatus"
-          },
-          "archivedAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time",
-            "example": "2026-12-08T10:15:00.000Z"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "example": "2026-12-08T10:15:00.000Z"
-          },
-          "activeGroupCount": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Active groups in the course that the caller can see."
-          },
-          "groups": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/GroupSummary"
-            },
-            "description": "Groups the caller can see, A to Z. Admins also get archived groups; others only active."
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "description",
-          "status",
-          "archivedAt",
-          "createdAt",
-          "activeGroupCount",
-          "groups"
-        ]
-      },
       "GroupSummary": {
         "type": "object",
         "properties": {
@@ -1429,7 +1394,7 @@
             ]
           },
           "status": {
-            "$ref": "#/components/schemas/CourseStatus"
+            "$ref": "#/components/schemas/GroupStatus"
           },
           "archivedAt": {
             "type": [
@@ -1444,26 +1409,6 @@
             "format": "date-time",
             "example": "2026-12-08T10:15:00.000Z"
           },
-          "course": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string",
-                "format": "uuid"
-              },
-              "name": {
-                "type": "string"
-              },
-              "status": {
-                "$ref": "#/components/schemas/CourseStatus"
-              }
-            },
-            "required": [
-              "id",
-              "name",
-              "status"
-            ]
-          },
           "studentCount": {
             "type": "integer",
             "minimum": 0,
@@ -1472,7 +1417,7 @@
           "instructors": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PersonRef"
+              "$ref": "#/components/schemas/Person"
             },
             "description": "Actively assigned instructors."
           }
@@ -1484,41 +1429,43 @@
           "status",
           "archivedAt",
           "createdAt",
-          "course",
           "studentCount",
           "instructors"
         ]
       },
-      "UpdateCourse": {
+      "GroupStatus": {
+        "type": "string",
+        "enum": [
+          "ACTIVE",
+          "ARCHIVED"
+        ]
+      },
+      "Person": {
         "type": "object",
         "properties": {
-          "name": {
-            "type": "string"
+          "id": {
+            "type": "string",
+            "format": "uuid"
           },
-          "description": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "photoUrl": {
             "type": [
               "string",
               "null"
             ],
-            "maxLength": 2000,
-            "description": "Optional. An empty string or null clears it."
-          }
-        },
-        "additionalProperties": false
-      },
-      "CourseActionResult": {
-        "type": "object",
-        "properties": {
-          "changed": {
-            "type": "boolean"
-          },
-          "course": {
-            "$ref": "#/components/schemas/Course"
+            "format": "uri",
+            "description": "Signed link to the profile photo, valid for an hour. Null without one."
           }
         },
         "required": [
-          "changed",
-          "course"
+          "id",
+          "name",
+          "photoUrl"
         ]
       },
       "GroupDetail": {
@@ -1538,7 +1485,7 @@
             ]
           },
           "status": {
-            "$ref": "#/components/schemas/CourseStatus"
+            "$ref": "#/components/schemas/GroupStatus"
           },
           "archivedAt": {
             "type": [
@@ -1553,26 +1500,6 @@
             "format": "date-time",
             "example": "2026-12-08T10:15:00.000Z"
           },
-          "course": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string",
-                "format": "uuid"
-              },
-              "name": {
-                "type": "string"
-              },
-              "status": {
-                "$ref": "#/components/schemas/CourseStatus"
-              }
-            },
-            "required": [
-              "id",
-              "name",
-              "status"
-            ]
-          },
           "studentCount": {
             "type": "integer",
             "minimum": 0,
@@ -1581,7 +1508,7 @@
           "instructors": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PersonRef"
+              "$ref": "#/components/schemas/Person"
             },
             "description": "Actively assigned instructors."
           },
@@ -1611,7 +1538,6 @@
           "status",
           "archivedAt",
           "createdAt",
-          "course",
           "studentCount",
           "instructors",
           "viewer"
@@ -1620,10 +1546,6 @@
       "CreateGroup": {
         "type": "object",
         "properties": {
-          "courseId": {
-            "type": "string",
-            "format": "uuid"
-          },
           "name": {
             "type": "string",
             "example": "Weekday evenings"
@@ -1638,7 +1560,6 @@
           }
         },
         "required": [
-          "courseId",
           "name"
         ],
         "additionalProperties": false
@@ -1659,6 +1580,27 @@
           }
         },
         "additionalProperties": false
+      },
+      "GroupArchiveResult": {
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          },
+          "group": {
+            "$ref": "#/components/schemas/GroupDetail"
+          },
+          "cancelledClasses": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Upcoming classes of the group that were cancelled with it."
+          }
+        },
+        "required": [
+          "changed",
+          "group",
+          "cancelledClasses"
+        ]
       },
       "GroupActionResult": {
         "type": "object",
@@ -1701,12 +1643,21 @@
                   "null"
                 ],
                 "description": "Admins only; null for instructors."
+              },
+              "photoUrl": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uri",
+                "description": "Signed link to the profile photo, valid for an hour. Null without one."
               }
             },
             "required": [
               "id",
               "name",
-              "phoneE164"
+              "phoneE164",
+              "photoUrl"
             ]
           },
           "status": {
@@ -1816,7 +1767,7 @@
             "format": "uuid"
           },
           "instructor": {
-            "$ref": "#/components/schemas/PersonRef"
+            "$ref": "#/components/schemas/Person"
           },
           "status": {
             "type": "string",
@@ -1950,28 +1901,11 @@
               },
               "name": {
                 "type": "string"
-              },
-              "course": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "name": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id",
-                  "name"
-                ]
               }
             },
             "required": [
               "id",
-              "name",
-              "course"
+              "name"
             ]
           },
           "host": {
@@ -2110,38 +2044,25 @@
               },
               "name": {
                 "type": "string"
-              },
-              "course": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "name": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id",
-                  "name"
-                ]
               }
             },
             "required": [
               "id",
-              "name",
-              "course"
+              "name"
             ]
           },
           "host": {
-            "$ref": "#/components/schemas/PersonRef"
+            "$ref": "#/components/schemas/Person"
           },
           "description": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "locked": {
+            "type": "boolean",
+            "description": "Live, and a host has stopped new joins."
           },
           "settings": {
             "type": "object",
@@ -2240,7 +2161,7 @@
             "properties": {
               "videoEnabled": {
                 "type": "boolean",
-                "description": "Off until Phase 10: the app hides \"Enter class\" while it is off."
+                "description": "Video classes are on (the platform setting, and LiveKit is configured). The app hides \"Enter class\" while it is off."
               }
             },
             "required": [
@@ -2266,6 +2187,7 @@
           "group",
           "host",
           "description",
+          "locked",
           "settings",
           "createdBy",
           "createdAt",
@@ -2279,8 +2201,17 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "Shown once. Only its hash is stored; rotate to get a new one.",
+            "description": "For the class’s hosts to share.",
             "example": "ABCD-EFGH"
+          },
+          "link": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "description": "Opens the app where it is installed, the join website otherwise. Null when the website isn’t set up.",
+            "example": "https://join.example.org/join/ABCD-EFGH"
           },
           "createdAt": {
             "type": "string",
@@ -2290,6 +2221,7 @@
         },
         "required": [
           "code",
+          "link",
           "createdAt"
         ]
       },
@@ -2415,6 +2347,46 @@
         },
         "additionalProperties": false
       },
+      "SharedJoinCode": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "description": "False: no code works. Make a new one."
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null when there is no active code, or it was made before codes could be shown again: make a new one to share it.",
+            "example": "ABCD-EFGH"
+          },
+          "link": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "description": "Opens the app where it is installed, the join website otherwise. Null when the website isn’t set up.",
+            "example": "https://join.example.org/join/ABCD-EFGH"
+          },
+          "createdAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "example": "2026-12-08T10:15:00.000Z"
+          }
+        },
+        "required": [
+          "active",
+          "code",
+          "link",
+          "createdAt"
+        ]
+      },
       "RevokedJoinCode": {
         "type": "object",
         "properties": {
@@ -2451,7 +2423,7 @@
           "active",
           "createdAt"
         ],
-        "description": "Never contains the code: it is shown once, when created or rotated."
+        "description": "Never contains the code. Hosts read it from GET …/join-code."
       },
       "JoinEligibility": {
         "type": "object",
@@ -2546,6 +2518,43 @@
               "screenShare"
             ],
             "description": "What the person may publish in the room, when eligible."
+          },
+          "connection": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "url": {
+                "type": "string",
+                "description": "The LiveKit server to connect to (wss://…)."
+              },
+              "token": {
+                "type": "string",
+                "description": "Short-lived room token. Its room, identity and permissions are set by the server."
+              },
+              "room": {
+                "type": "string"
+              },
+              "identity": {
+                "type": "string",
+                "example": "user:01936b2e-…"
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time",
+                "example": "2026-12-08T10:15:00.000Z",
+                "description": "Connect before this. An open connection outlives it; after a drop, call join again."
+              }
+            },
+            "required": [
+              "url",
+              "token",
+              "room",
+              "identity",
+              "expiresAt"
+            ],
+            "description": "How to enter the room. Null unless eligible, the class is live and video is on (features.videoEnabled). Hosts must start the class first."
           }
         },
         "required": [
@@ -2555,7 +2564,8 @@
           "role",
           "opensAt",
           "meeting",
-          "capabilities"
+          "capabilities",
+          "connection"
         ]
       },
       "JoinDenialReason": {
@@ -2575,7 +2585,23 @@
           "MEETING_FULL",
           null
         ],
-        "description": "MEETING_CANCELLED / MEETING_ENDED: the class is over or off. MEETING_LOCKED: no new joins. CODE_REQUIRED / CODE_INVALID: no code, or the code is wrong, replaced, revoked or for another class. NOT_ENROLLED: not in the class group. BANNED: removed from this class. NOT_OPEN_YET: opens 15 minutes before the start (see opensAt). MEETING_FULL: at capacity."
+        "description": "MEETING_CANCELLED / MEETING_ENDED: the class is over or off. MEETING_LOCKED: no new joins. CODE_REQUIRED / CODE_INVALID: no code, or the code is wrong, replaced, revoked or for another class. NOT_ENROLLED: not in the class group. BANNED: removed from this class. NOT_OPEN_YET: opens 15 minutes before the start (see opensAt), or as soon as a host starts it. MEETING_FULL: at capacity."
+      },
+      "JoinByCode": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "The join code, or the last part of a class link. Any case, dash optional.",
+            "example": "ABCD-EFGH"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "additionalProperties": false
       },
       "JoinMeeting": {
         "type": "object",
@@ -3147,6 +3173,576 @@
           }
         },
         "additionalProperties": false
+      },
+      "MeetingControls": {
+        "type": "object",
+        "properties": {
+          "locked": {
+            "type": "boolean"
+          },
+          "restricted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ParticipantControls"
+            },
+            "description": "Only the students a host has blocked from something or removed for good."
+          }
+        },
+        "required": [
+          "locked",
+          "restricted"
+        ]
+      },
+      "ParticipantControls": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "banned": {
+            "type": "boolean",
+            "description": "Removed and can’t come back into this class."
+          },
+          "blocked": {
+            "type": "object",
+            "properties": {
+              "mic": {
+                "type": "boolean"
+              },
+              "camera": {
+                "type": "boolean"
+              },
+              "screenShare": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "mic",
+              "camera",
+              "screenShare"
+            ],
+            "description": "What a host has blocked for them."
+          },
+          "capabilities": {
+            "type": "object",
+            "properties": {
+              "mic": {
+                "type": "boolean"
+              },
+              "camera": {
+                "type": "boolean"
+              },
+              "screenShare": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "mic",
+              "camera",
+              "screenShare"
+            ],
+            "description": "What they may use now: the class’s settings, less their blocks."
+          }
+        },
+        "required": [
+          "user",
+          "banned",
+          "blocked",
+          "capabilities"
+        ]
+      },
+      "MuteAllResult": {
+        "type": "object",
+        "properties": {
+          "muted": {
+            "type": "integer",
+            "description": "How many microphones were on."
+          }
+        },
+        "required": [
+          "muted"
+        ]
+      },
+      "ModerationResult": {
+        "type": "object",
+        "properties": {
+          "participant": {
+            "$ref": "#/components/schemas/ParticipantControls"
+          },
+          "inRoom": {
+            "type": "boolean",
+            "description": "False: they weren’t in the class at the time."
+          }
+        },
+        "required": [
+          "participant",
+          "inRoom"
+        ]
+      },
+      "MuteParticipant": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/MediaSource"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MediaSource": {
+        "type": "string",
+        "enum": [
+          "MICROPHONE",
+          "CAMERA",
+          "SCREEN_SHARE"
+        ],
+        "default": "MICROPHONE"
+      },
+      "ParticipantPermissionsChange": {
+        "type": "object",
+        "properties": {
+          "mic": {
+            "type": "boolean"
+          },
+          "camera": {
+            "type": "boolean"
+          },
+          "screenShare": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "description": "false blocks it for this student for the rest of the class, even if they leave and come back. true removes the block; what the class allows students still applies."
+      },
+      "RemoveParticipant": {
+        "type": "object",
+        "properties": {
+          "ban": {
+            "type": "boolean",
+            "default": false,
+            "description": "true: they can’t come back into this class."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Kept in the activity log. The student doesn’t see it."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AttendanceHistory": {
+        "type": "object",
+        "properties": {
+          "student": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "totals": {
+            "type": "object",
+            "properties": {
+              "classes": {
+                "type": "integer"
+              },
+              "present": {
+                "type": "integer"
+              },
+              "absent": {
+                "type": "integer"
+              },
+              "pending": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "classes",
+              "present",
+              "absent",
+              "pending"
+            ],
+            "description": "Over every class, not only this page."
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttendanceRecord"
+            }
+          }
+        },
+        "required": [
+          "student",
+          "totals",
+          "records"
+        ]
+      },
+      "AttendanceRecord": {
+        "type": "object",
+        "properties": {
+          "meeting": {
+            "$ref": "#/components/schemas/MeetingSummary"
+          },
+          "result": {
+            "$ref": "#/components/schemas/AttendanceResult"
+          },
+          "percentage": {
+            "type": "number",
+            "description": "0–100, two decimal places.",
+            "example": 87.5
+          },
+          "attendedSeconds": {
+            "type": "integer"
+          },
+          "needsReview": {
+            "type": "boolean",
+            "description": "Some of the record is uncertain, so it isn’t counted until an admin checks it."
+          },
+          "meetingSeconds": {
+            "type": "integer"
+          },
+          "thresholdPercent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "meeting",
+          "result",
+          "percentage",
+          "attendedSeconds",
+          "needsReview",
+          "meetingSeconds",
+          "thresholdPercent"
+        ]
+      },
+      "AttendanceResult": {
+        "type": "string",
+        "enum": [
+          "PRESENT",
+          "ABSENT",
+          "PENDING"
+        ],
+        "description": "PENDING: the class isn’t finished, no minimum percentage is set, or the record needs an admin to check it (needsReview)."
+      },
+      "AttendanceMeeting": {
+        "type": "object",
+        "properties": {
+          "meeting": {
+            "$ref": "#/components/schemas/MeetingSummary"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AttendanceState"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/AttendanceTotals"
+          }
+        },
+        "required": [
+          "meeting",
+          "state",
+          "totals"
+        ]
+      },
+      "AttendanceState": {
+        "type": "string",
+        "enum": [
+          "NOT_STARTED",
+          "LIVE",
+          "CALCULATING",
+          "READY"
+        ],
+        "description": "NOT_STARTED: nothing recorded (also cancelled classes). LIVE: figures so far. CALCULATING: the class just ended; results follow in a few minutes. READY: final, until a correction."
+      },
+      "AttendanceTotals": {
+        "type": "object",
+        "properties": {
+          "students": {
+            "type": "integer"
+          },
+          "present": {
+            "type": "integer"
+          },
+          "absent": {
+            "type": "integer"
+          },
+          "pending": {
+            "type": "integer"
+          },
+          "needsReview": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "students",
+          "present",
+          "absent",
+          "pending",
+          "needsReview"
+        ]
+      },
+      "MeetingAttendance": {
+        "type": "object",
+        "properties": {
+          "meeting": {
+            "$ref": "#/components/schemas/MeetingSummary"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AttendanceState"
+          },
+          "thresholdPercent": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The minimum percentage used. Null: none is set yet."
+          },
+          "meetingSeconds": {
+            "type": "integer",
+            "description": "How long the class was live."
+          },
+          "totals": {
+            "$ref": "#/components/schemas/AttendanceTotals"
+          },
+          "students": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudentAttendance"
+            }
+          }
+        },
+        "required": [
+          "meeting",
+          "state",
+          "thresholdPercent",
+          "meetingSeconds",
+          "totals",
+          "students"
+        ]
+      },
+      "StudentAttendance": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "result": {
+            "$ref": "#/components/schemas/AttendanceResult"
+          },
+          "percentage": {
+            "type": "number",
+            "description": "0–100, two decimal places.",
+            "example": 87.5
+          },
+          "attendedSeconds": {
+            "type": "integer"
+          },
+          "needsReview": {
+            "type": "boolean",
+            "description": "Some of the record is uncertain, so it isn’t counted until an admin checks it."
+          },
+          "inClassNow": {
+            "type": "boolean"
+          },
+          "firstJoinedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "example": "2026-12-08T10:15:00.000Z"
+          },
+          "lastLeftAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "example": "2026-12-08T10:15:00.000Z",
+            "description": "Null while they are in the class."
+          },
+          "connections": {
+            "type": "integer",
+            "description": "How many times they joined."
+          }
+        },
+        "required": [
+          "user",
+          "result",
+          "percentage",
+          "attendedSeconds",
+          "needsReview",
+          "inClassNow",
+          "firstJoinedAt",
+          "lastLeftAt",
+          "connections"
+        ]
+      },
+      "PersonAttendance": {
+        "type": "object",
+        "properties": {
+          "meeting": {
+            "$ref": "#/components/schemas/MeetingSummary"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AttendanceState"
+          },
+          "thresholdPercent": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The minimum percentage used. Null: none is set yet."
+          },
+          "meetingSeconds": {
+            "type": "integer",
+            "description": "How long the class was live."
+          },
+          "student": {
+            "$ref": "#/components/schemas/StudentAttendance"
+          },
+          "intervals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttendanceInterval"
+            }
+          },
+          "canCorrect": {
+            "type": "boolean",
+            "description": "Admins, once the class has ended."
+          }
+        },
+        "required": [
+          "meeting",
+          "state",
+          "thresholdPercent",
+          "meetingSeconds",
+          "student",
+          "intervals",
+          "canCorrect"
+        ]
+      },
+      "AttendanceInterval": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "joinedAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-08T10:15:00.000Z"
+          },
+          "leftAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "example": "2026-12-08T10:15:00.000Z"
+          },
+          "needsReview": {
+            "type": "boolean"
+          },
+          "correction": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string"
+              },
+              "by": {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time",
+                "example": "2026-12-08T10:15:00.000Z"
+              }
+            },
+            "required": [
+              "reason",
+              "by",
+              "at"
+            ],
+            "description": "Set when an admin entered or changed this time."
+          }
+        },
+        "required": [
+          "id",
+          "joinedAt",
+          "leftAt",
+          "needsReview",
+          "correction"
+        ]
+      },
+      "AddAttendance": {
+        "type": "object",
+        "properties": {
+          "meetingId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "joinedAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-08T10:15:00.000Z",
+            "description": "When they joined."
+          },
+          "leftAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-08T10:15:00.000Z",
+            "description": "When they left. The same as joinedAt means no time is counted."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500,
+            "description": "Kept with the record and in the activity log."
+          }
+        },
+        "required": [
+          "meetingId",
+          "userId",
+          "joinedAt",
+          "leftAt",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "CorrectAttendance": {
+        "type": "object",
+        "properties": {
+          "joinedAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-08T10:15:00.000Z",
+            "description": "When they joined."
+          },
+          "leftAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-08T10:15:00.000Z",
+            "description": "When they left. The same as joinedAt means no time is counted."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500,
+            "description": "Kept with the record and in the activity log."
+          }
+        },
+        "required": [
+          "joinedAt",
+          "leftAt",
+          "reason"
+        ],
+        "additionalProperties": false
       }
     },
     "parameters": {}
@@ -3314,7 +3910,7 @@
           "Auth"
         ],
         "summary": "Check the code and sign in (or register)",
-        "description": "A new number is registered as a student waiting for approval and gets a STATUS_ONLY session. An active account gets a FULL session, unless it is already signed in on another device (409 ACTIVE_SESSION_EXISTS; only an admin can end that session). Rejected, suspended and deactivated accounts get no session.",
+        "description": "A new number is registered as a student waiting for approval and gets a STATUS_ONLY session. An active account gets a FULL session, unless it is already signed in on another device (409 ACTIVE_SESSION_EXISTS; only an admin can end that session) or on the join website within the last 30 minutes (details.signedInOn says which). Rejected, suspended and deactivated accounts get no session.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3596,6 +4192,63 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Delete my account (students and applicants)",
+        "description": "Signs the person out, removes them from any live class and their groups, and erases their name, number, photo, devices and notifications. Attendance stays against an anonymous record. Can't be undone; the number can register again as a new account. Works with a STATUS_ONLY session.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Not signed in, or the session has ended. Codes: UNAUTHENTICATED, TOKEN_INVALID, TOKEN_EXPIRED, SESSION_REVOKED, SESSION_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "An instructor or admin account: the school closes it. Codes: ERASE_NOT_ALLOWED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; wait for Retry-After seconds. Codes: RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/auth/registration-status": {
@@ -3741,6 +4394,205 @@
           },
           "429": {
             "description": "Too many requests; wait for Retry-After seconds. Codes: RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/web/verify": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Website: check the code and sign in (or register)",
+        "description": "Only for the join website: needs its exact Origin and the header `X-Musa-Web: 1`. The same rules as /auth/otp/verify. The 14-day refresh token is set as an HttpOnly, Secure, SameSite=Strict cookie and never appears in the answer.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebVerifyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in; sets the session cookie",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/WebSignIn"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Wrong, expired or used code. Codes: OTP_INVALID, OTP_EXPIRED, OTP_ATTEMPTS_EXCEEDED, VALIDATION_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the website, or the account cannot sign in. Codes: ORIGIN_NOT_ALLOWED, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already signed in; details.signedInOn is APP or WEB. Codes: ACTIVE_SESSION_EXISTS.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; wait for Retry-After seconds. Codes: RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/web/refresh": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Website: a new access token for the session cookie",
+        "description": "Only for the join website: needs its exact Origin and the header `X-Musa-Web: 1`. The cookie is not rotated, so several tabs can call this. Call it on page load and every few minutes while the page is open: after 30 minutes without it, signing in elsewhere replaces this session.",
+        "responses": {
+          "200": {
+            "description": "A new access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/WebSession"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No cookie, or the session has ended (the cookie is cleared). Codes: UNAUTHENTICATED, SESSION_REVOKED, SESSION_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the website, or the account is blocked. Codes: ORIGIN_NOT_ALLOWED, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; wait for Retry-After seconds. Codes: RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/web/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Website: sign out and clear the cookie",
+        "description": "Only for the join website: needs its exact Origin and the header `X-Musa-Web: 1`. Works without an access token. Safe to call twice.",
+        "responses": {
+          "204": {
+            "description": "Signed out"
+          },
+          "403": {
+            "description": "Not called from the join website. Codes: ORIGIN_NOT_ALLOWED.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6400,7 +7252,7 @@
           "Admin"
         ],
         "summary": "Export everything held about a person",
-        "description": "A subject access request: account, roles, enrolments, assignments, classes hosted, devices, sessions, notifications, activity and security events, as JSON. Tokens, code hashes and hashed IP addresses are not included. Writes a user.data_exported audit row.",
+        "description": "A subject access request: account, roles, enrolments, assignments, classes hosted, attendance with join and leave times, class blocks and bans, devices, sessions, notifications, activity and security events, as JSON. Tokens, code hashes and hashed IP addresses are not included. Writes a user.data_exported audit row.",
         "security": [
           {
             "bearerAuth": []
@@ -6612,679 +7464,6 @@
         }
       }
     },
-    "/api/v1/courses": {
-      "get": {
-        "tags": [
-          "Courses"
-        ],
-        "summary": "List courses the caller can see",
-        "description": "Admins see every course (filter by status). Instructors and students see active courses that hold one of their groups.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1
-            },
-            "required": false,
-            "name": "page",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20
-            },
-            "required": false,
-            "name": "pageSize",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "enum": [
-                "ACTIVE",
-                "ARCHIVED",
-                "ALL"
-              ],
-              "default": "ACTIVE",
-              "description": "Archived records are listed for admins only; others always get ACTIVE."
-            },
-            "required": false,
-            "description": "Archived records are listed for admins only; others always get ACTIVE.",
-            "name": "status",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 100,
-              "description": "Part of the name, any case.",
-              "example": "theory"
-            },
-            "required": false,
-            "description": "Part of the name, any case.",
-            "name": "q",
-            "in": "query"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "A page of courses, A to Z",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Course"
-                      }
-                    },
-                    "meta": {
-                      "type": "object",
-                      "properties": {
-                        "requestId": {
-                          "type": "string"
-                        },
-                        "page": {
-                          "type": "integer"
-                        },
-                        "pageSize": {
-                          "type": "integer"
-                        },
-                        "total": {
-                          "type": "integer"
-                        },
-                        "totalPages": {
-                          "type": "integer"
-                        }
-                      },
-                      "required": [
-                        "requestId",
-                        "page",
-                        "pageSize",
-                        "total",
-                        "totalPages"
-                      ],
-                      "additionalProperties": {}
-                    }
-                  },
-                  "required": [
-                    "data",
-                    "meta"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid parameter or body. Codes: VALIDATION_ERROR.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not signed in, or the session has ended. Codes: UNAUTHENTICATED, TOKEN_INVALID, TOKEN_EXPIRED, SESSION_REVOKED, SESSION_EXPIRED.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not allowed, or the account is not active. Codes: FORBIDDEN, ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests. Codes: RATE_LIMITED.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Unexpected server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "Courses"
-        ],
-        "summary": "Create a course (admin)",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateCourse"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "The new course",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/Course"
-                    },
-                    "meta": {
-                      "$ref": "#/components/schemas/ResponseMeta"
-                    }
-                  },
-                  "required": [
-                    "data",
-                    "meta"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid parameter or body. Codes: VALIDATION_ERROR.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not signed in, or the session has ended. Codes: UNAUTHENTICATED, TOKEN_INVALID, TOKEN_EXPIRED, SESSION_REVOKED, SESSION_EXPIRED.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not allowed, or the account is not active. Codes: FORBIDDEN, ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests. Codes: RATE_LIMITED.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Unexpected server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/courses/{courseId}": {
-      "get": {
-        "tags": [
-          "Courses"
-        ],
-        "summary": "A course and the groups the caller can see",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": true,
-            "name": "courseId",
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The course",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/CourseDetail"
-                    },
-                    "meta": {
-                      "$ref": "#/components/schemas/ResponseMeta"
-                    }
-                  },
-                  "required": [
-                    "data",
-                    "meta"
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not signed in, or the session has ended. Codes: UNAUTHENTICATED, TOKEN_INVALID, TOKEN_EXPIRED, SESSION_REVOKED, SESSION_EXPIRED.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not allowed, or the account is not active. Codes: FORBIDDEN, ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No such course, or the caller can't see it. Codes: NOT_FOUND.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests. Codes: RATE_LIMITED.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Unexpected server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "Courses"
-        ],
-        "summary": "Rename or describe a course (admin)",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": true,
-            "name": "courseId",
-            "in": "path"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateCourse"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The course",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/Course"
-                    },
-                    "meta": {
-                      "$ref": "#/components/schemas/ResponseMeta"
-                    }
-                  },
-                  "required": [
-                    "data",
-                    "meta"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid parameter or body. Codes: VALIDATION_ERROR.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not signed in, or the session has ended. Codes: UNAUTHENTICATED, TOKEN_INVALID, TOKEN_EXPIRED, SESSION_REVOKED, SESSION_EXPIRED.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not allowed, or the account is not active. Codes: FORBIDDEN, ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No such course, or the caller can't see it. Codes: NOT_FOUND.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests. Codes: RATE_LIMITED.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Unexpected server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/courses/{courseId}/archive": {
-      "post": {
-        "tags": [
-          "Courses"
-        ],
-        "summary": "Archive a course and its groups (admin)",
-        "description": "Archives the course and every active group in it. Nothing is deleted: enrolments and assignments are kept. Repeating it changes nothing (changed: false).",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": true,
-            "name": "courseId",
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The course",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/CourseActionResult"
-                    },
-                    "meta": {
-                      "$ref": "#/components/schemas/ResponseMeta"
-                    }
-                  },
-                  "required": [
-                    "data",
-                    "meta"
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not signed in, or the session has ended. Codes: UNAUTHENTICATED, TOKEN_INVALID, TOKEN_EXPIRED, SESSION_REVOKED, SESSION_EXPIRED.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not allowed, or the account is not active. Codes: FORBIDDEN, ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No such course, or the caller can't see it. Codes: NOT_FOUND.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests. Codes: RATE_LIMITED.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Unexpected server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/courses/{courseId}/restore": {
-      "post": {
-        "tags": [
-          "Courses"
-        ],
-        "summary": "Restore an archived course (admin)",
-        "description": "Restores the course only. Restore its groups one by one as needed.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": true,
-            "name": "courseId",
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The course",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/CourseActionResult"
-                    },
-                    "meta": {
-                      "$ref": "#/components/schemas/ResponseMeta"
-                    }
-                  },
-                  "required": [
-                    "data",
-                    "meta"
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not signed in, or the session has ended. Codes: UNAUTHENTICATED, TOKEN_INVALID, TOKEN_EXPIRED, SESSION_REVOKED, SESSION_EXPIRED.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not allowed, or the account is not active. Codes: FORBIDDEN, ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No such course, or the caller can't see it. Codes: NOT_FOUND.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests. Codes: RATE_LIMITED.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Unexpected server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/groups": {
       "get": {
         "tags": [
@@ -7346,15 +7525,6 @@
             "required": false,
             "description": "Part of the name, any case.",
             "name": "q",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": false,
-            "name": "courseId",
             "in": "query"
           },
           {
@@ -7487,7 +7657,7 @@
         "tags": [
           "Groups"
         ],
-        "summary": "Create a group in a course (admin)",
+        "summary": "Create a group (admin)",
         "security": [
           {
             "bearerAuth": []
@@ -7547,26 +7717,6 @@
           },
           "403": {
             "description": "Not allowed, or the account is not active. Codes: FORBIDDEN, ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No such course, or the caller can't see it. Codes: NOT_FOUND.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The course or group is archived. Codes: INVALID_STATE_TRANSITION.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7817,7 +7967,7 @@
           "Groups"
         ],
         "summary": "Archive a group (admin)",
-        "description": "Students and instructors stop seeing the group at once. Enrolments and assignments are kept, so restoring it brings everyone back.",
+        "description": "Students and instructors stop seeing the group at once. Its scheduled classes are cancelled (restoring the group does not bring them back). Enrolments and assignments are kept, so restoring it brings everyone back. Refused while one of its classes is live.",
         "security": [
           {
             "bearerAuth": []
@@ -7843,7 +7993,7 @@
                   "type": "object",
                   "properties": {
                     "data": {
-                      "$ref": "#/components/schemas/GroupActionResult"
+                      "$ref": "#/components/schemas/GroupArchiveResult"
                     },
                     "meta": {
                       "$ref": "#/components/schemas/ResponseMeta"
@@ -7879,6 +8029,16 @@
           },
           "404": {
             "description": "No such group, or the caller can't see it. Codes: NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A class in the group is live. Codes: INVALID_STATE_TRANSITION.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7977,16 +8137,6 @@
           },
           "404": {
             "description": "No such group, or the caller can't see it. Codes: NOT_FOUND.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The course or group is archived. Codes: INVALID_STATE_TRANSITION.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8686,7 +8836,7 @@
           "Users"
         ],
         "summary": "The student’s groups",
-        "description": "Active groups in active courses the student is enrolled in.",
+        "description": "Active groups the student is enrolled in.",
         "security": [
           {
             "bearerAuth": []
@@ -9053,7 +9203,7 @@
           "Meetings"
         ],
         "summary": "Create a class (instructor for their groups, or admin)",
-        "description": "SCHEDULED needs startsAtLocal (London time). INSTANT starts now and is created LIVE. A join code is made with the class and returned once, in joinCode.code.",
+        "description": "SCHEDULED needs startsAtLocal (London time). INSTANT starts now and is created LIVE. A join code and link are made with the class and returned in joinCode.",
         "security": [
           {
             "bearerAuth": []
@@ -9732,13 +9882,122 @@
         }
       }
     },
+    "/api/v1/meetings/{meetingId}/join-code": {
+      "get": {
+        "tags": [
+          "Meetings"
+        ],
+        "summary": "The join code and link to share (its hosts)",
+        "description": "Scheduled and live classes only. Never cached.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "meetingId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The code and link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SharedJoinCode"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has ended. Codes: UNAUTHENTICATED, TOKEN_INVALID, TOKEN_EXPIRED, SESSION_REVOKED, SESSION_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed, or the account is not active. Codes: FORBIDDEN, ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such class, or the caller can’t see it. Codes: NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The class is not in a state that allows this. Codes: INVALID_STATE_TRANSITION, UNPROCESSABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Codes: RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/meetings/{meetingId}/join-codes": {
       "post": {
         "tags": [
           "Meetings"
         ],
         "summary": "Make a new join code (its hosts)",
-        "description": "Replaces the current code at once (ADR-007). The new code is returned once; only its hash is stored.",
+        "description": "Replaces the current code at once (ADR-007): the old code and its link stop working.",
         "security": [
           {
             "bearerAuth": []
@@ -9950,13 +10209,120 @@
         }
       }
     },
+    "/api/v1/meetings/join-by-code": {
+      "post": {
+        "tags": [
+          "Meetings"
+        ],
+        "summary": "Join with only a code or link",
+        "description": "Finds the class the code belongs to, then answers exactly like POST …/{meetingId}/join. A code that matches no class is one generic 404, and repeated wrong codes are limited.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JoinByCode"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/JoinEligibility"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameter or body. Codes: VALIDATION_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has ended. Codes: UNAUTHENTICATED, TOKEN_INVALID, TOKEN_EXPIRED, SESSION_REVOKED, SESSION_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed, or the account is not active. Codes: FORBIDDEN, ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No class uses this code now. Codes: JOIN_CODE_UNKNOWN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Codes: RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/meetings/{meetingId}/join": {
       "post": {
         "tags": [
           "Meetings"
         ],
-        "summary": "Check whether the caller can join (no video yet)",
-        "description": "Runs every access rule (AUTHORIZATION §7): the class state, the join code, enrolment or access, bans, the join window and capacity. A \"no\" is 200 with eligible false and a reason. Phase 10 adds the video token to an eligible answer.",
+        "summary": "Join a class: check access and get the room token",
+        "description": "Runs every access rule (AUTHORIZATION §7): the class state, the join code, enrolment or access, bans, the join window and capacity. A \"no\" is 200 with eligible false and a reason. An eligible answer for a live class, with video on, carries `connection`: the LiveKit URL and a 10-minute room token whose room, identity and permissions the server chose. Call it again to reconnect after a drop.",
         "security": [
           {
             "bearerAuth": []
@@ -11335,7 +11701,7 @@
           "Platform settings"
         ],
         "summary": "Change platform settings",
-        "description": "Send only what changes. Each change is audited. Changing the reminder times moves the reminders of upcoming classes. videoEnabled can’t be turned on until video exists.",
+        "description": "Send only what changes. Each change is audited. Changing the reminder times moves the reminders of upcoming classes. videoEnabled can’t be turned on while LiveKit isn’t configured (videoAvailable).",
         "security": [
           {
             "bearerAuth": []
@@ -11405,6 +11771,1936 @@
           },
           "422": {
             "description": "Not possible yet (video). Codes: UNPROCESSABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Codes: RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{meetingId}/controls": {
+      "get": {
+        "tags": [
+          "Host controls"
+        ],
+        "summary": "The lock, and students with something blocked",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "meetingId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The controls in force",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MeetingControls"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has ended. Codes: UNAUTHENTICATED, TOKEN_INVALID, TOKEN_EXPIRED, SESSION_REVOKED, SESSION_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed, or the account is not active. Codes: FORBIDDEN, ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the caller can’t see it. Codes: NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Codes: RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{meetingId}/lock": {
+      "post": {
+        "tags": [
+          "Host controls"
+        ],
+        "summary": "Stop anyone else joining a live class",
+        "description": "People already in the class stay. Hosts can always join. Repeating it is fine.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "meetingId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The class",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MeetingDetail"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has ended. Codes: UNAUTHENTICATED, TOKEN_INVALID, TOKEN_EXPIRED, SESSION_REVOKED, SESSION_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed, or the account is not active. Codes: FORBIDDEN, ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the caller can’t see it. Codes: NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The class isn’t live, the person isn’t in it now, or they are a host. Codes: INVALID_STATE_TRANSITION, UNPROCESSABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Codes: RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{meetingId}/unlock": {
+      "post": {
+        "tags": [
+          "Host controls"
+        ],
+        "summary": "Let people join again",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "meetingId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The class",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MeetingDetail"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has ended. Codes: UNAUTHENTICATED, TOKEN_INVALID, TOKEN_EXPIRED, SESSION_REVOKED, SESSION_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed, or the account is not active. Codes: FORBIDDEN, ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the caller can’t see it. Codes: NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The class isn’t live, the person isn’t in it now, or they are a host. Codes: INVALID_STATE_TRANSITION, UNPROCESSABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Codes: RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{meetingId}/mute-all": {
+      "post": {
+        "tags": [
+          "Host controls"
+        ],
+        "summary": "Turn off every student’s microphone",
+        "description": "Students can turn their own back on. Hosts are left alone.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "meetingId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "How many were on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MuteAllResult"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has ended. Codes: UNAUTHENTICATED, TOKEN_INVALID, TOKEN_EXPIRED, SESSION_REVOKED, SESSION_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed, or the account is not active. Codes: FORBIDDEN, ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the caller can’t see it. Codes: NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The class isn’t live, the person isn’t in it now, or they are a host. Codes: INVALID_STATE_TRANSITION, UNPROCESSABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Codes: RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The video service didn’t answer; trying again is safe. Codes: SERVICE_UNAVAILABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{meetingId}/participants/{userId}/mute": {
+      "post": {
+        "tags": [
+          "Host controls"
+        ],
+        "summary": "Turn off a student’s microphone, camera or screen share",
+        "description": "They can turn it back on. To stop that, change their permissions.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "meetingId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "userId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MuteParticipant"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The student",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ModerationResult"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameter or body. Codes: VALIDATION_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has ended. Codes: UNAUTHENTICATED, TOKEN_INVALID, TOKEN_EXPIRED, SESSION_REVOKED, SESSION_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed, or the account is not active. Codes: FORBIDDEN, ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the caller can’t see it. Codes: NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The class isn’t live, the person isn’t in it now, or they are a host. Codes: INVALID_STATE_TRANSITION, UNPROCESSABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Codes: RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The video service didn’t answer; trying again is safe. Codes: SERVICE_UNAVAILABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{meetingId}/participants/{userId}/permissions": {
+      "patch": {
+        "tags": [
+          "Host controls"
+        ],
+        "summary": "Block or allow a student’s microphone, camera or screen share",
+        "description": "Applies at once and for the rest of the class, including if they leave and come back. What the class allows all students is changed with PATCH /meetings/{meetingId}.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "meetingId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "userId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ParticipantPermissionsChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The student",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ModerationResult"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameter or body. Codes: VALIDATION_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has ended. Codes: UNAUTHENTICATED, TOKEN_INVALID, TOKEN_EXPIRED, SESSION_REVOKED, SESSION_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed, or the account is not active. Codes: FORBIDDEN, ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the caller can’t see it. Codes: NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The class isn’t live, the person isn’t in it now, or they are a host. Codes: INVALID_STATE_TRANSITION, UNPROCESSABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Codes: RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The video service didn’t answer; trying again is safe. Codes: SERVICE_UNAVAILABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{meetingId}/participants/{userId}/remove": {
+      "post": {
+        "tags": [
+          "Host controls"
+        ],
+        "summary": "Remove a student from a live class",
+        "description": "Without `ban` they can join again. With it, every later join to this class is refused (BANNED) until a host allows them back.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "meetingId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "userId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveParticipant"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The student",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ModerationResult"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameter or body. Codes: VALIDATION_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has ended. Codes: UNAUTHENTICATED, TOKEN_INVALID, TOKEN_EXPIRED, SESSION_REVOKED, SESSION_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed, or the account is not active. Codes: FORBIDDEN, ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the caller can’t see it. Codes: NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The class isn’t live, the person isn’t in it now, or they are a host. Codes: INVALID_STATE_TRANSITION, UNPROCESSABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Codes: RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The video service didn’t answer; trying again is safe. Codes: SERVICE_UNAVAILABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{meetingId}/participants/{userId}/unban": {
+      "post": {
+        "tags": [
+          "Host controls"
+        ],
+        "summary": "Let a removed student join again",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "meetingId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "userId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The student",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ParticipantControls"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has ended. Codes: UNAUTHENTICATED, TOKEN_INVALID, TOKEN_EXPIRED, SESSION_REVOKED, SESSION_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed, or the account is not active. Codes: FORBIDDEN, ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the caller can’t see it. Codes: NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The class isn’t live, the person isn’t in it now, or they are a host. Codes: INVALID_STATE_TRANSITION, UNPROCESSABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Codes: RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/me/attendance": {
+      "get": {
+        "tags": [
+          "Attendance"
+        ],
+        "summary": "My attendance, newest class first",
+        "description": "Finished classes only. `data.totals` covers every class, not only this page.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "required": false,
+            "name": "pageSize",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "My results",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AttendanceHistory"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "page": {
+                          "type": "integer"
+                        },
+                        "pageSize": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalPages": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "requestId",
+                        "page",
+                        "pageSize",
+                        "total",
+                        "totalPages"
+                      ],
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameter or body. Codes: VALIDATION_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has ended. Codes: UNAUTHENTICATED, TOKEN_INVALID, TOKEN_EXPIRED, SESSION_REVOKED, SESSION_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed, or the account is not active. Codes: FORBIDDEN, ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Codes: RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/attendance/meetings": {
+      "get": {
+        "tags": [
+          "Attendance"
+        ],
+        "summary": "Live and finished classes with their totals",
+        "description": "Admins see every class; instructors the classes of the groups they teach.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "required": false,
+            "name": "pageSize",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "groupId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "true: only classes with a record an admin needs to check."
+            },
+            "required": false,
+            "description": "true: only classes with a record an admin needs to check.",
+            "name": "needsReview",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "Part of the title, any case."
+            },
+            "required": false,
+            "description": "Part of the title, any case.",
+            "name": "q",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of classes, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AttendanceMeeting"
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "page": {
+                          "type": "integer"
+                        },
+                        "pageSize": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalPages": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "requestId",
+                        "page",
+                        "pageSize",
+                        "total",
+                        "totalPages"
+                      ],
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameter or body. Codes: VALIDATION_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has ended. Codes: UNAUTHENTICATED, TOKEN_INVALID, TOKEN_EXPIRED, SESSION_REVOKED, SESSION_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed, or the account is not active. Codes: FORBIDDEN, ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Codes: RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/attendance/students/{userId}": {
+      "get": {
+        "tags": [
+          "Attendance"
+        ],
+        "summary": "A student’s attendance",
+        "description": "Instructors get only the classes of the groups they teach.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "userId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "required": false,
+            "name": "pageSize",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Their results",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AttendanceHistory"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "page": {
+                          "type": "integer"
+                        },
+                        "pageSize": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalPages": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "requestId",
+                        "page",
+                        "pageSize",
+                        "total",
+                        "totalPages"
+                      ],
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameter or body. Codes: VALIDATION_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has ended. Codes: UNAUTHENTICATED, TOKEN_INVALID, TOKEN_EXPIRED, SESSION_REVOKED, SESSION_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed, or the account is not active. Codes: FORBIDDEN, ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the caller can’t see it. Codes: NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Codes: RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{meetingId}/attendance": {
+      "get": {
+        "tags": [
+          "Attendance"
+        ],
+        "summary": "Attendance for a class (its hosts)",
+        "description": "Every student who was in the group while the class ran, including those who never joined. While the class is live, the figures so far.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "meetingId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The attendance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MeetingAttendance"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has ended. Codes: UNAUTHENTICATED, TOKEN_INVALID, TOKEN_EXPIRED, SESSION_REVOKED, SESSION_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed, or the account is not active. Codes: FORBIDDEN, ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the caller can’t see it. Codes: NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Codes: RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{meetingId}/attendance/{userId}": {
+      "get": {
+        "tags": [
+          "Attendance"
+        ],
+        "summary": "One student in a class, with each time they joined and left",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "meetingId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "userId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Their attendance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PersonAttendance"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has ended. Codes: UNAUTHENTICATED, TOKEN_INVALID, TOKEN_EXPIRED, SESSION_REVOKED, SESSION_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed, or the account is not active. Codes: FORBIDDEN, ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the caller can’t see it. Codes: NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Codes: RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/attendance": {
+      "post": {
+        "tags": [
+          "Attendance"
+        ],
+        "summary": "Add a time that wasn’t recorded (admin)",
+        "description": "After the class has ended. Cut to when the class was live; works the result out again and is kept in the activity log with the reason.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddAttendance"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The student",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PersonAttendance"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameter or body. Codes: VALIDATION_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has ended. Codes: UNAUTHENTICATED, TOKEN_INVALID, TOKEN_EXPIRED, SESSION_REVOKED, SESSION_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed, or the account is not active. Codes: FORBIDDEN, ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the caller can’t see it. Codes: NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "They already have a recorded time then. Codes: CONFLICT.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The class hasn’t ended, or the person isn’t on its attendance. Codes: INVALID_STATE_TRANSITION, UNPROCESSABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Codes: RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/attendance/{attendanceId}/correction": {
+      "post": {
+        "tags": [
+          "Attendance"
+        ],
+        "summary": "Correct a recorded time (admin)",
+        "description": "After the class has ended. The same joinedAt and leftAt means the time isn’t counted. Works the result out again; the before and after go in the activity log with the reason.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "attendanceId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectAttendance"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The student",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PersonAttendance"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameter or body. Codes: VALIDATION_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has ended. Codes: UNAUTHENTICATED, TOKEN_INVALID, TOKEN_EXPIRED, SESSION_REVOKED, SESSION_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed, or the account is not active. Codes: FORBIDDEN, ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the caller can’t see it. Codes: NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "They already have a recorded time then. Codes: CONFLICT.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The class hasn’t ended, or the person isn’t on its attendance. Codes: INVALID_STATE_TRANSITION, UNPROCESSABLE.",
             "content": {
               "application/json": {
                 "schema": {

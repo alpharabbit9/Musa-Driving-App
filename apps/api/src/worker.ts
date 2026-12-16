@@ -18,6 +18,9 @@ import {
   createOutboxProcessor,
 } from './jobs/notifications.processor.js';
 import { createSystemProcessor, SystemJob } from './jobs/system.processor.js';
+import { LiveKitRooms } from './infrastructure/livekit/livekit.js';
+import { AttendanceJob } from './modules/attendance/attendance-reconciliation.js';
+import { RoomGuard } from './modules/meetings/room-guard.js';
 import { MeetingJob } from './modules/meetings/meeting-lifecycle.js';
 import { Notifier } from './modules/notifications/notifier.js';
 import { BullMqPushQueue } from './modules/notifications/push-sender.js';
@@ -29,7 +32,8 @@ import { registerGracefulShutdown } from './shared/lifecycle/shutdown.js';
  * (ADR-001, BACKGROUND_JOBS.md §6). It never polls the database in a tight loop (plan.md §3.3).
  *
  * Queues:
- * - `system`: schedules and housekeeping (heartbeat, meeting safety net, outbox sweep, cleanup).
+ * - `system`: schedules and housekeeping (heartbeat, meeting safety net, attendance clean-up,
+ *   outbox sweep, cleanup).
  * - `outbox`: one job per outbox event, turned into notifications and reminder jobs.
  * - `notifications`: push sends and class reminders.
  */
@@ -63,6 +67,7 @@ async function main(): Promise<void> {
   await every('meetings-end-overdue', 60 * 60_000, MeetingJob.END_OVERDUE_SWEEP);
   // Lost outbox events, pushes and reminders (plan.md §3.3: 15 minutes, not a tight loop).
   await every('outbox-sweep', 15 * 60_000, SystemJob.OUTBOX_SWEEP);
+  await every('attendance-reconcile', 2 * 60_000, AttendanceJob.RECONCILE);
   await every('cleanup', 24 * 60 * 60_000, SystemJob.CLEANUP);
   // Cron times are UTC. 02:15 is quiet in both the UK and Bangladesh (08:15 there).
   const cron = (name: string, pattern: string, jobName: string) =>
@@ -81,6 +86,17 @@ async function main(): Promise<void> {
   } else {
     await systemQueue.removeJobScheduler('neon-usage');
   }
+
+  // LiveKit (Phase 10–11): closing rooms of classes ended automatically, and the attendance
+  // clean-up job asking who is still in a room.
+  const rooms =
+    env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET
+      ? new LiveKitRooms({
+          url: env.LIVEKIT_URL,
+          apiKey: env.LIVEKIT_API_KEY,
+          apiSecret: env.LIVEKIT_API_SECRET,
+        })
+      : null;
 
   const push = createPushProvider(env, logger);
   if (push.name === 'none') {
@@ -101,7 +117,19 @@ async function main(): Promise<void> {
       QueueName.SYSTEM,
       createSystemProcessor({
         logger,
-        meetings: { db, logger, now, graceMinutes: env.MEETING_AUTO_END_GRACE_MINUTES },
+        meetings: {
+          db,
+          logger,
+          now,
+          graceMinutes: env.MEETING_AUTO_END_GRACE_MINUTES,
+          ...(rooms ? { rooms } : {}),
+        },
+        attendance: {
+          db,
+          logger,
+          now,
+          ...(rooms ? { rooms, guard: new RoomGuard({ db, logger, rooms, now }) } : {}),
+        },
         sweep: { ...reminders, publisher: new BullMqOutboxPublisher(outboxQueue), pushQueue },
         files,
         ...(env.BACKUP_ENABLED
@@ -156,6 +184,7 @@ async function main(): Promise<void> {
       push: push.name,
       files: files.name,
       backups: env.BACKUP_ENABLED,
+      liveKit: Boolean(env.LIVEKIT_URL),
       neonCheck: Boolean(env.NEON_API_KEY),
       sentry: reporter.enabled,
     },

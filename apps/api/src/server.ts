@@ -62,18 +62,29 @@ async function main(): Promise<void> {
         docs: env.API_DOCS_ENABLED,
         sms: services.sms.name,
         photos: services.photos.available,
+        website: services.webOrigin ?? 'off',
         sentry: errorReporter.enabled,
       },
       'API listening',
     );
   });
 
+  // Caddy keeps idle connections to us for 2 minutes and reuses them. Node's default is to close
+  // them after 5 seconds, and a request sent at that moment is lost (a 502 for the app), so let
+  // the proxy be the one that closes first.
+  server.keepAliveTimeout = 125_000;
+
   registerGracefulShutdown(logger, [
     {
       name: 'http',
       run: () =>
         new Promise<void>((resolve, reject) => {
+          // Connections still answering a request go idle afterwards; close those too.
+          const idle = setInterval(() => {
+            server.closeIdleConnections();
+          }, 250);
           server.close((err) => {
+            clearInterval(idle);
             if (err) reject(err);
             else resolve();
           });

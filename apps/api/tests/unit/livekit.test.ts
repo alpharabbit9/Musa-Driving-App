@@ -1,13 +1,12 @@
 import { createHash } from 'node:crypto';
-import { AccessToken, TokenVerifier, WebhookEvent } from 'livekit-server-sdk';
+import { AccessToken, TokenVerifier } from 'livekit-server-sdk';
 import { describe, expect, it } from 'vitest';
 import { loadEnv } from '../../src/config/env.js';
 import {
   createSpikeToken,
   LiveKitWebhookVerifier,
-  summariseWebhook,
-  WebhookInbox,
   WebhookRejectedError,
+  isRoomGone,
 } from '../../src/infrastructure/livekit/livekit.js';
 
 /** plan.md Phase 9: server-derived grants and signed-webhook verification. */
@@ -138,26 +137,6 @@ describe('webhook verification', () => {
   });
 });
 
-describe('webhook inbox', () => {
-  const summary = (id: string) =>
-    summariseWebhook(new WebhookEvent({ id, event: 'room_started', createdAt: 1n }), NOW);
-
-  it('drops a duplicate event id', () => {
-    const inbox = new WebhookInbox();
-    expect(inbox.record(summary('A'))).toBe(true);
-    expect(inbox.record(summary('A'))).toBe(false);
-    expect(inbox.list()).toHaveLength(1);
-  });
-
-  it('keeps only the newest events, newest first', () => {
-    const inbox = new WebhookInbox(2);
-    inbox.record(summary('A'));
-    inbox.record(summary('B'));
-    inbox.record(summary('C'));
-    expect(inbox.list().map((s) => s.id)).toEqual(['C', 'B']);
-  });
-});
-
 describe('LiveKit environment rules', () => {
   const base = {
     DATABASE_URL: 'postgresql://u:p@localhost:5433/db',
@@ -205,5 +184,25 @@ describe('LiveKit environment rules', () => {
         LIVEKIT_API_SECRET: 'a_long_enough_secret_value_1234',
       }),
     ).toThrow(/not allowed in production/);
+  });
+});
+
+describe('room close', () => {
+  it('treats LiveKit Cloud’s “room does not exist” answer as already closed', () => {
+    // As LiveKit Cloud's TwirpError arrives (checked against a real project).
+    const cloud = Object.assign(new Error('requested room does not exist'), {
+      status: 404,
+      code: 'not_found',
+    });
+    expect(isRoomGone(cloud)).toBe(true);
+    expect(isRoomGone({ code: 'not_found' })).toBe(true);
+    expect(isRoomGone(new Error('twirp error: not found'))).toBe(true);
+  });
+
+  it('keeps every other failure', () => {
+    expect(isRoomGone(new Error('connect ECONNREFUSED'))).toBe(false);
+    expect(isRoomGone({ status: 401, code: 'unauthenticated' })).toBe(false);
+    expect(isRoomGone(null)).toBe(false);
+    expect(isRoomGone('not found')).toBe(false);
   });
 });

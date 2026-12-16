@@ -5,6 +5,14 @@ import {
   withTransaction,
   type Tx,
 } from '../../infrastructure/database/transaction.js';
+import {
+  createClassToken,
+  identityForUser,
+  roomNameForMeeting,
+  type LiveKitConfig,
+  type RoomControl,
+  type RoomModeration,
+} from '../../infrastructure/livekit/livekit.js';
 import type { AppLogger } from '../../infrastructure/logger/logger.js';
 import { OutboxEventType, type OutboxWriter } from '../../infrastructure/outbox/outbox.js';
 import type { RateLimiter } from '../../infrastructure/rate-limit/rate-limiter.js';
@@ -21,6 +29,7 @@ import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  RateLimitedError,
   UnprocessableError,
   ValidationError,
 } from '../../shared/errors/app-error.js';
@@ -37,8 +46,14 @@ import {
   toLocalDateTime,
 } from '../../shared/time/zoned-time.js';
 import {
+  activeRestrictions,
+  applyStudentCapabilities,
+  studentCapabilities,
+} from './class-students.js';
+import {
   formatJoinCode,
   generateJoinCode,
+  joinLink,
   normalizeJoinCode,
   type JoinCodeHasher,
 } from './join-code.js';
@@ -64,9 +79,12 @@ import {
   type MeetingRow,
   type MeetingSummaryView,
 } from './meetings.views.js';
+import { PHOTO_LIMITS, type ProfilePhotoService } from '../users/profile-photo.service.js';
 
 /**
- * Meetings, scheduling, join codes and join eligibility (plan.md Phase 6; no video yet).
+ * Meetings, scheduling, join codes, join eligibility (plan.md Phase 6) and the video room
+ * (Phase 10: an eligible join to a live class gets a LiveKit token; starting a class opens its
+ * room, ending it closes the room and disconnects everyone).
  *
  * Scope (meetings.policy.ts): a meeting belongs to one group. Admins manage every meeting; an
  * instructor manages the meetings of the groups they are actively assigned to; students see the
@@ -76,9 +94,10 @@ import {
  * States: SCHEDULED → LIVE → ENDED, and SCHEDULED → CANCELLED. Instant meetings are created
  * LIVE. Anything else is 422 INVALID_STATE_TRANSITION with `details.from` / `details.to`.
  *
- * Join codes (ADR-007, proposed defaults until the product owner confirms A2): one active code
- * per meeting, made with the meeting and shown once. The meeting's managers can rotate it;
- * only admins can revoke it. Only its HMAC is stored.
+ * Join codes (ADR-007): one active code per meeting, made with the meeting. Its managers can see,
+ * share and rotate it; only admins can revoke it. A code also finds its class on its own, so a
+ * link or a typed code is enough to ask to join (Phase 13). It never lets anyone in by itself:
+ * every way in ends in `checkJoin`.
  */
 
 export interface MeetingsActor {
@@ -99,14 +118,51 @@ export interface MeetingsDeps {
   limiter: RateLimiter;
   securityEvents: Pick<SecurityEventWriter, 'record'>;
   hasher: JoinCodeHasher;
-  settings: { timeZone: string; autoEndGraceMinutes: number };
+  settings: {
+    timeZone: string;
+    autoEndGraceMinutes: number;
+    /** The join website's address. Without it, codes have no link. */
+    webBaseUrl?: string | undefined;
+  };
   scope?: ScopeLookup;
   now?: () => Date;
+  /** Absent when LiveKit isn't configured: no class can be entered, whatever the setting. */
+  video?: MeetingVideo;
+  /** Adds photo links for the host and for people in the room. Absent without file storage. */
+  photos?: Pick<ProfilePhotoService, 'attach' | 'readUrl'>;
+}
+
+export interface MeetingVideo {
+  config: LiveKitConfig;
+  rooms: RoomControl & RoomModeration;
+}
+
+/** How long a room token is valid for connecting (A6). A reconnect asks for a new one. */
+export const CLASS_TOKEN_TTL_SECONDS = 10 * 60;
+/** Room places on top of the class capacity, for hosts and admins dropping in. */
+const ROOM_HOST_PLACES = 10;
+
+export interface RoomConnection {
+  url: string;
+  token: string;
+  room: string;
+  identity: string;
+  expiresAt: Date;
 }
 
 export interface IssuedJoinCode {
   code: string;
+  /** Null when the website isn't set up (WEB_BASE_URL). */
+  link: string | null;
   createdAt: Date;
+}
+
+/** What hosts share. `code` is null when there is none, or it was made before Phase 13. */
+export interface SharedJoinCode {
+  active: boolean;
+  code: string | null;
+  link: string | null;
+  createdAt: Date | null;
 }
 
 export interface JoinEligibility {
@@ -124,6 +180,8 @@ export interface JoinEligibility {
     startsAtLocal: string;
   };
   capabilities: { mic: boolean; camera: boolean; screenShare: boolean } | null;
+  /** How to enter the room: only when eligible, the class is live and video is on. */
+  connection: RoomConnection | null;
 }
 
 /** Students can enter from this long before the start (Phase 10 puts them in the room). */
@@ -145,6 +203,7 @@ const DENIAL_MESSAGES: Record<JoinDenialReason, string> = {
 };
 
 const ONE_ACTIVE_CODE = 'meeting_access_codes_one_active_uq';
+const ONE_CLASS_PER_CODE = 'meeting_access_codes_active_lookup_uq';
 
 export class MeetingsService {
   private readonly now: () => Date;
@@ -259,7 +318,14 @@ export class MeetingsService {
           actorId: actor.userId,
         },
       });
-      if (instant) this.afterCommitScheduleAutoEnd(ctx, meeting.id, endsAt);
+      if (instant) {
+        await tx.meeting.update({
+          where: { id: meeting.id },
+          data: { providerRoomName: roomNameForMeeting(meeting.id) },
+        });
+        this.afterCommitScheduleAutoEnd(ctx, meeting.id, endsAt);
+        ctx.afterCommit(() => this.openRoom(meeting.id));
+      }
       return { id: meeting.id, joinCode: code };
     });
 
@@ -273,7 +339,7 @@ export class MeetingsService {
     changes: UpdateMeetingBody,
     actor: MeetingsActor,
   ): Promise<MeetingDetailView> {
-    await this.managedMeeting(auth, meetingId);
+    await this.requireManaged(auth, meetingId);
     const now = this.now();
 
     await withTransaction(this.deps, async (tx, ctx) => {
@@ -364,6 +430,9 @@ export class MeetingsService {
       if (status === 'LIVE' && 'endsAt' in diff.after) {
         this.afterCommitScheduleAutoEnd(ctx, meetingId, endsAt);
       }
+      if (status === 'LIVE' && changedKeys.some((key) => key.startsWith('allowStudent'))) {
+        ctx.afterCommit(() => this.applyStudentSettings(meetingId));
+      }
     });
     return this.getMeeting(auth, meetingId);
   }
@@ -375,7 +444,7 @@ export class MeetingsService {
     meetingId: string,
     actor: MeetingsActor,
   ): Promise<MeetingDetailView> {
-    await this.managedMeeting(auth, meetingId);
+    await this.requireManaged(auth, meetingId);
     const now = this.now();
     await withTransaction(this.deps, async (tx, ctx) => {
       const status = await lockMeeting(tx, meetingId);
@@ -400,13 +469,14 @@ export class MeetingsService {
       }
       await tx.meeting.update({
         where: { id: meetingId },
-        data: { status: 'LIVE', startedAt: now },
+        data: { status: 'LIVE', startedAt: now, providerRoomName: roomNameForMeeting(meetingId) },
       });
       await audit(tx, actor, AuditAction.MEETING_STARTED, AuditTarget.MEETING, meetingId, {
         before: { status: 'SCHEDULED' },
         after: { status: 'LIVE' },
       });
       this.afterCommitScheduleAutoEnd(ctx, meetingId, meeting.endsAt);
+      ctx.afterCommit(() => this.openRoom(meetingId));
     });
     return this.getMeeting(auth, meetingId);
   }
@@ -416,10 +486,11 @@ export class MeetingsService {
     meetingId: string,
     actor: MeetingsActor,
   ): Promise<MeetingDetailView> {
-    await this.managedMeeting(auth, meetingId);
-    await withTransaction(this.deps, async (tx) => {
+    await this.requireManaged(auth, meetingId);
+    await withTransaction(this.deps, async (tx, ctx) => {
       const status = await lockMeeting(tx, meetingId);
       assertTransition(status, 'ENDED');
+      ctx.afterCommit(() => this.closeRoom(meetingId));
       await tx.meeting.update({
         where: { id: meetingId },
         data: { status: 'ENDED', endedAt: this.now() },
@@ -438,7 +509,7 @@ export class MeetingsService {
     reason: string | undefined,
     actor: MeetingsActor,
   ): Promise<MeetingDetailView> {
-    const row = await this.managedMeeting(auth, meetingId);
+    const row = await this.requireManaged(auth, meetingId);
     await withTransaction(this.deps, async (tx, ctx) => {
       const status = await lockMeeting(tx, meetingId);
       assertTransition(status, 'CANCELLED');
@@ -468,20 +539,42 @@ export class MeetingsService {
 
   // Join codes ------------------------------------------------------------------------------
 
-  /** Replaces the active code (if any) with a new one, returned once. */
+  /** The current code and link, for the people who run the class. */
+  async getJoinCode(auth: AuthContext, meetingId: string): Promise<SharedJoinCode> {
+    const row = await this.requireManaged(auth, meetingId);
+    assertOpenForCodes(row.status);
+    const active = await this.deps.db.meetingAccessCode.findFirst({
+      where: { meetingId, revokedAt: null },
+      select: { codeCipher: true, createdAt: true },
+    });
+    const code = active?.codeCipher ? this.deps.hasher.unseal(meetingId, active.codeCipher) : null;
+    return {
+      active: active !== null,
+      code: code ? formatJoinCode(code) : null,
+      link: code ? joinLink(this.deps.settings.webBaseUrl, code) : null,
+      createdAt: active?.createdAt ?? null,
+    };
+  }
+
+  /** Replaces the active code (if any) with a new one. The old link stops working too. */
   async rotateJoinCode(
     auth: AuthContext,
     meetingId: string,
     actor: MeetingsActor,
   ): Promise<IssuedJoinCode> {
-    await this.managedMeeting(auth, meetingId);
+    await this.requireManaged(auth, meetingId);
     return withTransaction(this.deps, async (tx) => {
       const status = await lockMeeting(tx, meetingId);
       assertOpenForCodes(status);
       const now = this.now();
       const revoked = await tx.meetingAccessCode.updateMany({
         where: { meetingId, revokedAt: null },
-        data: { revokedAt: now, revocationReason: 'ROTATED', revokedById: actor.userId },
+        data: {
+          revokedAt: now,
+          revocationReason: 'ROTATED',
+          revokedById: actor.userId,
+          codeCipher: null,
+        },
       });
       const issued = await this.issueCode(tx, meetingId, actor, now);
       await audit(tx, actor, AuditAction.JOIN_CODE_ROTATED, AuditTarget.MEETING, meetingId, {
@@ -503,7 +596,12 @@ export class MeetingsService {
       await lockMeeting(tx, meetingId);
       const revoked = await tx.meetingAccessCode.updateMany({
         where: { meetingId, revokedAt: null },
-        data: { revokedAt: this.now(), revocationReason: 'REVOKED', revokedById: actor.userId },
+        data: {
+          revokedAt: this.now(),
+          revocationReason: 'REVOKED',
+          revokedById: actor.userId,
+          codeCipher: null,
+        },
       });
       if (revoked.count === 0) return false;
       await audit(tx, actor, AuditAction.JOIN_CODE_REVOKED, AuditTarget.MEETING, meetingId, {});
@@ -513,6 +611,33 @@ export class MeetingsService {
   }
 
   // Join eligibility (AUTHORIZATION §7) -------------------------------------------------------
+
+  /**
+   * Joining with only a code or link: finds the class, then asks `checkJoin` like any other way
+   * in. An unknown, replaced or revoked code gets one generic answer that says nothing about
+   * which classes exist, and wrong guesses are limited per person and per network.
+   */
+  async joinByCode(
+    auth: AuthContext,
+    rawCode: string,
+    context: JoinContext,
+  ): Promise<JoinEligibility> {
+    const code = normalizeJoinCode(rawCode);
+    const found = code
+      ? await this.deps.db.meetingAccessCode.findFirst({
+          where: { lookupHash: this.deps.hasher.lookupHash(code), revokedAt: null },
+          select: { meetingId: true },
+        })
+      : null;
+    if (!code || !found) {
+      await this.recordWrongGuess(auth, context);
+      throw new NotFoundError(
+        'That code doesn’t match a class. Check it with your instructor: it may have been changed.',
+        ErrorCode.JOIN_CODE_UNKNOWN,
+      );
+    }
+    return this.checkJoin(auth, found.meetingId, code, context);
+  }
 
   /**
    * Steps 1–2 (session, ACTIVE account) are done by `protect`. This runs 3–8: load the meeting,
@@ -551,14 +676,18 @@ export class MeetingsService {
       opensAt: reason === 'NOT_OPEN_YET' ? opensAt : null,
       meeting,
       capabilities: null,
+      connection: null,
     });
 
     // 4. State and time.
     if (row.status === 'CANCELLED') return deny('MEETING_CANCELLED');
     if (row.status === 'ENDED' || now >= row.endsAt) return deny('MEETING_ENDED');
 
+    const settings = await readMeetingSettings(this.deps.db);
+
     // Hosts (admins and the group's assigned instructors) need no code (ADR-007).
     if (await canManageMeeting(auth, row, this.scope)) {
+      const capabilities = { mic: true, camera: true, screenShare: true };
       return {
         eligible: true,
         reason: null,
@@ -569,7 +698,8 @@ export class MeetingsService {
         role: 'HOST',
         opensAt: null,
         meeting,
-        capabilities: { mic: true, camera: true, screenShare: true },
+        capabilities,
+        connection: await this.connection(auth, row, 'HOST', capabilities, settings.videoEnabled),
       };
     }
 
@@ -583,7 +713,7 @@ export class MeetingsService {
     }
 
     // 6. Enrolment or explicit access, in a group that is still running.
-    const groupOpen = row.group.status === 'ACTIVE' && row.group.course.status === 'ACTIVE';
+    const groupOpen = row.group.status === 'ACTIVE';
     const enrolled =
       groupOpen &&
       hasRole(auth, 'STUDENT') &&
@@ -592,23 +722,14 @@ export class MeetingsService {
     if (!enrolled) return deny('NOT_ENROLLED');
 
     // 7. Restrictions.
-    const ban = await this.deps.db.meetingRestriction.findFirst({
-      where: {
-        meetingId,
-        userId: auth.userId,
-        type: 'BANNED',
-        liftedAt: null,
-        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-      },
-      select: { id: true },
-    });
-    if (ban) return deny('BANNED');
+    const restrictions =
+      (await activeRestrictions(this.deps.db, meetingId, now, auth.userId)).get(auth.userId) ?? [];
+    if (restrictions.includes('BANNED')) return deny('BANNED');
 
-    // The join window.
-    if (now < opensAt) return deny('NOT_OPEN_YET');
+    // The join window. Once the host has started the class (possibly early), it's open.
+    if (row.status !== 'LIVE' && now < opensAt) return deny('NOT_OPEN_YET');
 
     // 8. Capacity: people in the room now, other than the host and the caller (a rejoin).
-    const settings = await readMeetingSettings(this.deps.db);
     const capacity = row.capacity ?? settings.meetingCapacityDefault;
     const present = await this.deps.db.attendanceSession.findMany({
       where: {
@@ -621,6 +742,7 @@ export class MeetingsService {
     });
     if (present.length >= capacity) return deny('MEETING_FULL');
 
+    const capabilities = studentCapabilities(row, restrictions);
     return {
       eligible: true,
       reason: null,
@@ -631,11 +753,51 @@ export class MeetingsService {
       role: 'STUDENT',
       opensAt,
       meeting,
-      capabilities: {
-        mic: row.allowStudentMic,
-        camera: row.allowStudentCamera,
-        screenShare: row.allowStudentScreenShare,
-      },
+      capabilities,
+      connection: await this.connection(auth, row, 'STUDENT', capabilities, settings.videoEnabled),
+    };
+  }
+
+  /** The room token, for an eligible person in a live class while video is on. */
+  private async connection(
+    auth: AuthContext,
+    row: MeetingRow,
+    role: 'HOST' | 'STUDENT',
+    capabilities: { mic: boolean; camera: boolean; screenShare: boolean },
+    videoEnabled: boolean,
+  ): Promise<RoomConnection | null> {
+    const video = this.deps.video;
+    if (!video || !videoEnabled || row.status !== 'LIVE') return null;
+    const room = roomNameForMeeting(row.id);
+    // Classes started before Phase 10 have no room name yet.
+    await this.deps.db.meeting.updateMany({
+      where: { id: row.id, providerRoomName: null },
+      data: { providerRoomName: room },
+    });
+    const person = await this.deps.db.user.findUnique({
+      where: { id: auth.userId },
+      select: { name: true, profilePhoto: { select: { storageKey: true } } },
+    });
+    const identity = identityForUser(auth.userId);
+    const token = await createClassToken(video.config, {
+      identity,
+      name: person?.name?.trim() || 'Participant',
+      room,
+      role,
+      capabilities,
+      photoUrl:
+        (await this.deps.photos?.readUrl(
+          person?.profilePhoto?.storageKey,
+          PHOTO_LIMITS.roomUrlSeconds,
+        )) ?? null,
+      ttlSeconds: CLASS_TOKEN_TTL_SECONDS,
+    });
+    return {
+      url: video.config.url,
+      token,
+      room,
+      identity,
+      expiresAt: new Date(this.now().getTime() + CLASS_TOKEN_TTL_SECONDS * 1000),
     };
   }
 
@@ -675,29 +837,70 @@ export class MeetingsService {
     });
   }
 
+  /** Counts a code that matched no class. Past the limit: a security event, and 429. */
+  private async recordWrongGuess(auth: AuthContext, context: JoinContext): Promise<void> {
+    const decision = await this.deps.limiter.consume('join_code_guess', {
+      user: auth.userId,
+      ip: context.ip,
+    });
+    if (decision.allowed) return;
+    await this.deps.securityEvents.record(this.deps.db, {
+      type: SecurityEventType.JOIN_CODE_REPEATED_FAILURES,
+      severity: 'WARNING',
+      userId: auth.userId,
+      sessionId: auth.sessionId,
+      ip: context.ip,
+      ...(context.requestId ? { requestId: context.requestId } : {}),
+      metadata: { lookup: true },
+    });
+    throw new RateLimitedError(
+      decision.retryAfterSeconds,
+      'Too many wrong codes. Wait a few minutes, then check the code with your instructor.',
+    );
+  }
+
+  /** A code no active class uses. A clash is a 1 in 10^11 chance per class, but costs one read. */
+  private async freshCode(tx: Tx): Promise<{ code: string; lookupHash: string }> {
+    for (;;) {
+      const code = generateJoinCode();
+      const lookupHash = this.deps.hasher.lookupHash(code);
+      const taken = await tx.meetingAccessCode.findFirst({
+        where: { lookupHash, revokedAt: null },
+        select: { id: true },
+      });
+      if (!taken) return { code, lookupHash };
+    }
+  }
+
   private async issueCode(
     tx: Tx,
     meetingId: string,
     actor: MeetingsActor,
     now: Date,
   ): Promise<IssuedJoinCode> {
-    const code = generateJoinCode();
+    const { code, lookupHash } = await this.freshCode(tx);
     try {
       await tx.meetingAccessCode.create({
         data: {
           meetingId,
           codeHash: this.deps.hasher.hash(meetingId, code),
+          lookupHash,
+          codeCipher: this.deps.hasher.seal(meetingId, code),
           createdById: actor.userId,
           createdAt: now,
         },
       });
     } catch (err) {
-      if (isUniqueViolation(err, ONE_ACTIVE_CODE)) {
+      if (isUniqueViolation(err, ONE_ACTIVE_CODE) || isUniqueViolation(err, ONE_CLASS_PER_CODE)) {
         throw new ConflictError('Someone else changed the join code just now. Try again.');
       }
       throw err;
     }
-    return { code: formatJoinCode(code), createdAt: now };
+    return {
+      code: formatJoinCode(code),
+      link: joinLink(this.deps.settings.webBaseUrl, code),
+      createdAt: now,
+    };
   }
 
   /** Converts a London wall-clock start and checks it is in the allowed range. */
@@ -740,6 +943,58 @@ export class MeetingsService {
     return input.hostId;
   }
 
+  /**
+   * Opens the class's room with its limits. Best effort: if LiveKit doesn't answer, the first
+   * join opens it anyway (with LiveKit's defaults), so starting a class never fails on video.
+   */
+  private async openRoom(meetingId: string): Promise<void> {
+    const video = this.deps.video;
+    if (!video) return;
+    try {
+      const [row, settings] = await Promise.all([
+        this.deps.db.meeting.findUnique({ where: { id: meetingId }, select: { capacity: true } }),
+        readMeetingSettings(this.deps.db),
+      ]);
+      const capacity = row?.capacity ?? settings.meetingCapacityDefault;
+      await video.rooms.open(roomNameForMeeting(meetingId), {
+        maxParticipants: capacity + ROOM_HOST_PLACES,
+      });
+    } catch (err) {
+      this.deps.logger.warn({ err, meetingId }, 'Could not open the LiveKit room');
+    }
+  }
+
+  /**
+   * A live class changed what students may use: applies it to the students already in the room.
+   * Best effort, because the setting is saved and every later join follows it.
+   */
+  private async applyStudentSettings(meetingId: string): Promise<void> {
+    const video = this.deps.video;
+    if (!video) return;
+    try {
+      await applyStudentCapabilities(
+        { db: this.deps.db, rooms: video.rooms, now: this.now },
+        meetingId,
+      );
+    } catch (err) {
+      this.deps.logger.warn({ err, meetingId }, 'Could not apply class settings in the room');
+    }
+  }
+
+  /**
+   * Closes the room: everyone is disconnected. If LiveKit doesn't answer, the attendance
+   * clean-up job closes it on its next run.
+   */
+  private async closeRoom(meetingId: string): Promise<void> {
+    const video = this.deps.video;
+    if (!video) return;
+    try {
+      await video.rooms.close(roomNameForMeeting(meetingId));
+    } catch (err) {
+      this.deps.logger.warn({ err, meetingId }, 'Could not close the LiveKit room');
+    }
+  }
+
   private afterCommitScheduleAutoEnd(
     ctx: { afterCommit(hook: () => Promise<unknown> | undefined): void },
     meetingId: string,
@@ -758,8 +1013,11 @@ export class MeetingsService {
     return row;
   }
 
-  /** The meeting, if the caller manages it: 404 if they can't see it, 403 if they only see it. */
-  private async managedMeeting(auth: AuthContext, meetingId: string): Promise<MeetingRow> {
+  /**
+   * The meeting, if the caller manages it: 404 if they can't see it, 403 if they only see it.
+   * Also the gate for host controls and attendance (moderation.service.ts, attendance.service.ts).
+   */
+  async requireManaged(auth: AuthContext, meetingId: string): Promise<MeetingRow> {
     const row = await this.visibleMeeting(auth, meetingId);
     assertAllowed(await canManageMeeting(auth, row, this.scope));
     return row;
@@ -787,7 +1045,7 @@ export class MeetingsService {
       canManageMeeting(auth, row, this.scope),
       readMeetingSettings(this.deps.db),
     ]);
-    return toMeetingDetail(row, {
+    const view = toMeetingDetail(row, {
       timeZone: this.timeZone,
       defaultCapacity: settings.meetingCapacityDefault,
       joinCode: canManage ? await this.joinCodeStatus(row.id) : null,
@@ -797,8 +1055,10 @@ export class MeetingsService {
         canRevokeJoinCode: isAdmin(auth),
         joinsAsHost: canManage,
       },
-      videoEnabled: settings.videoEnabled,
+      videoEnabled: settings.videoEnabled && this.deps.video !== undefined,
     });
+    await this.deps.photos?.attach([view.host]);
+    return view;
   }
 }
 
@@ -806,15 +1066,12 @@ export class MeetingsService {
 
 /**
  * Meetings the caller may see. Admins see all of them; everyone else only meetings of active
- * groups in active courses, within their scope.
+ * groups, within their scope.
  */
 function meetingVisibility(auth: AuthContext): Prisma.MeetingWhereInput {
   if (isAdmin(auth)) return {};
   return {
-    AND: [
-      visibleMeetingsWhere(auth),
-      { group: { status: 'ACTIVE', course: { status: 'ACTIVE' } } },
-    ],
+    AND: [visibleMeetingsWhere(auth), { group: { status: 'ACTIVE' } }],
   };
 }
 
@@ -863,16 +1120,13 @@ async function lockMeeting(tx: Tx, meetingId: string): Promise<MeetingStatus> {
   return row.status;
 }
 
-/** New meetings need an active group in an active course; the share lock stops an archive. */
+/** New meetings need an active group; the share lock stops an archive meanwhile. */
 async function assertGroupOpen(tx: Tx, groupId: string): Promise<void> {
-  const rows = await tx.$queryRaw<{ status: string; course_status: string }[]>`
-    SELECT g.status, c.status AS course_status
-    FROM groups g JOIN courses c ON c.id = g.course_id
-    WHERE g.id = ${groupId}::uuid
-    FOR SHARE OF g`;
+  const rows = await tx.$queryRaw<{ status: string }[]>`
+    SELECT status FROM groups WHERE id = ${groupId}::uuid FOR SHARE`;
   const row = rows[0];
   if (!row) throw new NotFoundError('No group with this id.');
-  if (row.status !== 'ACTIVE' || row.course_status !== 'ACTIVE') {
+  if (row.status !== 'ACTIVE') {
     throw new UnprocessableError(
       'This group is archived. Restore it before scheduling classes.',
       ErrorCode.INVALID_STATE_TRANSITION,

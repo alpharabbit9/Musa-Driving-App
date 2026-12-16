@@ -11,12 +11,6 @@ import {
   AssignmentActionSchema,
   assignBody,
   assignmentParams,
-  CourseActionSchema,
-  CourseDetailSchema,
-  courseIdParams,
-  CourseSchema,
-  coursesQuery,
-  createCourseBody,
   createGroupBody,
   enrolBody,
   EnrollmentActionSchema,
@@ -24,17 +18,18 @@ import {
   EnrollmentSchema,
   enrollmentsQuery,
   GroupActionSchema,
+  GroupArchiveResultSchema,
   GroupDetailSchema,
   groupIdParams,
   groupsQuery,
   GroupSummarySchema,
   removeEnrollmentBody,
-  updateCourseBody,
   updateGroupBody,
-} from './courses.schemas.js';
+} from './groups.schemas.js';
 
 /**
- * OpenAPI paths for courses, groups, enrolments and instructor assignments (plan.md Phase 5).
+ * OpenAPI paths for groups, enrolments and instructor assignments (plan.md Phase 5). The school
+ * teaches one course, so there are no course paths: groups stand on their own.
  * Imported for its side effects by openapi/document.ts.
  */
 
@@ -71,7 +66,6 @@ const common = {
 const invalid = errorResponse('Invalid parameter or body', ['VALIDATION_ERROR']);
 const notFound = (what: string) =>
   errorResponse(`No such ${what}, or the caller can't see it`, ['NOT_FOUND']);
-const archived = errorResponse('The course or group is archived', ['INVALID_STATE_TRANSITION']);
 
 function path(
   method: 'get' | 'post' | 'patch',
@@ -104,51 +98,6 @@ function path(
   });
 }
 
-// Courses -------------------------------------------------------------------------------------
-
-path('get', '/courses', 'Courses', 'List courses the caller can see', {
-  description:
-    'Admins see every course (filter by status). Instructors and students see active courses ' +
-    'that hold one of their groups.',
-  request: { query: coursesQuery },
-  ok: { description: 'A page of courses, A to Z', schema: pageOf(CourseSchema) },
-  errors: { 400: invalid },
-});
-
-path('post', '/courses', 'Courses', 'Create a course (admin)', {
-  request: { body: json(createCourseBody) },
-  ok: { status: 201, description: 'The new course', schema: envelope(CourseSchema) },
-  errors: { 400: invalid },
-});
-
-path('get', '/courses/{courseId}', 'Courses', 'A course and the groups the caller can see', {
-  request: { params: courseIdParams },
-  ok: { description: 'The course', schema: envelope(CourseDetailSchema) },
-  errors: { 404: notFound('course') },
-});
-
-path('patch', '/courses/{courseId}', 'Courses', 'Rename or describe a course (admin)', {
-  request: { params: courseIdParams, body: json(updateCourseBody) },
-  ok: { description: 'The course', schema: envelope(CourseSchema) },
-  errors: { 400: invalid, 404: notFound('course') },
-});
-
-path('post', '/courses/{courseId}/archive', 'Courses', 'Archive a course and its groups (admin)', {
-  description:
-    'Archives the course and every active group in it. Nothing is deleted: enrolments and ' +
-    'assignments are kept. Repeating it changes nothing (changed: false).',
-  request: { params: courseIdParams },
-  ok: { description: 'The course', schema: envelope(CourseActionSchema) },
-  errors: { 404: notFound('course') },
-});
-
-path('post', '/courses/{courseId}/restore', 'Courses', 'Restore an archived course (admin)', {
-  description: 'Restores the course only. Restore its groups one by one as needed.',
-  request: { params: courseIdParams },
-  ok: { description: 'The course', schema: envelope(CourseActionSchema) },
-  errors: { 404: notFound('course') },
-});
-
 // Groups --------------------------------------------------------------------------------------
 
 path('get', '/groups', 'Groups', 'List groups the caller can see', {
@@ -160,10 +109,10 @@ path('get', '/groups', 'Groups', 'List groups the caller can see', {
   errors: { 400: invalid },
 });
 
-path('post', '/groups', 'Groups', 'Create a group in a course (admin)', {
+path('post', '/groups', 'Groups', 'Create a group (admin)', {
   request: { body: json(createGroupBody) },
   ok: { status: 201, description: 'The new group', schema: envelope(GroupDetailSchema) },
-  errors: { 400: invalid, 404: notFound('course'), 422: archived },
+  errors: { 400: invalid },
 });
 
 path('get', '/groups/{groupId}', 'Groups', 'A group, its instructors and what the caller may do', {
@@ -180,17 +129,21 @@ path('patch', '/groups/{groupId}', 'Groups', 'Rename or describe a group (admin)
 
 path('post', '/groups/{groupId}/archive', 'Groups', 'Archive a group (admin)', {
   description:
-    'Students and instructors stop seeing the group at once. Enrolments and assignments are ' +
-    'kept, so restoring it brings everyone back.',
+    'Students and instructors stop seeing the group at once. Its scheduled classes are ' +
+    'cancelled (restoring the group does not bring them back). Enrolments and assignments are ' +
+    'kept, so restoring it brings everyone back. Refused while one of its classes is live.',
   request: { params: groupIdParams },
-  ok: { description: 'The group', schema: envelope(GroupActionSchema) },
-  errors: { 404: notFound('group') },
+  ok: { description: 'The group', schema: envelope(GroupArchiveResultSchema) },
+  errors: {
+    404: notFound('group'),
+    422: errorResponse('A class in the group is live', ['INVALID_STATE_TRANSITION']),
+  },
 });
 
 path('post', '/groups/{groupId}/restore', 'Groups', 'Restore an archived group (admin)', {
   request: { params: groupIdParams },
   ok: { description: 'The group', schema: envelope(GroupActionSchema) },
-  errors: { 404: notFound('group'), 422: archived },
+  errors: { 404: notFound('group') },
 });
 
 // Enrolments ----------------------------------------------------------------------------------
@@ -266,7 +219,7 @@ path(
 // Own scope -----------------------------------------------------------------------------------
 
 path('get', '/users/me/groups', 'Users', 'The student’s groups', {
-  description: 'Active groups in active courses the student is enrolled in.',
+  description: 'Active groups the student is enrolled in.',
   ok: { description: 'The groups', schema: envelope(z.array(GroupSummarySchema)) },
 });
 

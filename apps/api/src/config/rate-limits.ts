@@ -32,6 +32,9 @@ export const RateLimitCategory = {
   SESSION_REFRESH: 'session_refresh',
   MEETING_JOIN: 'meeting_join',
   JOIN_CODE_FAILURE: 'join_code_failure',
+  JOIN_BY_CODE: 'join_by_code',
+  JOIN_CODE_GUESS: 'join_code_guess',
+  WEB_SESSION_REFRESH: 'web_session_refresh',
   REGISTRATION_STATUS: 'registration_status',
   ADMIN: 'admin',
   GENERAL_AUTHENTICATED: 'general_authenticated',
@@ -67,12 +70,14 @@ export const defaultRateLimitPolicy: RateLimitPolicy = {
       { dimensions: ['ip'], limit: 60, windowSeconds: HOUR },
     ],
   },
-  // A healthy app refreshes about 4 times an hour (15-minute access tokens).
+  // A healthy app refreshes about 4 times an hour (15-minute access tokens), so a class of 150
+  // behind one address (a school's Wi-Fi, or a mobile network sharing one) makes 600 an hour. The
+  // token can't be guessed; the address limit only stops floods.
   session_refresh: {
     failMode: 'closed',
     rules: [
       { dimensions: ['session'], limit: 30, windowSeconds: HOUR },
-      { dimensions: ['ip'], limit: 600, windowSeconds: HOUR },
+      { dimensions: ['ip'], limit: 2000, windowSeconds: HOUR },
     ],
   },
   // A whole class (up to ~150 students) may join from one school network at once.
@@ -91,6 +96,33 @@ export const defaultRateLimitPolicy: RateLimitPolicy = {
     rules: [
       { dimensions: ['user', 'meeting'], limit: 5, windowSeconds: 15 * MINUTE },
       { dimensions: ['meeting'], limit: 100, windowSeconds: 15 * MINUTE },
+    ],
+  },
+  // Joining with only a code (Phase 13): every attempt, right or wrong. A whole class may tap the
+  // same link on one school network at once.
+  join_by_code: {
+    failMode: 'closed',
+    rules: [
+      { dimensions: ['user'], limit: 30, windowSeconds: 10 * MINUTE },
+      { dimensions: ['ip'], limit: 400, windowSeconds: 10 * MINUTE },
+    ],
+  },
+  // Codes that matched no class. There are 8.5 × 10^11 codes and only approved accounts can try,
+  // so this is mostly about noticing someone trying.
+  join_code_guess: {
+    failMode: 'closed',
+    rules: [
+      { dimensions: ['user'], limit: 10, windowSeconds: 15 * MINUTE },
+      { dimensions: ['ip'], limit: 100, windowSeconds: 15 * MINUTE },
+    ],
+  },
+  // The website asks on every page load, and every open tab asks on its own (its token isn't
+  // rotated, ADR-006), so this is looser per session than the app's.
+  web_session_refresh: {
+    failMode: 'closed',
+    rules: [
+      { dimensions: ['session'], limit: 120, windowSeconds: HOUR },
+      { dimensions: ['ip'], limit: 2000, windowSeconds: HOUR },
     ],
   },
   registration_status: {

@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   canListGroupEnrollments,
-  canManageCourses,
+  canManageGroups,
   canTeachGroup,
   canViewGroup,
-  visibleCoursesWhere,
   visibleGroupsWhere,
 } from '../../src/modules/groups/groups.policy.js';
 import {
@@ -43,10 +42,10 @@ const otherStudent = authContext({ userId: OTHER_STUDENT, roles: ['STUDENT'] });
 const noRoles = authContext({ userId: STUDENT, roles: [] });
 
 describe('groups policy', () => {
-  it('only admins manage courses, groups, enrollments and assignments', () => {
-    expect(canManageCourses(admin)).toBe(true);
-    expect(canManageCourses(instructorA)).toBe(false);
-    expect(canManageCourses(student)).toBe(false);
+  it('only admins manage groups, enrollments and assignments', () => {
+    expect(canManageGroups(admin)).toBe(true);
+    expect(canManageGroups(instructorA)).toBe(false);
+    expect(canManageGroups(student)).toBe(false);
   });
 
   it('instructors teach only groups they are assigned to (AUTHORIZATION §4)', async () => {
@@ -86,7 +85,6 @@ describe('groups policy', () => {
       OR: [{ enrollments: { some: { studentId: STUDENT, status: 'ACTIVE' } } }],
     });
     expect(visibleGroupsWhere(noRoles)).toEqual({ id: { in: [] } });
-    expect(visibleCoursesWhere(student)).toEqual({ groups: { some: visibleGroupsWhere(student) } });
   });
 });
 

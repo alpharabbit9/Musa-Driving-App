@@ -8,6 +8,7 @@ import {
 import { requireAuth, requireSignedIn } from '../../middleware/authorize.js';
 import { parseRequest } from '../../middleware/validate.js';
 import { sendData } from '../../shared/http/response.js';
+import type { AdminPrivacyService } from '../admin/admin-privacy.service.js';
 import type { UsersService } from '../users/users.service.js';
 import {
   otpRequestBody,
@@ -18,21 +19,37 @@ import {
 import { loadMe } from './me.js';
 import type { OtpService } from './otp.service.js';
 import type { IssuedTokens, SessionService } from './session.service.js';
+import { webAuthRouter } from './web-auth.routes.js';
 
 export interface AuthRouterDeps {
   db: Database;
   otp: OtpService;
   sessions: SessionService;
   users: UsersService;
+  privacy: Pick<AdminPrivacyService, 'deleteOwnAccount'>;
   limiter: RateLimiter;
   /** `authenticate(...)`: token → session → account. No status check. */
   authenticate: RequestHandler;
+  /** The join website's origin. Without it there are no website routes. */
+  webOrigin?: string | undefined;
 }
 
 /** Mounted at /api/v1/auth. */
 export function authRouter(deps: AuthRouterDeps): Router {
   const router = Router();
   const requestId = (res: { locals: Record<string, unknown> }) => res.locals['requestId'] as string;
+
+  if (deps.webOrigin) {
+    router.use(
+      '/web',
+      webAuthRouter({
+        db: deps.db,
+        otp: deps.otp,
+        sessions: deps.sessions,
+        origin: deps.webOrigin,
+      }),
+    );
+  }
 
   // Public, rate-limited inside the service (the phone number must be normalised first).
   router.post('/otp/request', async (req, res) => {
@@ -79,6 +96,12 @@ export function authRouter(deps: AuthRouterDeps): Router {
 
   router.get('/me', deps.authenticate, requireSignedIn(), perUser, async (req, res) => {
     sendData(res, await loadMe(deps.db, requireAuth(req)));
+  });
+
+  // Students and applicants only; staff accounts are closed by an admin. Can't be undone.
+  router.delete('/me', deps.authenticate, requireSignedIn(), perUser, async (req, res) => {
+    await deps.privacy.deleteOwnAccount(requireAuth(req).userId, requestId(res));
+    res.status(204).end();
   });
 
   // Readable by any live session, so a waiting applicant learns the outcome.

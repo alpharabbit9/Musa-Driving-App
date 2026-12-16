@@ -75,8 +75,13 @@ export function createApp(deps: AppDependencies): Express {
   app.use(
     cors({
       // Mobile apps send no Origin header and are allowed. Browsers must be on the allowlist.
+      // The join website shares the API's address, but browsers still send Origin with a POST.
       origin: (origin, callback) => {
-        if (!origin || env.CORS_ALLOWED_ORIGINS.includes(origin)) {
+        if (
+          !origin ||
+          env.CORS_ALLOWED_ORIGINS.includes(origin) ||
+          origin === deps.services?.webOrigin
+        ) {
           callback(null, true);
           return;
         }

@@ -31,12 +31,6 @@ const retentionDays = (key: keyof typeof SETTING_LIMITS.retention) => {
   return z.number().int().min(min, message).max(max, message);
 };
 
-/**
- * Video classes arrive in Phase 10. Until the server can run them, `videoEnabled` can't be
- * switched on: the app would show an "Enter class" button with nothing behind it.
- */
-export const VIDEO_AVAILABLE = false as boolean;
-
 export const reminderOffsetsSchema = z
   .array(
     z

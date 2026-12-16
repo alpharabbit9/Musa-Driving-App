@@ -1,6 +1,7 @@
 import type {
   AccountStatus,
   DevicePlatform,
+  SessionClient,
   SessionRevocationReason,
 } from '../../generated/prisma/client.js';
 import type { Database } from '../../infrastructure/database/prisma.js';
@@ -25,6 +26,7 @@ import {
 } from '../../shared/security/security-events.js';
 import { sortRoles, type MeView } from './me.js';
 import { revokeSession } from './session-revocation.js';
+import type { AccessChanged } from '../meetings/room-guard.js';
 
 /**
  * Sessions (ADR-002, ADR-006).
@@ -36,7 +38,16 @@ import { revokeSession } from './session-revocation.js';
  *   sign-in replaces them instead of being blocked.
  * - Refresh tokens rotate on every use. Presenting the previous token again is reuse: the
  *   session is revoked and a security event recorded.
+ * - Website sessions (Phase 13) count as the one active session too. Their cookie token is not
+ *   rotated (two tabs would look like reuse), so they last 14 days instead of 30, and one that
+ *   hasn't refreshed for 30 minutes is taken as closed: a new sign-in replaces it.
+ * - App and website refresh tokens only work on their own routes.
  */
+
+/** How long a website sign-in lasts (ADR-006 amendment). */
+export const WEB_SESSION_DAYS = 14;
+/** A website session not refreshed for this long can be replaced (ADR-002 amendment). */
+export const WEB_TAKEOVER_MINUTES = 30;
 
 export interface SessionSettings {
   /** Refresh-token lifetime from sign-in. Rotation does not extend it. */
@@ -73,6 +84,8 @@ export interface SessionServiceDeps {
   securityEvents: Pick<SecurityEventWriter, 'record'>;
   limiter: Pick<RateLimiter, 'enforce'>;
   settings: SessionSettings;
+  /** Takes someone who lost access out of any live class they're in. */
+  accessChanged?: AccessChanged;
   now?: () => Date;
 }
 
@@ -91,6 +104,17 @@ const userSelect = {
   roles: { select: { role: { select: { name: true } } } },
 } as const;
 
+const refreshSelect = {
+  id: true,
+  userId: true,
+  deviceId: true,
+  client: true,
+  expiresAt: true,
+  revokedAt: true,
+  revocationReason: true,
+  user: { select: { status: true, statusReason: true } },
+} as const;
+
 export class SessionService {
   private readonly now: () => Date;
 
@@ -103,14 +127,23 @@ export class SessionService {
    * status-only session for a waiting applicant, opens a full session for an active account,
    * and refuses everyone else with their account-status code (AUTHENTICATION §4).
    */
-  async signIn(input: { phoneE164: string; device: DeviceInput }): Promise<SignInResult> {
+  async signIn(input: {
+    phoneE164: string;
+    device: DeviceInput;
+    /** Where the session lives. The app unless the website's own route says otherwise. */
+    client?: SessionClient;
+  }): Promise<SignInResult> {
     for (let attempt = 0; ; attempt++) {
       try {
         return await this.signInOnce(input);
       } catch (err) {
         if (isUniqueViolation(err, ACTIVE_SESSION_INDEX)) {
           // Another sign-in for the same account committed first (concurrent logins).
-          throw activeSessionExists();
+          const winner = await this.deps.db.session.findFirst({
+            where: { user: { phoneE164: input.phoneE164 }, revokedAt: null },
+            select: { client: true },
+          });
+          throw activeSessionExists(winner?.client ?? 'APP');
         }
         if (attempt === 0 && isUniqueViolation(err, PHONE_INDEX)) {
           // Two first-time sign-ins for one number raced; the account now exists, so retry.
@@ -124,12 +157,13 @@ export class SessionService {
   private async signInOnce(input: {
     phoneE164: string;
     device: DeviceInput;
+    client?: SessionClient;
   }): Promise<SignInResult> {
     const now = this.now();
+    const client = input.client ?? 'APP';
     const refresh = this.deps.refreshTokens.generate();
-    const refreshTokenExpiresAt = new Date(
-      now.getTime() + this.deps.settings.refreshTokenTtlDays * DAY_MS,
-    );
+    const days = client === 'WEB' ? WEB_SESSION_DAYS : this.deps.settings.refreshTokenTtlDays;
+    const refreshTokenExpiresAt = new Date(now.getTime() + days * DAY_MS);
 
     const result = await withTransaction(this.deps, async (tx, ctx) => {
       let user = await tx.user.findUnique({
@@ -177,7 +211,14 @@ export class SessionService {
 
       const existing = await tx.session.findFirst({
         where: { userId: user.id, revokedAt: null },
-        select: { id: true, scope: true, expiresAt: true },
+        select: {
+          id: true,
+          scope: true,
+          client: true,
+          expiresAt: true,
+          createdAt: true,
+          lastRefreshedAt: true,
+        },
       });
       if (existing) {
         if (existing.expiresAt <= now) {
@@ -188,8 +229,10 @@ export class SessionService {
             reason: user.status === 'ACTIVE' ? 'ACCOUNT_STATUS_CHANGED' : 'SUPERSEDED',
             now,
           });
+        } else if (isClosedWebSession(existing, now)) {
+          await revokeSession(tx, existing.id, { reason: 'SUPERSEDED', now });
         } else {
-          throw activeSessionExists();
+          throw activeSessionExists(existing.client);
         }
       }
 
@@ -210,6 +253,7 @@ export class SessionService {
           userId: user.id,
           deviceId: device.id,
           scope,
+          client,
           refreshTokenHash: refresh.hash,
           expiresAt: refreshTokenExpiresAt,
           createdAt: now,
@@ -264,15 +308,9 @@ export class SessionService {
     const session = await db.session.findFirst({
       where: { OR: [{ refreshTokenHash: hash }, { previousRefreshTokenHash: hash }] },
       select: {
-        id: true,
-        userId: true,
-        deviceId: true,
-        expiresAt: true,
-        revokedAt: true,
-        revocationReason: true,
+        ...refreshSelect,
         refreshTokenHash: true,
         rotationCount: true,
-        user: { select: { status: true, statusReason: true } },
       },
     });
 
@@ -281,7 +319,8 @@ export class SessionService {
       ip: input.ip,
     });
 
-    if (!session) throw signedOut();
+    // A website token here is as good as unknown; the website session itself is left alone.
+    if (!session || session.client === 'WEB') throw signedOut();
     if (session.revokedAt) throw signedOut(session.revocationReason);
     if (session.refreshTokenHash !== hash) {
       // The token was already swapped for a newer one: someone is replaying it.
@@ -290,21 +329,7 @@ export class SessionService {
     }
 
     const now = this.now();
-    if (session.expiresAt <= now) {
-      await revokeSession(db, session.id, { reason: 'EXPIRED', now });
-      throw new UnauthenticatedError(
-        'Your session has expired. Please sign in again.',
-        ErrorCode.SESSION_EXPIRED,
-      );
-    }
-    if (isBlocked(session.user.status)) {
-      // Backstop: changing the status already revokes the session (account-status.ts).
-      await revokeSession(db, session.id, {
-        reason: revocationReasonFor(session.user.status),
-        now,
-      });
-      throw new AccountNotActiveError(session.user.status, session.user.statusReason);
-    }
+    await this.assertUsable(session, now);
 
     const next = this.deps.refreshTokens.generate();
     const rotated = await db.session.updateMany({
@@ -338,6 +363,84 @@ export class SessionService {
     };
   }
 
+  /**
+   * A new access token for the website's cookie. The refresh token stays the same; what moves is
+   * `lastRefreshedAt`, which says the page is still open.
+   */
+  async refreshWeb(input: { refreshToken: string; ip: string }): Promise<{
+    accessToken: string;
+    accessTokenExpiresAt: Date;
+    userId: string;
+    sessionId: string;
+  }> {
+    const { db } = this.deps;
+    const hash = this.deps.refreshTokens.hash(input.refreshToken);
+    const session = await db.session.findFirst({
+      where: { refreshTokenHash: hash, client: 'WEB' },
+      select: refreshSelect,
+    });
+    await this.deps.limiter.enforce('web_session_refresh', {
+      session: session?.id ?? `unknown-token:${hash.slice(0, 16)}`,
+      ip: input.ip,
+    });
+    if (!session) throw signedOut();
+    if (session.revokedAt) throw signedOut(session.revocationReason);
+
+    const now = this.now();
+    await this.assertUsable(session, now);
+    // Only while it is still the active one: a sign-in elsewhere may have replaced it just now.
+    const touched = await db.session.updateMany({
+      where: { id: session.id, revokedAt: null },
+      data: { lastRefreshedAt: now },
+    });
+    if (touched.count === 0) throw signedOut('SUPERSEDED');
+    if (session.deviceId) {
+      await db.device.update({ where: { id: session.deviceId }, data: { lastSeenAt: now } });
+    }
+    const ids = { userId: session.userId, sessionId: session.id };
+    const access = await this.deps.accessTokens.sign(ids);
+    return { accessToken: access.token, accessTokenExpiresAt: access.expiresAt, ...ids };
+  }
+
+  /** Signs the website out by its cookie. Unknown and app tokens change nothing. */
+  async logoutWeb(refreshToken: string): Promise<void> {
+    const session = await this.deps.db.session.findFirst({
+      where: {
+        refreshTokenHash: this.deps.refreshTokens.hash(refreshToken),
+        client: 'WEB',
+        revokedAt: null,
+      },
+      select: { id: true },
+    });
+    if (session) await this.logout(session.id);
+  }
+
+  /** Refuses (and closes) a session that has expired or whose account is blocked. */
+  private async assertUsable(
+    session: {
+      id: string;
+      expiresAt: Date;
+      user: { status: AccountStatus; statusReason: string | null };
+    },
+    now: Date,
+  ): Promise<void> {
+    if (session.expiresAt <= now) {
+      await revokeSession(this.deps.db, session.id, { reason: 'EXPIRED', now });
+      throw new UnauthenticatedError(
+        'Your session has expired. Please sign in again.',
+        ErrorCode.SESSION_EXPIRED,
+      );
+    }
+    if (isBlocked(session.user.status)) {
+      // Backstop: changing the status already revokes the session (account-status.ts).
+      await revokeSession(this.deps.db, session.id, {
+        reason: revocationReasonFor(session.user.status),
+        now,
+      });
+      throw new AccountNotActiveError(session.user.status, session.user.statusReason);
+    }
+  }
+
   /** Signs out the current session. Safe to call twice. */
   async logout(sessionId: string): Promise<void> {
     await revokeSession(this.deps.db, sessionId, { reason: 'LOGOUT', now: this.now() });
@@ -361,6 +464,7 @@ export class SessionService {
         metadata: { rotationCount: session.rotationCount },
       });
     });
+    await this.deps.accessChanged?.(session.userId);
   }
 }
 
@@ -377,10 +481,24 @@ export function revocationReasonFor(status: AccountStatus): SessionRevocationRea
   return 'ACCOUNT_STATUS_CHANGED';
 }
 
-function activeSessionExists(): ConflictError {
+/** An open website page refreshes well within the window, so a silent one has been closed. */
+function isClosedWebSession(
+  session: { client: SessionClient; createdAt: Date; lastRefreshedAt: Date | null },
+  now: Date,
+): boolean {
+  const lastOpen = session.lastRefreshedAt ?? session.createdAt;
+  return (
+    session.client === 'WEB' && now.getTime() - lastOpen.getTime() >= WEB_TAKEOVER_MINUTES * 60_000
+  );
+}
+
+function activeSessionExists(signedInOn: SessionClient): ConflictError {
   return new ConflictError(
-    'You are already signed in on another device. Contact the school to sign out your other device.',
+    signedInOn === 'WEB'
+      ? 'You are signed in on the join website. Sign out there, or close it and try again in 30 minutes.'
+      : 'You are already signed in on another device. Contact the school to sign out your other device.',
     ErrorCode.ACTIVE_SESSION_EXISTS,
+    { signedInOn },
   );
 }
 

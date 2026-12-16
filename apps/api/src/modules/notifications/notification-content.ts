@@ -46,7 +46,10 @@ export interface NotificationContent {
   type: NotificationType;
   title: string;
   body: string;
-  /** IDs the app needs to open the right screen. Strings only. */
+  /**
+   * What the app needs to open the right screen, and for a class what its card shows (name,
+   * group, times). Strings only.
+   */
   data: Record<string, string>;
 }
 
@@ -98,7 +101,14 @@ export interface MeetingFacts {
 }
 
 function meetingData(type: NotificationType, meeting: MeetingFacts): NotificationContent['data'] {
-  return { type, meetingId: meeting.id };
+  return {
+    type,
+    meetingId: meeting.id,
+    meetingTitle: meeting.title,
+    groupName: meeting.groupName,
+    startsAt: meeting.startsAt.toISOString(),
+    endsAt: meeting.endsAt.toISOString(),
+  };
 }
 
 export const content = {

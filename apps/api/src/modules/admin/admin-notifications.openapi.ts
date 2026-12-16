@@ -124,7 +124,7 @@ path('get', '/settings', 'Platform settings', 'Platform settings, defaults and l
 path('patch', '/settings', 'Platform settings', 'Change platform settings', {
   description:
     'Send only what changes. Each change is audited. Changing the reminder times moves the ' +
-    'reminders of upcoming classes. videoEnabled can’t be turned on until video exists.',
+    'reminders of upcoming classes. videoEnabled can’t be turned on while LiveKit isn’t configured (videoAvailable).',
   request: { body: json(updateSettingsBody) },
   ok: { description: 'The settings', schema: envelope(PlatformSettingsSchema) },
   errors: {

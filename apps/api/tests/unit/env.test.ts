@@ -40,6 +40,32 @@ describe('loadEnv', () => {
     expect(env.CORS_ALLOWED_ORIGINS).toEqual(['https://a.test', 'https://b.test']);
   });
 
+  it('treats blank optional values as not set (server .env template lines like SENTRY_DSN=)', () => {
+    const env = loadEnv({
+      ...prod,
+      ...twilio,
+      TWILIO_MESSAGING_SERVICE_SID: '',
+      TWILIO_FROM: '+447700900123',
+      SENTRY_DSN: '',
+      NEON_API_KEY: '',
+      NEON_PROJECT_ID: '',
+      FCM_SERVICE_ACCOUNT_JSON: '',
+      S3_ENDPOINT: ' ',
+      S3_ACCESS_KEY_ID: '',
+      S3_SECRET_ACCESS_KEY: '',
+      CORS_ALLOWED_ORIGINS: '',
+    });
+    expect(env.SENTRY_DSN).toBeUndefined();
+    expect(env.STORAGE_PROVIDER).toBe('none');
+    expect(env.PUSH_PROVIDER).toBe('none');
+    expect(env.SMS_PROVIDER).toBe('twilio');
+    expect(env.CORS_ALLOWED_ORIGINS).toEqual([]);
+  });
+
+  it('still refuses a blank required value', () => {
+    expect(() => loadEnv({ ...valid, OTP_HASH_SECRET: '' })).toThrow(/OTP_HASH_SECRET/);
+  });
+
   it('fails fast when required variables are missing', () => {
     expect(() => loadEnv({})).toThrow(EnvValidationError);
   });
@@ -174,5 +200,26 @@ describe('loadEnv', () => {
     expect(
       loadEnv({ ...valid, NEON_API_KEY: 'n'.repeat(40), NEON_PROJECT_ID: 'example-project-123' }),
     ).toMatchObject({ NEON_COMPUTE_HOURS_LIMIT: 100, NEON_USAGE_ALERT_PERCENT: 70 });
+  });
+});
+
+describe('WEB_BASE_URL (the join website, Phase 13)', () => {
+  it('is optional, and keeps only the origin', () => {
+    expect(loadEnv(valid).WEB_BASE_URL).toBeUndefined();
+    expect(loadEnv({ ...valid, WEB_BASE_URL: 'https://join.example.org/' }).WEB_BASE_URL).toBe(
+      'https://join.example.org',
+    );
+    expect(loadEnv({ ...valid, WEB_BASE_URL: 'http://localhost:3100' }).WEB_BASE_URL).toBe(
+      'http://localhost:3100',
+    );
+  });
+
+  it('refuses a path, and plain http in production', () => {
+    expect(() => loadEnv({ ...valid, WEB_BASE_URL: 'https://example.org/join' })).toThrow(
+      /WEB_BASE_URL: must be only the address/,
+    );
+    expect(() => loadEnv({ ...prod, WEB_BASE_URL: 'http://join.example.org' })).toThrow(
+      /WEB_BASE_URL: must use https/,
+    );
   });
 });

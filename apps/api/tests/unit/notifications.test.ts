@@ -94,10 +94,13 @@ describe('FCM push provider', () => {
     const sent = JSON.parse(calls[1]?.init.body as string) as { message: Record<string, unknown> };
     expect(sent.message).toMatchObject({
       token: 'device-token',
-      notification: { title: message.title, body: message.body },
-      data: message.data,
-      android: { collapse_key: 'meeting.reminder-m1' },
+      data: { ...message.data, title: message.title, body: message.body },
+      android: { priority: 'HIGH', collapse_key: 'meeting.reminder-m1' },
+      apns: { payload: { aps: { alert: { title: message.title, body: message.body } } } },
     });
+    // With a notification block Android would draw a plain one itself, not the app's class card.
+    expect(sent.message).not.toHaveProperty('notification');
+    expect(sent.message['android']).not.toHaveProperty('notification');
     expect((calls[1]?.init.headers as Record<string, string>)['Authorization']).toBe(
       'Bearer oauth-1',
     );
@@ -234,10 +237,14 @@ describe('notification wording', () => {
     );
   });
 
-  it('puts only ids in the data, and every type has a preference category', () => {
-    expect(content.meetingCancelled(winter).data).toEqual({
-      type: 'meeting.cancelled',
+  it('gives the app what its class card shows, and every type has a preference category', () => {
+    expect(content.meetingStarted(winter).data).toEqual({
+      type: 'meeting.started',
       meetingId: 'm1',
+      meetingTitle: 'Road signs',
+      groupName: 'Evenings',
+      startsAt: '2026-12-09T18:00:00.000Z',
+      endsAt: '2026-12-09T19:30:00.000Z',
     });
     for (const type of Object.values(NotificationType)) {
       expect(CATEGORY_OF[type]).toBeDefined();

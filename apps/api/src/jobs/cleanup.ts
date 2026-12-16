@@ -10,7 +10,8 @@ import { readPlatformSettings } from '../shared/settings/platform-settings.js';
  *
  * Retention periods the admin can change (Platform settings, UK GDPR): notifications, ended
  * sessions, security events and rejected accounts. The rest are fixed below. Audit logs are kept:
- * they are the record of who changed what, and never hold phone numbers or names.
+ * they are the record of who changed what, and never hold phone numbers. Names and
+ * typed reasons are cleared from them when an account is erased.
  */
 
 const DAY = 24 * 3600 * 1000;

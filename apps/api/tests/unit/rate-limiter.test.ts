@@ -143,10 +143,13 @@ describe('RateLimiter', () => {
       .sort();
     expect(closed).toEqual([
       'file_upload',
+      'join_by_code',
+      'join_code_guess',
       'meeting_join',
       'otp_request',
       'otp_verify',
       'session_refresh',
+      'web_session_refresh',
     ]);
   });
 

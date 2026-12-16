@@ -4,7 +4,13 @@ import type { Database } from '../../src/infrastructure/database/prisma.js';
 import { runCleanup } from '../../src/jobs/cleanup.js';
 import { ERASED_PHONE_PREFIX } from '../../src/modules/admin/admin-privacy.service.js';
 import { bearer, buildApi, signIn, type SignedIn, type TestApi } from '../helpers/api.js';
-import { connectTestDb, createSession, createUser, resetDatabase } from '../helpers/db.js';
+import {
+  connectTestDb,
+  createGroup,
+  createSession,
+  createUser,
+  resetDatabase,
+} from '../helpers/db.js';
 import { FakeObjectStorage, fakeImage } from '../helpers/fake-storage.js';
 import { silentLogger } from '../helpers/test-app.js';
 
@@ -60,7 +66,7 @@ const me = (who: SignedIn) => ({
       .set(...bearer(who.accessToken)),
 });
 
-const adminCall = (method: 'get' | 'post', path: string, body?: object) => {
+const adminCall = (method: 'get' | 'post' | 'patch', path: string, body?: object) => {
   const req = request(api.app)
     [method](`/api/v1/admin${path}`)
     .set(...bearer(admin.accessToken));
@@ -205,7 +211,78 @@ describe('profile photos', () => {
 
 // ---------------------------------------------------------------------------------------------
 
+/** One finished class the student attended, with a corrected time and a removal on record. */
+async function attendedClass(): Promise<void> {
+  const group = await createGroup(db, 'Tuesday evenings');
+  const startsAt = new Date('2026-11-03T18:00:00Z');
+  const endsAt = new Date('2026-11-03T19:00:00Z');
+  const { id: meetingId } = await db.meeting.create({
+    data: {
+      title: 'Road signs',
+      groupId: group.id,
+      hostId: admin.userId,
+      createdById: admin.userId,
+      type: 'SCHEDULED',
+      status: 'ENDED',
+      startsAt,
+      endsAt,
+      startedAt: startsAt,
+      endedAt: endsAt,
+    },
+  });
+  const userId = student.userId;
+  await db.attendanceSession.create({
+    data: {
+      meetingId,
+      userId,
+      joinedAt: startsAt,
+      leftAt: endsAt,
+      source: 'MANUAL_CORRECTION',
+      correctionReason: 'Sam phoned to say the app crashed',
+      correctedById: admin.userId,
+    },
+  });
+  await db.attendanceSummary.create({
+    data: {
+      meetingId,
+      userId,
+      attendedSeconds: 3600,
+      meetingSeconds: 3600,
+      percentage: 100,
+      thresholdPercent: 75,
+      result: 'PRESENT',
+      calculatedAt: endsAt,
+    },
+  });
+  await db.meetingRestriction.create({
+    data: { meetingId, userId, type: 'MIC_BLOCKED', reason: 'Noisy', createdById: admin.userId },
+  });
+}
+
 describe('data export', () => {
+  it('includes attendance, join and leave times, and class blocks', async () => {
+    await attendedClass();
+    const res = await adminCall('get', `/users/${student.userId}/export`);
+    expect(res.body.data).toMatchObject({
+      attendance: [
+        {
+          result: 'PRESENT',
+          percentage: 100,
+          thresholdPercent: 75,
+          meeting: { title: 'Road signs' },
+        },
+      ],
+      attendanceTimes: [
+        {
+          joinedAt: '2026-11-03T18:00:00.000Z',
+          leftAt: '2026-11-03T19:00:00.000Z',
+          correctionReason: 'Sam phoned to say the app crashed',
+        },
+      ],
+      classRestrictions: [{ type: 'MIC_BLOCKED', reason: 'Noisy' }],
+    });
+  });
+
   it('returns what is held about a person, without secrets, and audits it', async () => {
     await db.notification.create({
       data: { userId: student.userId, type: 'announcement', title: 'Hello', body: 'Welcome' },
@@ -247,6 +324,19 @@ describe('erasure', () => {
     expect(self.body.error.code).toBe('ERASE_NOT_ALLOWED');
   });
 
+  it('keeps the attendance record but clears what was written about the person', async () => {
+    await attendedClass();
+    await adminCall('post', `/users/${student.userId}/deactivate`, { reason: 'Left' });
+    expect((await adminCall('post', `/users/${student.userId}/erase`)).status).toBe(200);
+    const where = { userId: student.userId };
+    expect(await db.attendanceSummary.count({ where })).toBe(1);
+    expect(await db.attendanceSession.findFirstOrThrow({ where })).toMatchObject({
+      source: 'MANUAL_CORRECTION',
+      correctionReason: null,
+    });
+    expect((await db.meetingRestriction.findFirstOrThrow({ where })).reason).toBeNull();
+  });
+
   it('erases a deactivated account, keeps an anonymous record and cannot be undone', async () => {
     const photo = await uploadPhoto(student, fakeImage('jpeg'));
     await db.notification.create({
@@ -286,6 +376,96 @@ describe('erasure', () => {
     });
     expect(audit).toHaveLength(1);
     expect(JSON.stringify(audit)).not.toContain('Sam Patel');
+  });
+});
+
+describe('the activity log after erasure', () => {
+  it('loses the name and typed reasons, and keeps what happened', async () => {
+    await adminCall('patch', `/users/${student.userId}`, { name: 'Samira Patel' });
+    await adminCall('post', `/users/${student.userId}/suspend`, { reason: 'Samira was rude' });
+    await db.auditLog.create({
+      data: {
+        actorId: admin.userId,
+        action: 'attendance.corrected',
+        targetType: 'attendance_session',
+        metadata: { userId: student.userId, reason: 'Samira phoned' },
+      },
+    });
+    await adminCall('post', `/users/${student.userId}/deactivate`, { reason: 'Samira left' });
+    const before = await db.auditLog.findMany({ orderBy: { id: 'asc' } });
+    expect(JSON.stringify(before)).toContain('Samira');
+
+    expect((await adminCall('post', `/users/${student.userId}/erase`)).status).toBe(200);
+
+    const after = await db.auditLog.findMany({ orderBy: { id: 'asc' } });
+    expect(JSON.stringify(after)).not.toMatch(/Samira|Sam Patel/);
+    expect(after).toHaveLength(before.length + 1);
+    const facts = (rows: typeof before) =>
+      rows.map((r) => [r.id, r.actorId, r.action, r.targetId, r.createdAt]);
+    expect(facts(after).slice(0, before.length)).toEqual(facts(before));
+  });
+
+  it('can be edited in no other way', async () => {
+    await adminCall('patch', `/users/${student.userId}`, { name: 'Samira Patel' });
+    await expect(db.$executeRaw`UPDATE audit_logs SET after = '{}'`).rejects.toThrow(/append-only/);
+    // Even a transaction that opted in can't change who did what.
+    await expect(
+      db.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT set_config('musa.personal_data_erasure', 'on', true)`;
+        await tx.$executeRaw`UPDATE audit_logs SET action = 'something.else'`;
+      }),
+    ).rejects.toThrow(/append-only/);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+
+describe('deleting your own account', () => {
+  const deleteMe = (who: SignedIn) =>
+    request(api.app)
+      .delete('/api/v1/auth/me')
+      .set(...bearer(who.accessToken));
+
+  it('signs a student out, erases them and lets the number register again', async () => {
+    const group = await createGroup(db, 'Tuesday evenings');
+    await db.enrollment.create({ data: { studentId: student.userId, groupId: group.id } });
+    const photo = await uploadPhoto(student, fakeImage('jpeg'));
+    const { phoneE164 } = await db.user.findUniqueOrThrow({ where: { id: student.userId } });
+
+    expect((await deleteMe(student)).status).toBe(204);
+
+    const row = await db.user.findUniqueOrThrow({ where: { id: student.userId } });
+    expect(row).toMatchObject({ name: null, status: 'DEACTIVATED' });
+    expect(row.erasedAt).not.toBeNull();
+    expect(storage.objects.has(photo.key)).toBe(false);
+    expect(await db.enrollment.count({ where: { status: 'ACTIVE' } })).toBe(0);
+    expect(JSON.stringify(await db.auditLog.findMany())).not.toContain('Sam Patel');
+    // The old sign-in is dead.
+    const old = await me(student).get('');
+    expect(old.status).toBe(401);
+
+    const again = await signIn(api, phoneE164);
+    expect(again.userId).not.toBe(student.userId);
+  });
+
+  it('works while waiting for approval', async () => {
+    const applicant = await signIn(api, '+447700900555');
+    expect((await deleteMe(applicant)).status).toBe(204);
+    const row = await db.user.findUniqueOrThrow({ where: { id: applicant.userId } });
+    expect(row.erasedAt).not.toBeNull();
+  });
+
+  it('refuses instructors and admins, and changes nothing', async () => {
+    const instructor = await createUser(db, { roles: ['INSTRUCTOR'], name: 'Ben Ward' });
+    const signedIn = await signIn(api, instructor.phoneE164);
+    for (const who of [admin, signedIn]) {
+      const res = await deleteMe(who);
+      expect(res.status).toBe(422);
+      expect(res.body.error.code).toBe('ERASE_NOT_ALLOWED');
+    }
+    const row = await db.user.findUniqueOrThrow({ where: { id: instructor.id } });
+    expect(row).toMatchObject({ status: 'ACTIVE', name: 'Ben Ward' });
+    expect((await me(signedIn).get('')).status).toBe(200);
   });
 });
 

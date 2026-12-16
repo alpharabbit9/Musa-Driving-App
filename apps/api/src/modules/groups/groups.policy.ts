@@ -4,7 +4,7 @@ import type { AuthContext } from '../../shared/auth/auth-context.js';
 import type { ScopeLookup } from '../../shared/auth/scope-lookup.js';
 
 /**
- * Courses, groups, enrollments and instructor assignments (plan.md Phase 5).
+ * Groups, enrollments and instructor assignments (plan.md Phase 5).
  *
  * - Admins see and manage everything (D5).
  * - Instructors see the groups they hold an ACTIVE assignment for, and their students.
@@ -12,8 +12,8 @@ import type { ScopeLookup } from '../../shared/auth/scope-lookup.js';
  * - Anyone else sees nothing. Callers must already have passed `requireActive()`.
  */
 
-/** Create, edit or archive courses and groups; enrol students; assign instructors. */
-export function canManageCourses(auth: AuthContext): boolean {
+/** Create, edit or archive groups; enrol students; assign instructors. */
+export function canManageGroups(auth: AuthContext): boolean {
   return isAdmin(auth);
 }
 
@@ -57,10 +57,4 @@ export function visibleGroupsWhere(auth: AuthContext): Prisma.GroupWhereInput {
   }
   // No qualifying role: match nothing (deny by default).
   return visible.length > 0 ? { OR: visible } : { id: { in: [] } };
-}
-
-/** Courses are visible when at least one of their groups is. */
-export function visibleCoursesWhere(auth: AuthContext): Prisma.CourseWhereInput {
-  if (isAdmin(auth)) return {};
-  return { groups: { some: visibleGroupsWhere(auth) } };
 }

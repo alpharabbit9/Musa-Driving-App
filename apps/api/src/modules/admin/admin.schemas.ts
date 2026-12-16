@@ -146,6 +146,15 @@ export const PersonRefSchema = z
   .object({ id: z.uuid(), name: z.string().nullable() })
   .meta({ id: 'PersonRef' });
 
+export const photoUrl = z.url().nullable().meta({
+  description: 'Signed link to the profile photo, valid for an hour. Null without one.',
+});
+
+/** Someone shown with their photo: a group's people, a class's host, attendance. */
+export const PersonSchema = z
+  .object({ id: z.uuid(), name: z.string().nullable(), photoUrl })
+  .meta({ id: 'Person' });
+
 export const AdminUserSchema = z
   .object({
     id: z.uuid(),
@@ -163,6 +172,7 @@ export const AdminUserSchema = z
         'When personal data was erased (UK GDPR). The name is null and the number is a ' +
         'placeholder starting +999.',
     }),
+    photoUrl,
   })
   .meta({ id: 'AdminUser' });
 

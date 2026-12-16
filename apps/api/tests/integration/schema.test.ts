@@ -64,7 +64,6 @@ describe('migrations', () => {
         'otp_challenges',
         'sessions',
         'devices',
-        'courses',
         'groups',
         'enrollments',
         'instructor_assignments',
