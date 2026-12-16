@@ -1134,3 +1134,37 @@ Sound was not listened to: neither side had a real microphone.
    Until then links open the website.
 3. **The website on real iPhones and Android phones** (Safari has not been tried), and BETA_CHECKLIST 3.5–3.11.
 4. Codes made before this phase can't be shown again: the app offers *Make a new code*.
+
+## Audit of Phases 1–13 (2026-12-16)
+
+A read through the code of every phase, with the existing tests, then fixes with new tests.
+
+### Fixed
+
+- **In-app video could not be switched on.** It is off on a new installation, and its switch in *Platform settings* was
+  still disabled from before Phase 10. It works now. **Switch it on once for each server**, after the LiveKit keys
+  are in place (DEPLOYMENT_RUNBOOK §13).
+- **A class running late locked people out.** From its planned end nobody, the host included, could join or come back,
+  and it moved to *Past*, though it was still live. A live class now stays open and under *Upcoming* until it ends,
+  at most `MEETING_AUTO_END_GRACE_MINUTES` after its planned end. The app shows "was due to end".
+- **Attendance:** someone who joined at the moment the 2-minute check ran could be marked "to check" with no time.
+- **Push:** a long announcement, in Bengali or Arabic for example, could pass FCM's 4 KB limit, and that error made the
+  API stop using the phones' tokens. The push is now cut to 300 characters (the app has the whole text), and only an
+  error about the token itself drops the token.
+- **Push after expiry:** a phone whose sign-in had run out kept getting pushes. It no longer does.
+- **App and website:** a connection lost while the camera or microphone was starting forgot the person's choice.
+- **Website:** an account suspended while the page was open saw the code form again instead of the reason.
+
+### Polish (the look is unchanged)
+
+- App: phone numbers stay on one line in *My profile* and a person's details; secondary buttons and grey labels have
+  the cards' silver rim, so they show on the light page; roles no longer break after a dot in *People*.
+- Website: space above a suspension reason, the phone number on one line, the chat's send button level with its field,
+  initials clear of the name on small tiles.
+
+### Known and left
+
+- Starting a *scheduled* class sends students no "Live now" notification; only *Start a class now* does. Students get
+  the reminders. To decide with the school.
+- A background job that fails because the worker crashed twice while running it is not picked up by the 15-minute
+  sweep until its failed copy expires (7 days).

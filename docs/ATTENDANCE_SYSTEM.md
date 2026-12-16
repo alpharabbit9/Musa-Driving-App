@@ -121,7 +121,8 @@ A scheduled worker should inspect meetings that have ended and attendance interv
 Reconciliation must be idempotent and auditable. Never invent attendance duration when evidence is unavailable; mark uncertain records for review.
 
 **The rule as built (Phase 11, `attendance-reconciliation.ts`).** Every 2 minutes; a class is
-finalised 2 minutes after it ends. For each interval with no leave time:
+finalised 2 minutes after it ends. The open intervals are listed before LiveKit is asked, so a person
+who joins during the question is left for the next run. For each interval with no leave time:
 
 | LiveKit says | Class | What happens |
 | --- | --- | --- |
