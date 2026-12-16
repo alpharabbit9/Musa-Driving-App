@@ -11,6 +11,9 @@ abstract final class Routes {
   /// Rejected, suspended, deactivated, or signed in on another device.
   static const blocked = '/blocked';
 
+  /// This version of the app is too old for the server.
+  static const updateRequired = '/update';
+
   static const registrationDetails = '/registration/details';
   static const registrationPending = '/registration/pending';
 

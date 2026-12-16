@@ -304,6 +304,7 @@ class ScreenWorld {
   late final FakeAdminNotificationsApi adminNotifications;
   late final FakePushMessaging push;
   late final FakeProfileApi profile;
+  final versions = FakeVersionPolicyApi();
 
   /// Opens the app as [who] in [theme], goes to [location] and lets it load.
   Future<void> open(
@@ -326,6 +327,7 @@ class ScreenWorld {
       store,
       meetings: meetings,
       notifications: notifications,
+      versions: versions,
       preferences: {ThemeController.storageKey: theme.name},
       overrides: [
         adminApiProvider.overrideWithValue(admin),

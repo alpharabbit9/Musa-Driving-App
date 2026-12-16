@@ -14,12 +14,14 @@ void main() {
     bool devTools = false,
     bool hasChallenge = false,
     bool splashContinued = true,
+    bool updateRequired = false,
   }) => authRedirect(
     auth: auth,
     location: location,
     devTools: devTools,
     hasChallenge: hasChallenge,
     splashContinued: splashContinued,
+    updateRequired: updateRequired,
   );
 
   final student = SignedIn(fakeMe());
@@ -66,6 +68,32 @@ void main() {
     // After Continue the session decides.
     expect(go(student, Routes.splash), Routes.studentHome);
     expect(go(const SignedOut(), Routes.splash), Routes.signIn);
+  });
+
+  test('too old a version → the update screen, whatever the session', () {
+    for (final auth in [
+      const AuthRestoring(),
+      const AuthRestoreFailed(NetworkFailure()),
+      const SignedOut(),
+      student,
+      admin,
+      const AccessBlocked(BlockKind.suspended),
+    ]) {
+      String? old(String location, {bool splashContinued = true}) => go(
+        auth,
+        location,
+        updateRequired: true,
+        splashContinued: splashContinued,
+      );
+      expect(old(Routes.studentHome), Routes.updateRequired);
+      expect(old(Routes.privacy), Routes.updateRequired);
+      expect(old(Routes.updateRequired), isNull);
+      // The splash still comes first.
+      expect(old(Routes.splash, splashContinued: false), isNull);
+    }
+    // Allowed again: on to where the session says.
+    expect(go(student, Routes.updateRequired), Routes.studentHome);
+    expect(go(const SignedOut(), Routes.updateRequired), Routes.signIn);
   });
 
   test('signed out → sign-in; the code screen only with a code sent', () {

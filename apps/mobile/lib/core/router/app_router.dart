@@ -42,9 +42,11 @@ import '../../features/registration/registration_details_screen.dart';
 import '../../features/registration/registration_pending_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../../features/shell/role_shell.dart';
+import '../../features/update/update_required_screen.dart';
 import '../auth/auth_controller.dart';
 import '../auth/auth_models.dart';
 import '../network/api_client.dart';
+import '../update/app_update.dart';
 import '../widgets/widgets.dart';
 import 'auth_redirect.dart';
 import 'join_link.dart';
@@ -67,6 +69,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     (_, _) => refresh.ping(),
   );
   ref.listen(splashContinuedProvider, (_, _) => refresh.ping());
+  ref.listen(updateDueProvider, (_, _) => refresh.ping());
   ref.onDispose(refresh.dispose);
 
   // The app's top navigator, for screens that cover the tabs (one per
@@ -90,6 +93,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         hasChallenge: ref.read(otpChallengeProvider) != null,
         splashContinued: ref.read(splashContinuedProvider),
         joinLinkWaiting: links.waiting,
+        updateRequired: ref.read(updateDueProvider),
       );
     },
     routes: [
@@ -112,6 +116,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.blocked,
         builder: (context, state) => const BlockedScreen(),
+      ),
+      GoRoute(
+        path: Routes.updateRequired,
+        builder: (context, state) => const UpdateRequiredScreen(),
       ),
       GoRoute(
         path: Routes.registrationDetails,

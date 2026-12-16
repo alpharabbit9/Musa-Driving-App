@@ -15,6 +15,7 @@ import '../../../core/theme/app_backdrop.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/system_ui.dart';
 import '../../../core/theme/tokens/app_tokens.dart';
+import '../../../core/update/app_update.dart';
 import '../../../core/utils/plural.dart';
 import '../../../core/utils/uk_time.dart';
 import '../../../core/widgets/widgets.dart';
@@ -96,6 +97,7 @@ class _RoomState extends ConsumerState<_Room> {
   int _lastNotice = 0;
   bool _grid = false;
   RoomPhase? _lastPhase;
+  late final ClassRoomOpen _roomOpen;
 
   MeetingSummary get _meeting => widget.detail.meeting;
 
@@ -124,6 +126,9 @@ class _RoomState extends ConsumerState<_Room> {
     unawaited(_controller.start());
     // The phone's "Live now" notification has done its job.
     unawaited(ref.read(pushMessagingProvider).dismissClass(_meeting.id));
+    _roomOpen = ref.read(classRoomOpenProvider.notifier);
+    // Not while the page is being built (Riverpod's rule).
+    scheduleMicrotask(_roomOpen.entered);
   }
 
   @override
@@ -132,6 +137,7 @@ class _RoomState extends ConsumerState<_Room> {
       ..removeListener(_onChange)
       ..dispose();
     _hostControls?.dispose();
+    scheduleMicrotask(_roomOpen.left);
     super.dispose();
   }
 

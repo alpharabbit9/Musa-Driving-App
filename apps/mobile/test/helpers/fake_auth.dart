@@ -14,6 +14,7 @@ import 'package:musa_theory/core/network/app_failure.dart';
 import 'package:musa_theory/core/router/splash_continued.dart';
 import 'package:musa_theory/core/storage/secure_storage.dart';
 import 'package:musa_theory/core/theme/theme_controller.dart';
+import 'package:musa_theory/core/update/app_update.dart';
 import 'package:musa_theory/features/meetings/data/meetings_api.dart';
 import 'package:musa_theory/features/notifications/data/notifications_api.dart';
 
@@ -181,17 +182,41 @@ class FakeAuthApi implements AuthApi {
   Future<String?> devLatestCode(String phoneE164) async => devCode;
 }
 
+/// Says which builds may be used: every one, unless told otherwise. The
+/// fake app is build 1.
+class FakeVersionPolicyApi implements VersionPolicyApi {
+  FakeVersionPolicyApi([FutureOr<VersionPolicy> Function()? onRead])
+    : onRead = onRead ?? (() => const VersionPolicy(minBuild: 1));
+
+  FutureOr<VersionPolicy> Function() onRead;
+  int calls = 0;
+
+  @override
+  Future<VersionPolicy> read() async {
+    calls++;
+    return onRead();
+  }
+}
+
 const testDevice = DeviceDetails(
   platform: 'ANDROID',
   model: 'Test phone',
   appVersion: '0.1.0 (1)',
 );
 
-List<Override> authOverrides(FakeAuthApi api, FakeSecureStore store) => [
+List<Override> authOverrides(
+  FakeAuthApi api,
+  FakeSecureStore store, {
+  FakeVersionPolicyApi? versions,
+}) => [
   authApiProvider.overrideWithValue(api),
   secureStoreProvider.overrideWithValue(store),
   deviceDetailsProvider.overrideWith((ref) async => testDevice),
   appVersionProvider.overrideWith((ref) async => '0.1.0 (1)'),
+  appBuildProvider.overrideWith((ref) async => 1),
+  versionPolicyApiProvider.overrideWithValue(
+    versions ?? FakeVersionPolicyApi(),
+  ),
 ];
 
 /// A container for controller tests, with restore finished.
@@ -230,6 +255,7 @@ extension PumpRealApp on WidgetTester {
     List<Override> overrides = const [],
     FakeMeetingsApi? meetings,
     FakeNotificationsApi? notifications,
+    FakeVersionPolicyApi? versions,
     Map<String, Object> preferences = const {},
     // Most tests start past the splash's Continue button.
     bool splashContinued = true,
@@ -240,7 +266,7 @@ extension PumpRealApp on WidgetTester {
         overrides: [
           appConfigProvider.overrideWithValue(testConfig),
           sharedPreferencesProvider.overrideWithValue(saved),
-          ...authOverrides(api, store),
+          ...authOverrides(api, store, versions: versions),
           splashContinuedProvider.overrideWith(
             () => SplashContinued(splashContinued),
           ),

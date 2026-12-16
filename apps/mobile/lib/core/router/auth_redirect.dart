@@ -6,6 +6,7 @@ import 'routes.dart';
 ///
 /// Pure, so every guard is unit-tested (test/core/auth_redirect_test.dart):
 /// - restoring, or Continue not yet tapped on the splash → splash
+/// - the server no longer accepts this version → the update screen
 /// - signed out → sign-in (the code screen only with a code on its way)
 /// - blocked → the blocked screen
 /// - waiting for approval → registration (name first, then pending)
@@ -23,10 +24,15 @@ String? authRedirect({
   required bool hasChallenge,
   required bool splashContinued,
   bool joinLinkWaiting = false,
+  bool updateRequired = false,
 }) {
   if (location.startsWith('/dev/') && devTools) return null;
   // The launch splash stays until its Continue button is tapped.
   if (!splashContinued) return location == Routes.splash ? null : Routes.splash;
+  // Before the session: an old app may not even be able to restore one.
+  if (updateRequired) {
+    return location == Routes.updateRequired ? null : Routes.updateRequired;
+  }
   // Readable before signing in and whatever the account's state.
   if (location == Routes.privacy &&
       auth is! AuthRestoring &&

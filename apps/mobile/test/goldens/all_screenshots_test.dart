@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:musa_theory/core/auth/auth_models.dart';
 import 'package:musa_theory/core/router/routes.dart';
+import 'package:musa_theory/core/update/app_update.dart';
 import 'package:musa_theory/core/utils/uk_time.dart';
 
 import '../helpers/fake_auth.dart';
@@ -106,6 +107,14 @@ final _extra = <String, _Shot>{
     await _toCodeScreen(tester, world, theme);
     await _enterCode(tester);
   }),
+  'update': _Shot('signed-out', 'update_required', (tester, theme) async {
+    final world = ScreenWorld(Who.student);
+    world.versions.onRead = () => VersionPolicy(
+      minBuild: 2,
+      updateUrl: Uri.parse('https://play.google.com/store/apps/details?id=x'),
+    );
+    await world.open(tester, Routes.updateRequired, theme: theme);
+  }),
   'gallery': _Shot('dev', 'component_gallery', (tester, theme) async {
     await ScreenWorld(Who.signedOut).open(tester, Routes.gallery, theme: theme);
   }),
@@ -120,6 +129,7 @@ List<_Shot> _allShots() {
     _extra['details']!,
     _fromCase(_case(Who.pending, 'waiting')),
     _extra['blocked']!,
+    _extra['update']!,
     _fromCase(_case(Who.signedOut, 'privacy')),
   ];
   final roles = [
