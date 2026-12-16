@@ -207,7 +207,8 @@ install either the staging or the production build.
 5. Before the first upload Play needs: the privacy policy URL (`https://api.<domain>/privacy`),
    the *Data safety* form, content rating, target audience and the foreground-service
    declaration: answers in STORE_RELEASE.md §5–6.
-6. Bump `version:` in `pubspec.yaml` (`1.0.0+2`, …) for every upload.
+6. Bump `version:` in `pubspec.yaml` (`1.0.0+2`, …) for every upload. The server can refuse builds
+   older than a given number: [RUNBOOKS.md §7](RUNBOOKS.md#7-making-everyone-update-the-app).
 
 ### iOS: TestFlight (needs the Apple Developer account and a Mac)
 1. developer.apple.com → *Identifiers* → register the bundle ID; App Store Connect → *New app*.

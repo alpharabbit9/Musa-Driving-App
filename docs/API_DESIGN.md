@@ -63,6 +63,12 @@ Do not expose stack traces or sensitive internal details to clients.
 
 ## 3. Endpoint map
 
+### App version
+
+| Method | Endpoint | Purpose | Access |
+|---|---|---|---|
+| GET | `/app/versions` | Oldest app build allowed and store page, per platform. Older apps show only the update screen | Public: the app asks before sign-in |
+
 ### Authentication and registration
 
 | Method | Endpoint | Purpose | Access |

@@ -1168,3 +1168,15 @@ A read through the code of every phase, with the existing tests, then fixes with
   the reminders. To decide with the school.
 - A background job that fails because the worker crashed twice while running it is not picked up by the 15-minute
   sweep until its failed copy expires (7 days).
+
+## Update screen (2026-12-16)
+
+An app older than the server allows shows only "Update the app", with a button to its store page. The server's answer
+is `GET /app/versions`, from four new settings: `ANDROID_MIN_BUILD`, `IOS_MIN_BUILD`, `ANDROID_UPDATE_URL` and
+`IOS_UPDATE_URL` ([ENVIRONMENT.md](ENVIRONMENT.md) §1.1). How to use it: [RUNBOOKS.md](RUNBOOKS.md) §7.
+
+- The app asks at launch and each time it is opened again. It never interrupts a class: the screen waits until the
+  person has left. If the server can't be asked, the app opens as usual.
+- Tried on the Android emulator: the screen showed, its button opened the link outside the app, and once the server
+  allowed the build again the app went back to Home, still signed in. Not tried on an iPhone.
+- **It must be in the first version people install.** Copies without it can't be told to update.

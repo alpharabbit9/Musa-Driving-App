@@ -21,6 +21,7 @@ cd /opt/musa
 | A key leaked, or it's time to change one | [4](#4-changing-keys) |
 | A free plan is running out | [5](#5-outgrowing-a-free-plan) |
 | The database is damaged | [6](#6-restoring-the-database) |
+| Old versions of the app must stop working | [7](#7-making-everyone-update-the-app) |
 | Someone asks for, or wants to delete, their data | [UK_GDPR.md §4](UK_GDPR.md#4-requests-from-people) |
 
 ---
@@ -182,3 +183,27 @@ Moving never needs new code: each service is a setting. Watch these monthly.
 | --- | --- | --- | --- | --- |
 | 2026-12-15 | Development PC, local database and storage | Made for the drill | Backup 6 s, restore 7 s | Every table's row count, 83 indexes, 215 constraints and both protective triggers identical. The tool refused to overwrite the live database |
 | | **Staging server: still to do** | | | |
+
+## 7. Making everyone update the app
+
+Most updates don't need this: phones install them from the store by themselves. Use it when an old
+version would break (the server changed in a way it can't handle) or isn't safe.
+
+1. Release the new version in the store and wait until **everyone** can download it: on Android the
+   rollout is at 100%, on iPhone it is *Ready for Distribution* and not a phased release. Check
+   with a phone that has the old version: its store page shows *Update*.
+2. Note the new version's build number: the number after `+` in `pubspec.yaml` (`1.1.0+7` → 7).
+3. In `/opt/musa/.env`, set the number for that platform, and the store pages if they are empty:
+   ```
+   ANDROID_MIN_BUILD=7
+   ANDROID_UPDATE_URL=https://play.google.com/store/apps/details?id=com.musadrivingtheory.musa_theory
+   ```
+   iPhones have their own: `IOS_MIN_BUILD`, `IOS_UPDATE_URL`.
+4. `docker compose up -d`, then check the answer: `curl https://<API_DOMAIN>/api/v1/app/versions`
+5. Open the old version: it shows only "Update the app", and the button opens the store.
+
+People see it the next time they open the app. Someone in a class sees it after they leave. The app
+lets people in if it can't reach the server, so an outage never locks anyone out.
+
+**Set it too high by mistake?** Everyone is locked out, even with the newest version. Put the old
+number back, run `docker compose up -d`, and the app opens normally the next time it is opened.
