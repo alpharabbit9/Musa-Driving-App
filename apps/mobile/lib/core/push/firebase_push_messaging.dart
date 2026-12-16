@@ -10,10 +10,10 @@ import 'push_messaging.dart';
 /// Firebase Cloud Messaging (Android, and iOS through APNs).
 ///
 /// The Firebase project is configured at build time with `--dart-define`
-/// values (`config/<env>.json`), not with google-services.json or
-/// GoogleService-Info.plist, so builds without a project still compile and
-/// simply have no push. These values identify the app to Firebase; they are
-/// not secrets (the server's service-account key is).
+/// values, not with google-services.json or GoogleService-Info.plist, so
+/// builds without them still compile and simply have no push. The IDs are in
+/// `config/<env>.json`; the API keys are in `config/<env>.keys.json`, which
+/// git ignores.
 class FirebasePushMessaging implements PushMessaging {
   FirebasePushMessaging._(this._messaging) {
     // iOS draws its own notifications, so Firebase reports those taps;

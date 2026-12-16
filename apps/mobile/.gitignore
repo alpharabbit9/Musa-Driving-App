@@ -49,3 +49,6 @@ app.*.map.json
 
 # Written by failing golden tests
 test/goldens/failures/
+
+# Google API keys for push: copy config/keys.example.json (never commit real ones)
+/config/*.keys.json

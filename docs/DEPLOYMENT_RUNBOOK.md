@@ -200,7 +200,7 @@ install either the staging or the production build.
 ### Android: Play internal testing
 1. Google Play Console (one-time $25 developer account) → *Create app* "Musa Theory".
 2. Make the upload key and `android/key.properties` (ENVIRONMENT.md §5).
-3. `flutter build appbundle --release --dart-define-from-file=config/staging.json`
+3. `flutter build appbundle --release --dart-define-from-file=config/staging.json --dart-define-from-file=config/staging.keys.json`
    → `build/app/outputs/bundle/release/app-release.aab`.
 4. *Testing* → *Internal testing* → *Create new release* → accept **Play App Signing** →
    upload the `.aab`. Add testers by email list; share the opt-in link.
@@ -214,7 +214,7 @@ install either the staging or the production build.
 2. Xcode → Runner → *Signing & Capabilities*: your team, automatic signing, add *Push
    Notifications* and *Background Modes → Audio* and *Remote notifications* (both are already in
    `Info.plist`; Xcode should show them ticked).
-3. `flutter build ipa --release --dart-define-from-file=config/staging.json`, then upload the
+3. `flutter build ipa --release --dart-define-from-file=config/staging.json --dart-define-from-file=config/staging.keys.json`, then upload the
    `.ipa` with Transporter or `xcrun altool`.
 4. App Store Connect → *TestFlight* → *Internal testing* group → add testers. External testers
    need Beta App Review.

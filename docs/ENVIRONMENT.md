@@ -18,6 +18,7 @@ message that names the variable but never prints its value.
 | `/opt/musa/.env` on each VM | Deployed API, worker, migrations | No. Template: `infra/deployment/env.example`. `chmod 600`. |
 | GitHub → Settings → Environments → `staging` / `production` → Secrets | Deploy workflow | No. |
 | `apps/mobile/config/{dev,staging,prod}.json` | App build (`--dart-define-from-file`) | Yes. Nothing in them is a secret. |
+| `apps/mobile/config/{dev,staging,prod}.keys.json` | App build: the Google API keys for push | No (git-ignored). Copy from `keys.example.json`. |
 | `apps/mobile/android/key.properties` + the `.jks` file | Android release signing | No (git-ignored). |
 
 "Staging" and "production" below mean `/opt/musa/.env` on that environment's VM.
@@ -263,17 +264,19 @@ only if it isn't LiveKit Cloud: `https://live.example.co.uk wss://live.example.c
 
 ## 4. Mobile app build values (`apps/mobile/config/<env>.json`)
 
-Read at build time with `--dart-define-from-file=config/<env>.json`. They end up inside the app
-and identify it, so **none of them is a secret** and committing them is fine once the projects
-exist. (In Firebase, restrict the API keys to the app's package name and bundle ID: Google Cloud
-console → APIs & Services → Credentials.)
+Read at build time with `--dart-define-from-file=config/<env>.json`. These identify the app and
+are in git. The two Google API keys are **not** in git: they go in `config/<env>.keys.json`
+(git-ignored, copied from `keys.example.json`), passed as a second
+`--dart-define-from-file=config/<env>.keys.json`. They do end up inside the app, so also restrict
+each one to the app's package name or bundle ID: Google Cloud console → APIs & Services →
+Credentials.
 
 | Name | Purpose and how to get it | Format | Required |
 | --- | --- | --- | --- |
 | `APP_ENV` | `dev`, `staging` or `prod`. Already set in each file. | text | Yes |
 | `API_BASE_URL` | The API's address. **Phase 8 changed the staging and prod files to a placeholder** (`https://REPLACE-WITH-…-API-DOMAIN.invalid`): put `https://<API_DOMAIN>` there once DNS is set. Dev is empty (the app uses the local API). | `https://api-staging.example.co.uk` | Yes for staging/prod builds (the app stops at launch without it) |
 | `WEB_BASE_URL` (**new in Phase 13**) | The join website's address, so class links open the app. The same value as the server's. Replace the placeholder in the staging and prod files. After the first build with it, fill in `apps/web/app-links.json` (§4.1). | `https://join-staging.example.co.uk` | Optional. With the placeholder the app works, but links open the website |
-| `FIREBASE_PROJECT_ID`, `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_ANDROID_API_KEY`, `FIREBASE_ANDROID_APP_ID`, `FIREBASE_IOS_API_KEY`, `FIREBASE_IOS_APP_ID`, `FIREBASE_IOS_BUNDLE_ID` | Firebase console → ⚙ *Project settings* → *General* → *Your apps* → add an Android app (package `com.musadrivingtheory.musa_theory`) and an iOS app (the bundle ID). From the Android app's `google-services.json`: `project_id`, `project_number` (sender ID), `api_key[0].current_key`, `mobilesdk_app_id`. From the iOS `GoogleService-Info.plist`: `API_KEY`, `GOOGLE_APP_ID`, `BUNDLE_ID`. Don't add those files to the project. | `1:123456789012:android:abc123…` etc. | Optional. With any key empty the app runs without push. |
+| `FIREBASE_PROJECT_ID`, `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_ANDROID_APP_ID`, `FIREBASE_IOS_APP_ID`, `FIREBASE_IOS_BUNDLE_ID` | Firebase console → ⚙ *Project settings* → *General* → *Your apps* → add an Android app (package `com.musadrivingtheory.musa_theory`) and an iOS app (the bundle ID). From the Android app's `google-services.json`: `project_id`, `project_number` (sender ID), `api_key[0].current_key`, `mobilesdk_app_id`. From the iOS `GoogleService-Info.plist`: `API_KEY`, `GOOGLE_APP_ID`, `BUNDLE_ID`. Don't add those files to the project. The two API keys go in `<env>.keys.json` as `FIREBASE_ANDROID_API_KEY` and `FIREBASE_IOS_API_KEY`. | `1:123456789012:android:abc123…` etc. | Optional. With any key empty the app runs without push. |
 | `SENTRY_DSN` (**new in Phase 8**) | Sentry → *Create project* → Flutter → "musa-app" → *Client Keys (DSN)*. | `https://<key>@o<org>.ingest.de.sentry.io/<project>` | Optional. Empty: no crash reporting. |
 
 ### 4.1 Class links opening the app (`apps/web/app-links.json`)

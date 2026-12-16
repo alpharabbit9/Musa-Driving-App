@@ -97,7 +97,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    [Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\Downloads\<downloaded-file>.json")) | Set-Clipboard
    ```
    → `FCM_SERVICE_ACCOUNT_JSON`. Then **delete the downloaded file**.
-5. Optional: in Google Cloud console → APIs & Services → Credentials, restrict the two API keys to the app's package and bundle ID.
+5. In Google Cloud console → APIs & Services → Credentials, restrict the two API keys to the app's package and bundle ID.
 
 ### Step 6. Sentry: error reports (10 minutes, free)
 1. sentry.io → create the organisation with the data region **EU (Frankfurt)**.
@@ -150,9 +150,9 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 > is complete. Until then Android testers install the APK directly or through Firebase App
 > Distribution (both free), and there are no iPhone testers. Items 3 and 4 below are on hold.
 
-1. Set `API_BASE_URL=https://<API_DOMAIN>` in `apps/mobile/config/staging.json`, along with the `FIREBASE_*` and `SENTRY_DSN` values (none are secret; committing them is fine).
+1. Set `API_BASE_URL=https://<API_DOMAIN>` in `apps/mobile/config/staging.json`, along with the `FIREBASE_*` IDs and `SENTRY_DSN`. Put the two Google API keys in `config/staging.keys.json` (git-ignored; copy `keys.example.json`). **Never commit them:** the repository is public.
 2. **Android, free:**
-   - `flutter build apk --release --dart-define-from-file=config/staging.json`.
+   - `flutter build apk --release --dart-define-from-file=config/staging.json --dart-define-from-file=config/staging.keys.json`.
    - Upload the APK to Firebase → *App Distribution* and add testers by email.
 3. **Android, best:** Play Console ($25) → internal testing.
    - Needs the upload key: `keytool` → `android/key.properties` (ENVIRONMENT.md §5). Back it up.
@@ -229,8 +229,7 @@ skip R2, also blank `S3_ENDPOINT` (the template has a placeholder there) and set
 ### 3.3 App build values: `apps/mobile/config/staging.json` (in git; not secret)
 
 `API_BASE_URL`, `WEB_BASE_URL`, `FIREBASE_PROJECT_ID`, `FIREBASE_MESSAGING_SENDER_ID`,
-`FIREBASE_ANDROID_API_KEY`, `FIREBASE_ANDROID_APP_ID`, `FIREBASE_IOS_API_KEY`,
-`FIREBASE_IOS_APP_ID`, `FIREBASE_IOS_BUNDLE_ID`, `SENTRY_DSN` (the `musa-app` one).
+`FIREBASE_ANDROID_APP_ID`, `FIREBASE_IOS_APP_ID`, `FIREBASE_IOS_BUNDLE_ID`, `SENTRY_DSN` (the `musa-app` one).
 
 ### 3.4 Secret files (never in git)
 
@@ -239,6 +238,7 @@ skip R2, also blank `S3_ENDPOINT` (the template has a placeholder there) and set
 | Deploy SSH key pair | Public half on the VM; private half only in GitHub and your password manager |
 | Firebase service-account JSON | Delete it after step 5.4 |
 | `apps/mobile/android/key.properties` + upload `.jks` (Play only) | Your PC, plus a backup in your password manager **and** offline |
+| `apps/mobile/config/staging.keys.json` (`FIREBASE_ANDROID_API_KEY`, `FIREBASE_IOS_API_KEY`) | Your PC only |
 | APNs `.p8` key (iOS) | Uploaded to Firebase; keep a backup offline |
 
 ### 3.5 Your own PC (`apps/api/.env`)

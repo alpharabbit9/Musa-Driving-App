@@ -73,6 +73,9 @@ Run from `apps/mobile`, with the API running:
 flutter run --dart-define-from-file=config/dev.json
 ```
 
+For push notifications, also add `--dart-define-from-file=config/dev.keys.json` (git-ignored; see
+[apps/mobile/README.md](apps/mobile/README.md#push-notifications)).
+
 In dev builds the Android emulator reaches the API at `10.0.2.2:3000` and the iOS simulator at
 `localhost:3000`. On a physical phone, set `API_BASE_URL` in `config/dev.json` to your
 computer's LAN address (for example `http://192.168.1.20:3000`).

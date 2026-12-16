@@ -168,7 +168,7 @@ Put the school's contact name, email and phone in the contact boxes.
 ## 8. Going live
 
 1. Finish [DEPLOYMENT_RUNBOOK.md §14](DEPLOYMENT_RUNBOOK.md) (production).
-2. Build with `config/prod.json`. Version `1.0.0+1`; raise the number after `+` for every upload.
+2. Build with `config/prod.json` and `config/prod.keys.json` (the Google API keys, git-ignored). Version `1.0.0+1`; raise the number after `+` for every upload.
 3. Google: *Internal testing* → a few days → *Production*, starting at 20% of people.
 4. Apple: *TestFlight* → *Submit for review* → choose **release manually**.
 5. Install both from the stores and do one sign-in and one real class.

@@ -24,10 +24,19 @@ alone; check new screens at 200% text size.
 ## Push notifications
 
 Push uses Firebase Cloud Messaging, configured at build time instead of with
-`google-services.json` or `GoogleService-Info.plist`. Fill the `FIREBASE_*` keys in
-`config/<env>.json` from the Firebase console (Project settings → Your apps). These identify
-the app and are not secrets. With any key empty the app runs without push: notifications still
-appear in the Notifications screen, and Settings → Notifications says push isn't available.
+`google-services.json` or `GoogleService-Info.plist`. The values come from the Firebase console
+(Project settings → Your apps):
+
+- the project, sender and app IDs go in `config/<env>.json`, which is in git;
+- the Google API keys go in `config/<env>.keys.json`, which is **git-ignored**. Copy
+  `config/keys.example.json` to make it, and pass both files:
+
+```
+flutter run --dart-define-from-file=config/dev.json --dart-define-from-file=config/dev.keys.json
+```
+
+Without the keys file the app runs without push: notifications still appear in the Notifications
+screen, and Settings → Notifications says push isn't available.
 
 The API sends the pushes, and needs `PUSH_PROVIDER=fcm` and `FCM_SERVICE_ACCOUNT_JSON` (see
 `apps/api/.env.example`).
@@ -80,8 +89,8 @@ point it at the upload keystore. Without it, `flutter build appbundle` signs wit
 and prints a warning; Play refuses that.
 
 ```
-flutter build appbundle --release --dart-define-from-file=config/staging.json
-flutter build ipa --release --dart-define-from-file=config/staging.json   # macOS + Apple account
+flutter build appbundle --release --dart-define-from-file=config/staging.json --dart-define-from-file=config/staging.keys.json
+flutter build ipa --release --dart-define-from-file=config/staging.json --dart-define-from-file=config/staging.keys.json   # macOS + Apple account
 ```
 
 Store setup (Play internal testing, TestFlight) is in
