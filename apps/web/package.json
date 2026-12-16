@@ -1,0 +1,40 @@
+{
+  "name": "@musa/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The join-a-class website (ADR-011): codes, sign-in and the class room, in a browser",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --port 3100",
+    "generate": "openapi-typescript ../../packages/api-contract/openapi.json --output src/lib/contract.ts && prettier --write src/lib/contract.ts",
+    "build": "next build && node scripts/finish-export.mjs",
+    "preview": "node scripts/serve-export.mjs",
+    "lint": "eslint .",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "livekit-client": "2.26.3",
+    "lucide-react": "1.92.0",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.0",
+    "@types/node": "26.6.11",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "eslint": "10.16.0",
+    "eslint-config-prettier": "10.1.9",
+    "eslint-plugin-react-hooks": "^7.0.0",
+    "openapi-typescript": "7.13.0",
+    "prettier": "3.10.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0",
+    "vitest": "5.1.2"
+  }
+}

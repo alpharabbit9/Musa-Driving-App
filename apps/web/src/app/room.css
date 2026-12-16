@@ -1,0 +1,617 @@
+/* The pre-join check and the class room (Design.md §16). Always Obsidian Glass. */
+
+.prejoin {
+  display: grid;
+  gap: 24px;
+}
+
+.prejoin__details {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.prejoin__news {
+  display: grid;
+  gap: 12px;
+}
+
+.preview {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.preview video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  scale: -1 1;
+}
+
+.preview__off {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  height: 100%;
+  color: var(--text-2);
+  font-size: 0.875rem;
+}
+
+.device {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 72px;
+  padding: 14px 0;
+}
+
+.device + .device {
+  border-top: 1px solid var(--separator);
+}
+
+.device__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.device__name {
+  font-weight: 500;
+}
+
+.icon-tile {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--tile-border);
+  border-radius: 14px;
+  background: var(--tile-fill);
+  box-shadow: var(--tile-shadow);
+}
+
+/* A real checkbox, drawn as a switch. */
+.switch {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 52px;
+  height: 32px;
+  margin: 6px 0;
+  border: 2px solid var(--border-strong);
+  border-radius: 999px;
+  background: none;
+  cursor: pointer;
+}
+
+/* 44px to touch. */
+.switch::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+
+.switch::after {
+  content: '';
+  position: absolute;
+  inset: 4px auto 4px 4px;
+  width: 20px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+
+.switch:checked {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+
+.switch:checked::after {
+  background: var(--on-primary);
+  translate: 20px 0;
+}
+
+.switch:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .switch::after {
+    transition: translate 150ms ease-out;
+  }
+}
+
+/* ---- Avatars ---------------------------------------------------------------- */
+
+.avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  aspect-ratio: 1;
+  border: 1px solid var(--tile-border);
+  border-radius: 50%;
+  background: var(--tile-fill);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  overflow: hidden;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.avatar--large {
+  width: 96px;
+  font-size: 2rem;
+}
+
+/* ---- The room ---------------------------------------------------------------- */
+
+.room {
+  display: grid;
+  grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  background: var(--canvas);
+}
+
+.room__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.room__title {
+  flex: 1;
+  min-width: 0;
+}
+
+.room__title h1 {
+  font-size: 1.0625rem;
+  line-height: 1.3;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.room__banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 16px 8px;
+  padding: 8px 8px 8px 16px;
+  min-height: 48px;
+  border-radius: 16px;
+  background: var(--surface-2);
+  font-size: 0.875rem;
+}
+
+.room__banner > span {
+  flex: 1;
+}
+
+.room__body {
+  grid-row: 3;
+  display: grid;
+  min-height: 0;
+  padding: 0 16px;
+  gap: 12px;
+}
+
+.room__body--speaker {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.room__body--grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  grid-auto-rows: minmax(150px, 1fr);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: x proximity;
+}
+
+.strip .person-tile {
+  flex: none;
+  width: 132px;
+  aspect-ratio: 4 / 3;
+  scroll-snap-align: start;
+}
+
+.person-tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  border-radius: 20px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.person-tile video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.person-tile--screen {
+  background: #000000;
+}
+
+.person-tile--screen video {
+  object-fit: contain;
+}
+
+.person-tile--mirror video {
+  scale: -1 1;
+}
+
+/* The speaking rim sits over the picture. */
+.person-tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--card-border);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.person-tile--speaking::after {
+  border: 3px solid var(--text);
+}
+
+.name-chip {
+  position: absolute;
+  inset-inline-start: 8px;
+  bottom: 8px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 16px);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.72);
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.name-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name-chip svg {
+  flex: none;
+}
+
+.sharing-note {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding: 24px;
+  text-align: center;
+}
+
+.controls {
+  grid-row: 4;
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  padding: 12px 8px;
+}
+
+.control {
+  position: relative;
+  flex: 0 1 76px;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  min-width: 56px;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.control__icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--tile-border);
+  border-radius: 50%;
+  background: var(--tile-fill);
+}
+
+.control[aria-pressed='true'] .control__icon,
+.control[aria-expanded='true'] .control__icon {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.control:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.control__badge {
+  position: absolute;
+  top: 0;
+  inset-inline-end: calc(50% - 28px);
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #ffffff;
+  font-size: 0.75rem;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.icon-button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+}
+
+.icon-button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+@media (hover: hover) {
+  .icon-button:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
+}
+
+.button--compact {
+  min-height: 44px;
+  padding: 8px 18px;
+  font-size: 0.9375rem;
+}
+
+/* ---- Chat and people ---------------------------------------------------------- */
+
+.panel {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--surface);
+}
+
+.panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 8px 8px 20px;
+}
+
+.panel__head h2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.panel__body {
+  padding: 4px 20px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.panel__foot {
+  padding: 12px 12px 12px 20px;
+  border-top: 1px solid var(--separator);
+}
+
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 48px 16px;
+  color: var(--text-2);
+  text-align: center;
+}
+
+.bubble {
+  width: fit-content;
+  max-width: 85%;
+  margin-top: 12px;
+}
+
+.bubble__by {
+  margin-bottom: 4px;
+  color: var(--text-2);
+  font-size: 0.75rem;
+}
+
+.bubble__text {
+  padding: 10px 14px;
+  border-radius: 18px;
+  background: var(--surface-2);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.bubble--mine {
+  margin-inline-start: auto;
+}
+
+.bubble--mine .bubble__by {
+  text-align: end;
+}
+
+.bubble--mine .bubble__text {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.chat-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.chat-form .field {
+  flex: 1;
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 8px 0;
+}
+
+.person + .person {
+  border-top: 1px solid var(--separator);
+}
+
+.person__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.person__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.host-tools {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 16px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--separator);
+}
+
+.host-tools .button {
+  justify-content: flex-start;
+}
+
+/* One-off news over the room: "A host muted you". */
+.toast {
+  position: fixed;
+  inset-inline: 20px;
+  bottom: calc(112px + env(safe-area-inset-bottom));
+  z-index: 3;
+  width: fit-content;
+  max-width: 440px;
+  margin-inline: auto;
+  padding: 12px 20px;
+  border-radius: 18px;
+  background: var(--text);
+  color: var(--canvas);
+  font-size: 0.9375rem;
+  text-align: center;
+}
+
+@media (width >= 900px) {
+  .prejoin {
+    grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr);
+    align-items: center;
+    gap: 40px;
+  }
+
+  .room--panel {
+    grid-template-columns: minmax(0, 1fr) 360px;
+  }
+
+  .room__head,
+  .room__body {
+    padding-inline: 24px;
+  }
+
+  .room--panel .room__body {
+    padding-inline-end: 12px;
+  }
+
+  .room--panel .room__head,
+  .room--panel .room__banner,
+  .room--panel .controls {
+    grid-column: 1 / -1;
+  }
+
+  .panel {
+    position: static;
+    grid-row: 3;
+    grid-column: 2;
+    margin-inline-end: 24px;
+    padding-bottom: 0;
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .strip .person-tile {
+    width: 176px;
+  }
+
+  .controls {
+    gap: 12px;
+  }
+}
+
+/* A phone on its side: the strip moves beside the stage so the picture keeps its height. */
+@media (height <= 500px) and (orientation: landscape) {
+  .room__body--speaker {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto;
+  }
+
+  .strip {
+    flex-direction: column;
+    overflow: hidden auto;
+  }
+
+  .room__head {
+    padding-block: 4px;
+  }
+
+  .controls {
+    padding-block: 4px;
+  }
+
+  .control__icon {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+.card--rows {
+  padding-block: 4px;
+}

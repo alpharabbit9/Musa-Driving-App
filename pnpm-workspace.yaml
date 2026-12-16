@@ -1,5 +1,6 @@
 packages:
   - apps/api
+  - apps/web
   - packages/*
 allowBuilds:
   '@prisma/engines': false
@@ -7,6 +8,12 @@ allowBuilds:
   esbuild: false
   msgpackr-extract: false
   prisma: false
+  sharp: false
+# Security patches for packages we don't use directly (pnpm audit). Remove each one once the
+# package that brings it in has moved on.
+overrides:
+  # Prisma CLI's config reader; GHSA-7589-6fvf-x4pw.
+  effect@<3.22.1: ^3.22.1
 minimumReleaseAgeExclude:
   - '@typescript-eslint/eslint-plugin@8.75.0'
   - '@typescript-eslint/parser@8.75.0'
@@ -21,3 +28,4 @@ minimumReleaseAgeExclude:
   - bullmq@6.7.13
   - typescript-eslint@8.75.0
   - livekit-server-sdk@2.20.2
+  - lucide-react@1.92.0

@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "pnpm --filter @musa/api dev",
     "dev:worker": "pnpm --filter @musa/api dev:worker",
+    "dev:web": "pnpm --filter @musa/web dev",
     "build": "pnpm -r build",
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck",
