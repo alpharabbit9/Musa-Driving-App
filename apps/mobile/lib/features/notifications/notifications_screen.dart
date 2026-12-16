@@ -14,6 +14,7 @@ import '../../core/theme/tokens/app_tokens.dart';
 import '../../core/utils/uk_time.dart';
 import '../../core/widgets/widgets.dart';
 import 'data/notifications_api.dart';
+import '../../core/utils/plural.dart';
 
 /// Notifications (S6 / I11): everything the app has told this person,
 /// newest first. Unread ones are bold with a dot; opening one marks it read
@@ -84,19 +85,25 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       appBar: AppBar(
         title: const Text('Notifications'),
         actions: [
+          // An icon with a name, not a text button: a text label doesn't
+          // fit beside the title at large text sizes.
           if (unread > 0)
-            TextButton(
+            IconButton(
+              tooltip: _markingAll ? 'Marking all read' : 'Mark all read',
+              icon: const Icon(LucideIcons.checkCheck, size: AppSize.iconMd),
               onPressed: _markingAll ? null : _markAllRead,
-              child: Text(_markingAll ? 'Marking…' : 'Mark all read'),
             ),
           const SizedBox(width: AppSpace.s2),
         ],
       ),
       body: SafeArea(
+        bottom: false,
         child: PagedListView<AppNotification>(
           reloadKey: (_unreadOnly, version),
           fetch: (page) => api.list(page: page, unreadOnly: _unreadOnly),
           itemKey: (notification) => notification.id,
+          countLabel: (count) => countOf(count, 'notification'),
+          endIcon: LucideIcons.bell,
           header: FilterChips<bool>(
             label: 'Show',
             selected: _unreadOnly,
@@ -168,6 +175,7 @@ class NotificationRow extends StatelessWidget {
         when,
       ].join(' '),
       excludeSemantics: true,
+      onTap: onTap,
       child: InkWell(
         onTap: onTap,
         child: ConstrainedBox(
@@ -318,31 +326,29 @@ class NotificationsBell extends ConsumerWidget {
     final count = ref.watch(unreadCountProvider).value ?? 0;
     final label = count == 0 ? 'Notifications' : 'Notifications, $count unread';
 
+    void open() {
+      final auth = ref.read(authControllerProvider);
+      if (auth is SignedIn) {
+        unawaited(context.push(Routes.notifications(auth.me.primaryRole)));
+      }
+    }
+
     return Semantics(
       button: true,
       label: label,
       excludeSemantics: true,
-      child: IconButton(
-        tooltip: label,
-        constraints: const BoxConstraints(
-          minWidth: AppSize.minTouch,
-          minHeight: AppSize.minTouch,
-        ),
-        onPressed: () {
-          final auth = ref.read(authControllerProvider);
-          if (auth is SignedIn) {
-            unawaited(context.push(Routes.notifications(auth.me.primaryRole)));
-          }
-        },
-        icon: Badge(
-          isLabelVisible: count > 0,
-          label: Text(count > 99 ? '99+' : '$count'),
-          backgroundColor: colors.dangerSolid,
-          textColor: colors.onDanger,
-          child: Icon(
-            LucideIcons.bell,
-            size: AppSize.iconLg,
-            color: colors.textPrimary,
+      onTap: open,
+      child: Tooltip(
+        message: label,
+        child: GlassRoundButton(
+          onTap: open,
+          child: CountBadge(
+            count: count,
+            child: Icon(
+              LucideIcons.bell,
+              size: AppSize.iconLg,
+              color: colors.textPrimary,
+            ),
           ),
         ),
       ),

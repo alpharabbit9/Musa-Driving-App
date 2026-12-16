@@ -16,6 +16,7 @@ import '../../core/widgets/widgets.dart';
 import 'data/meetings_api.dart';
 import 'data/meetings_models.dart';
 import 'meeting_widgets.dart';
+import '../../core/utils/plural.dart';
 
 /// The signed-in person's role, for building role-specific routes.
 Role currentRole(WidgetRef ref) {
@@ -48,10 +49,16 @@ class _MeetingsScreenState extends ConsumerState<MeetingsScreen> {
     final header = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (teaches) ...[
-          _CreateButtons(role: role),
-          const SizedBox(height: AppSpace.s4),
-        ],
+        if (teaches)
+          _CreateButtons(role: role)
+        else
+          AppButton.secondary(
+            label: 'Join with a code',
+            icon: LucideIcons.keyRound,
+            expand: true,
+            onPressed: () => context.push(Routes.joinByCode(role)),
+          ),
+        const SizedBox(height: AppSpace.s4),
         FilterChips<_View>(
           label: 'Show',
           selected: _view,
@@ -66,8 +73,21 @@ class _MeetingsScreenState extends ConsumerState<MeetingsScreen> {
     );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Classes')),
+      appBar: AppBar(
+        title: const Text('Classes'),
+        actions: [
+          // Hosts' two main buttons are for making classes.
+          if (teaches)
+            IconButton(
+              tooltip: 'Join with a code',
+              icon: const Icon(LucideIcons.keyRound, size: AppSize.iconMd),
+              onPressed: () => context.push(Routes.joinByCode(role)),
+            ),
+          const SizedBox(width: AppSpace.s2),
+        ],
+      ),
       body: SafeArea(
+        bottom: false,
         child: _view == _View.calendar
             ? _WeekView(header: header, role: role)
             : PagedListView<MeetingSummary>(
@@ -79,6 +99,8 @@ class _MeetingsScreenState extends ConsumerState<MeetingsScreen> {
                   page: page,
                 ),
                 itemKey: (meeting) => meeting.id,
+                countLabel: (count) => countOf(count, 'class', 'classes'),
+                endIcon: LucideIcons.calendar,
                 header: header,
                 empty: EmptyState(
                   icon: LucideIcons.calendarDays,
@@ -189,11 +211,11 @@ class _WeekViewState extends ConsumerState<_WeekView> {
           ref.refresh(meetingsInRangeProvider((from: start, to: end)).future),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(
+        padding: EdgeInsets.fromLTRB(
           AppSpace.pageInset,
           AppSpace.s4,
           AppSpace.pageInset,
-          AppSpace.s8,
+          AppSpace.s8 + context.bottomInset,
         ),
         children: [
           widget.header,

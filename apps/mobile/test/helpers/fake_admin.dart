@@ -4,6 +4,8 @@ import 'package:musa_theory/core/network/paged.dart';
 import 'package:musa_theory/features/admin/data/admin_api.dart';
 import 'package:musa_theory/features/admin/data/admin_models.dart';
 
+import 'fake_photos.dart';
+
 final _t0 = DateTime.utc(2026, 12, 1, 10);
 
 AdminUser adminUser({
@@ -27,6 +29,7 @@ AdminUser adminUser({
   statusChangedAt: _t0,
   lastSignedInAt: null,
   erasedAt: erasedAt,
+  photoUrl: erasedAt == null ? photoOf(name) : null,
 );
 
 AdminSession adminSession({

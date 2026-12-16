@@ -30,6 +30,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Future<void> _changePhoto({required bool hasPhoto}) async {
     final action = await showModalBottomSheet<_PhotoAction>(
       context: context,
+      // Above the floating tab bar, not under it.
+      useRootNavigator: true,
       showDragHandle: true,
       builder: (context) => SafeArea(
         child: Padding(
@@ -42,8 +44,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           child: GroupedSection(
             header: 'Profile photo',
             footer:
-                'Shown on your profile. Location details are removed from '
-                'the photo before it is uploaded.',
+                'People in your groups and classes, and the school, can see '
+                'it. Location details are removed before it is uploaded.',
             children: [
               ListRow(
                 title: 'Take a photo',
@@ -145,18 +147,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('My profile')),
       body: SafeArea(
+        bottom: false,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(
+          padding: EdgeInsets.fromLTRB(
             AppSpace.pageInset,
             AppSpace.s4,
             AppSpace.pageInset,
-            AppSpace.s8,
+            AppSpace.s8 + context.bottomInset,
           ),
           children: [
             ProfileHeader(
               name: name,
               subtitle: phone,
-              photo: photoUrl == null ? null : NetworkImage(photoUrl),
+              photoUrl: photoUrl,
               photoBusy: _busy,
               onPhotoTap: profile == null
                   ? null

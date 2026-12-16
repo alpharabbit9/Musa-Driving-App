@@ -8,6 +8,7 @@ environment:
 
 dependencies:
   connectivity_plus: ^7.3.2
+  country_flags: ^4.1.2
   device_info_plus: ^13.3.0
   dio: ^5.11.1
   firebase_core: ^5.2.0
@@ -32,6 +33,7 @@ dependencies:
   share_plus: ^13.3.1
   shared_preferences: ^2.5.6
   timezone: ^0.11.2
+  wakelock_plus: ^1.8.2
 
 dev_dependencies:
   flutter_test:
@@ -50,7 +52,33 @@ flutter:
     # Only the in-app logo ships in the bundle; the other files in
     # assets/branding/ are inputs for the icon and splash generators below.
     - assets/branding/logo.png
-    - assets/branding/splash_logo.png
+    # splash_logo.png with real transparency, so it sits cleanly on the waves.
+    - assets/branding/splash_logo_alpha.png
+    # Dark wave artwork behind the in-app splash and the sign-in screen (the
+    # native launch screen stays plain black: Android 12+ can't show a
+    # background image).
+    - assets/branding/splash_background.webp
+    # Musa Platinum UI: the page background artwork (light and dark) and
+    # the dashboard hero photo, dusk and day (tool/make_hero_road.py).
+    - assets/backgrounds/
+    - assets/images/hero_road.webp
+    - assets/images/hero_road_day.webp
+    # Sora's licence, registered with the LicenseRegistry in main.dart.
+    - assets/fonts/OFL.txt
+
+  # Sora (SIL OFL 1.1, assets/fonts/OFL.txt): the app's typeface.
+  # Static Latin builds from Fontsource, one file per weight.
+  fonts:
+    - family: Sora
+      fonts:
+        - asset: assets/fonts/Sora-400.ttf
+          weight: 400
+        - asset: assets/fonts/Sora-500.ttf
+          weight: 500
+        - asset: assets/fonts/Sora-600.ttf
+          weight: 600
+        - asset: assets/fonts/Sora-700.ttf
+          weight: 700
 
 # Brand assets are generated from the client's logo (repo-root assets/logo.png):
 #   python tool/make_brand_assets.py ../../assets/logo.png assets/branding
@@ -72,17 +100,19 @@ flutter_launcher_icons:
     generate: false
 
 flutter_native_splash:
-  # The client's dark splash artwork (assets/branding/splash_logo.png, from
-  # repo-root assets/splashLogo.png). It sits on pure black, so the launch
-  # screen is black in light and dark mode alike and the logo's edge glow
-  # blends in. The in-app SplashScreen uses the same black to avoid a flash.
-  color: "#000000"
-  color_dark: "#000000"
-  image: assets/branding/splash_logo.png
+  # The launch screen is the in-app splash's background alone: the dark
+  # waves (splash_background.png, stretched to the screen exactly as
+  # SplashBrand draws it), in light and dark mode alike, with no badge. The
+  # badge's first appearance is the in-app particle burst (ParticleLogo).
+  background_image: assets/branding/splash_background.png
+  background_image_dark: assets/branding/splash_background.png
+  # Android 12+ allows only a colour and a small round icon here. It is
+  # plain black with a transparent icon; the in-app splash waits until its
+  # artwork and particles are ready (SplashGate in splash_screen.dart).
   android_12:
     color: "#000000"
     color_dark: "#000000"
-    image: assets/branding/splash_android12.png
+    image: assets/branding/splash_android12_blank.png
     icon_background_color: "#000000"
     icon_background_color_dark: "#000000"
   web: false

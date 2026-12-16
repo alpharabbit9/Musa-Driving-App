@@ -4,10 +4,12 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../theme/app_theme.dart';
 import '../theme/tokens/app_tokens.dart';
 import 'focus_ring.dart';
+import 'glass.dart';
+import 'status_pill.dart';
 
-/// A group of related rows in one white container (Design.md §7.3):
-/// "Use grouped white containers for related settings. Do not put every row
-/// in a separate floating card."
+/// A group of related rows in one glass container, iOS inset-grouped style
+/// (Design.md §7.3 and §16): "Do not put every row in a separate floating
+/// card." Thin dividers inset from both edges separate the rows.
 class GroupedSection extends StatelessWidget {
   const GroupedSection({
     super.key,
@@ -35,9 +37,10 @@ class GroupedSection extends StatelessWidget {
       if (i < children.length - 1) {
         // Divider inset to where the row text starts.
         rows.add(
-          Padding(
-            padding: const EdgeInsets.only(left: AppSpace.s4),
-            child: Divider(color: colors.separator),
+          Divider(
+            color: colors.separator,
+            indent: AppSpace.s4,
+            endIndent: AppSpace.s4,
           ),
         );
       }
@@ -65,11 +68,16 @@ class GroupedSection extends StatelessWidget {
               ),
             ),
           ),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-          child: ColoredBox(
-            color: colors.surface,
-            child: Column(mainAxisSize: MainAxisSize.min, children: rows),
+        GlassSurface(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            child: Material(
+              type: MaterialType.transparency,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpace.s1),
+                child: Column(mainAxisSize: MainAxisSize.min, children: rows),
+              ),
+            ),
           ),
         ),
         if (footer != null)
@@ -99,6 +107,7 @@ class ListRow extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.leadingIcon,
+    this.leading,
     this.leadingColor,
     this.value,
     this.trailing,
@@ -111,6 +120,9 @@ class ListRow extends StatelessWidget {
   final String title;
   final String? subtitle;
   final IconData? leadingIcon;
+
+  /// In place of [leadingIcon], e.g. a [PersonAvatar] on a row about a person.
+  final Widget? leading;
 
   /// Icon colour override (e.g. semantic colour). Defaults to text primary.
   final Color? leadingColor;
@@ -138,34 +150,85 @@ class ListRow extends StatelessWidget {
     final type = context.type;
     final titleColor = destructive ? colors.dangerText : colors.textPrimary;
     final chevron = showChevron ?? (onTap != null && trailing == null);
+    final valueStyle = type.callout.copyWith(
+      color: colors.textSecondary,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+
+    // Title and value share the row in proportion to the width each needs.
+    // When both fit, the title keeps its full line and the value sits flush
+    // at the trailing edge; when they don't, both wrap instead of one
+    // pushing the other off the row. (No LayoutBuilder: rows also appear
+    // inside dialogs, which measure intrinsic sizes.)
+    var titleFlex = 1;
+    var valueFlex = 0;
+    if (trailing == null && value != null) {
+      final scaler = MediaQuery.textScalerOf(context);
+      double width(String text, TextStyle style) {
+        final painter = TextPainter(
+          text: TextSpan(text: text, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: scaler,
+          maxLines: 1,
+        )..layout();
+        final w = painter.width;
+        painter.dispose();
+        return w;
+      }
+
+      final titleWidth = [
+        width(title, type.body),
+        if (subtitle != null) width(subtitle!, type.subheadline),
+      ].reduce((a, b) => a > b ? a : b);
+      titleFlex = titleWidth.ceil().clamp(1, 100000);
+      // The value's share includes the gap in front of it.
+      valueFlex = (width(value!, valueStyle) + AppSpace.s3).ceil().clamp(
+        1,
+        100000,
+      );
+    }
+
+    // At large text sizes a status moves under the text, where it fits.
+    final stackStatus =
+        trailing is StatusPill &&
+        MediaQuery.textScalerOf(context).scale(1) > 1.3;
 
     final row = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 56),
       child: Padding(
-        padding: const EdgeInsets.symmetric(
+        padding: EdgeInsets.symmetric(
           horizontal: AppSpace.s4,
-          vertical: AppSpace.s3,
+          vertical: leadingIcon != null || leading != null
+              ? AppSpace.s2
+              : AppSpace.s3,
         ),
         child: Row(
           children: [
-            if (leadingIcon != null) ...[
-              ExcludeSemantics(
-                child: Icon(
-                  leadingIcon,
-                  size: AppSize.iconMd,
-                  color: destructive
-                      ? colors.dangerText
-                      : (leadingColor ?? colors.textPrimary),
-                ),
+            if (leading != null) ...[
+              leading!,
+              const SizedBox(width: AppSpace.s4),
+            ] else if (leadingIcon != null) ...[
+              GlassIconTile(
+                icon: leadingIcon!,
+                color: destructive
+                    ? colors.dangerText
+                    : (leadingColor ?? colors.textPrimary),
               ),
-              const SizedBox(width: AppSpace.s3),
+              const SizedBox(width: AppSpace.s4),
             ],
             Expanded(
+              flex: titleFlex,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(title, style: type.body.copyWith(color: titleColor)),
+                  Text(
+                    title,
+                    style: type.body.copyWith(
+                      color: titleColor,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
                   if (subtitle != null) ...[
                     const SizedBox(height: 2),
                     Text(
@@ -175,24 +238,30 @@ class ListRow extends StatelessWidget {
                       ),
                     ),
                   ],
+                  if (stackStatus) ...[
+                    const SizedBox(height: AppSpace.s2),
+                    trailing!,
+                  ],
                 ],
               ),
             ),
-            if (trailing != null)
+            if (stackStatus)
+              const SizedBox.shrink()
+            else if (trailing != null)
               Padding(
                 padding: const EdgeInsets.only(left: AppSpace.s3),
                 child: trailing,
               )
             else if (value != null)
-              // Shares the width with the title at large text sizes and
-              // wraps instead of pushing past the edge.
-              Flexible(
+              // Right-aligned in its share of the row (see the flex above).
+              Expanded(
+                flex: valueFlex,
                 child: Padding(
                   padding: const EdgeInsets.only(left: AppSpace.s3),
                   child: Text(
                     value!,
                     textAlign: TextAlign.end,
-                    style: type.callout.copyWith(color: colors.textSecondary),
+                    style: valueStyle,
                   ),
                 ),
               ),
@@ -202,7 +271,7 @@ class ListRow extends StatelessWidget {
                 child: Icon(
                   LucideIcons.chevronRight,
                   size: AppSize.iconSm,
-                  color: colors.textTertiary,
+                  color: colors.textSecondary,
                 ),
               ),
             ],
@@ -232,7 +301,7 @@ class ListRow extends StatelessWidget {
             splashFactory: NoSplash.splashFactory,
             overlayColor: WidgetStateProperty.resolveWith(
               (states) => states.contains(WidgetState.pressed)
-                  ? colors.surfaceSecondary
+                  ? colors.textPrimary.withValues(alpha: 0.05)
                   : Colors.transparent,
             ),
             child: Semantics(button: true, child: content),

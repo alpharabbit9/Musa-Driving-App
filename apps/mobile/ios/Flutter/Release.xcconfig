@@ -1,1 +1,4 @@
 #include "Generated.xcconfig"
+
+// The join website, for class links (Runner.entitlements). Set it when the domain exists.
+JOIN_HOST=join.invalid

@@ -75,8 +75,15 @@ class AppTextField extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        // Label, helper and error sit at the field's text inset, the same
+        // inset as grouped-section headers, so a form's left edge is one line.
         Padding(
-          padding: const EdgeInsets.only(bottom: AppSpace.s2),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpace.s4,
+            0,
+            AppSpace.s4,
+            AppSpace.s2,
+          ),
           child: Text(
             label,
             style: type.subheadline.copyWith(
@@ -144,7 +151,12 @@ class AppTextField extends StatelessWidget {
           Semantics(
             liveRegion: true,
             child: Padding(
-              padding: const EdgeInsets.only(top: AppSpace.s2),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.s4,
+                AppSpace.s2,
+                AppSpace.s4,
+                0,
+              ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -171,7 +183,12 @@ class AppTextField extends StatelessWidget {
           )
         else if (helper != null)
           Padding(
-            padding: const EdgeInsets.only(top: AppSpace.s2),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.s4,
+              AppSpace.s2,
+              AppSpace.s4,
+              0,
+            ),
             child: Text(
               helper!,
               style: type.subheadline.copyWith(color: colors.textSecondary),

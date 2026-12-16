@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Class links on iPhone (ADR-011). Not used by the Xcode project yet: signing with it needs the
+     Apple Developer account. README.md, "Class links", says how to switch it on. JOIN_HOST is set
+     in ios/Flutter/Release.xcconfig. -->
+<plist version="1.0">
+	<dict>
+		<key>com.apple.developer.associated-domains</key>
+		<array>
+			<string>applinks:$(JOIN_HOST)</string>
+		</array>
+	</dict>
+</plist>

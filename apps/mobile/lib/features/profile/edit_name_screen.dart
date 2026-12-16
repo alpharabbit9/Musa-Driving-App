@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/auth/auth_controller.dart';
 import '../../core/network/app_failure.dart';
-import '../../core/theme/tokens/app_tokens.dart';
 import '../../core/widgets/widgets.dart';
 import 'name_rules.dart';
 
@@ -66,34 +65,30 @@ class _EditNameScreenState extends ConsumerState<EditNameScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Name')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(AppSpace.pageInset),
-          children: [
-            AppTextField(
-              label: 'Full name',
-              controller: _name,
-              error: _error,
-              autofocus: true,
-              keyboardType: TextInputType.name,
-              textInputAction: TextInputAction.done,
-              autofillHints: const [AutofillHints.name],
-              maxLength: personNameMaxLength,
-              helper: 'Shown to your instructors and the school.',
-              onChanged: (_) {
-                if (_error != null) setState(() => _error = null);
-              },
-              onSubmitted: (_) => _save(),
-            ),
-            const SizedBox(height: AppSpace.s6),
-            AppButton(
-              label: 'Save',
-              expand: true,
-              loading: _saving,
-              onPressed: _save,
-            ),
-          ],
+      body: FormLayout(
+        action: AppButton(
+          label: 'Save',
+          expand: true,
+          loading: _saving,
+          onPressed: _save,
         ),
+        children: [
+          AppTextField(
+            label: 'Full name',
+            controller: _name,
+            error: _error,
+            autofocus: true,
+            keyboardType: TextInputType.name,
+            textInputAction: TextInputAction.done,
+            autofillHints: const [AutofillHints.name],
+            maxLength: personNameMaxLength,
+            helper: 'Shown to your instructors and the school.',
+            onChanged: (_) {
+              if (_error != null) setState(() => _error = null);
+            },
+            onSubmitted: (_) => _save(),
+          ),
+        ],
       ),
     );
   }

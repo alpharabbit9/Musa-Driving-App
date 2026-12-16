@@ -16,16 +16,23 @@ List<Role> _roles(Object? value) => [
 /// A person referenced by another record (who approved, who revoked).
 @immutable
 class PersonRef {
-  const PersonRef({required this.id, required this.name});
+  const PersonRef({required this.id, required this.name, this.photoUrl});
 
-  factory PersonRef.fromJson(Map<String, dynamic> json) =>
-      PersonRef(id: json['id'] as String, name: json['name'] as String?);
+  factory PersonRef.fromJson(Map<String, dynamic> json) => PersonRef(
+    id: json['id'] as String,
+    name: json['name'] as String?,
+    photoUrl: json['photoUrl'] as String?,
+  );
 
   static PersonRef? maybe(Object? json) =>
       json is Map<String, dynamic> ? PersonRef.fromJson(json) : null;
 
   final String id;
   final String? name;
+
+  /// Signed link to their photo. Null without one, and where the API only
+  /// names the person (who approved, who removed).
+  final String? photoUrl;
 
   String get displayName =>
       (name ?? '').trim().isEmpty ? 'Unnamed person' : name!;
@@ -45,6 +52,7 @@ class AdminUser {
     required this.statusChangedAt,
     required this.lastSignedInAt,
     this.erasedAt,
+    this.photoUrl,
   });
 
   factory AdminUser.fromJson(Map<String, dynamic> json) => AdminUser(
@@ -59,6 +67,7 @@ class AdminUser {
     statusChangedAt: _date(json['statusChangedAt']),
     lastSignedInAt: _dateOrNull(json['lastSignedInAt']),
     erasedAt: _dateOrNull(json['erasedAt']),
+    photoUrl: json['photoUrl'] as String?,
   );
 
   final String id;
@@ -75,6 +84,8 @@ class AdminUser {
   /// When an admin (or the retention job) erased the personal data. The
   /// record stays, anonymous, and can't be changed again.
   final DateTime? erasedAt;
+
+  final String? photoUrl;
 
   bool get isErased => erasedAt != null;
 

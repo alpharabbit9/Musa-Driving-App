@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../theme/tokens/app_tokens.dart';
 import 'focus_ring.dart';
+import 'glass.dart';
 import 'pressable_scale.dart';
 
-/// White surface on the neutral canvas (Design.md §7.1): 18px radius,
-/// 20px padding, no shadow or border by default.
+/// A glass card (Musa Platinum UI, Design.md §16): translucent gradient
+/// fill over a lightly blurred backdrop, 1px rim, 24px corners, 20px
+/// padding, and in light mode one soft shadow.
 ///
 /// Give it [onTap] only when the whole card is one action. Cards holding
 /// several actions should leave [onTap] null and make each action its own
@@ -19,9 +21,7 @@ class AppCard extends StatelessWidget {
     this.onTap,
     this.semanticLabel,
     this.padding = const EdgeInsets.all(AppSpace.s5),
-    this.radius = AppRadius.lg,
-    this.elevated = false,
-    this.outlined = false,
+    this.radius = AppRadius.card,
     this.color,
   });
 
@@ -31,51 +31,43 @@ class AppCard extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final double radius;
 
-  /// Adds the single subtle shadow. Only for content floating above others.
-  final bool elevated;
-
-  /// Adds a subtle 1px border, only when surface contrast isn't enough.
-  final bool outlined;
-
-  /// Override the surface colour (e.g. the black summary card).
+  /// A solid fill instead of glass, for a card nested inside another
+  /// surface (a sheet, a card) or one that must stand out.
   final Color? color;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(radius),
-      side: outlined ? BorderSide(color: colors.border) : BorderSide.none,
-    );
-
+    final borderRadius = BorderRadius.circular(radius);
     final content = Padding(padding: padding, child: child);
 
-    final card = DecoratedBox(
-      decoration: ShapeDecoration(
-        shape: shape,
-        shadows: elevated ? colors.cardShadow : null,
-      ),
-      child: Material(
-        color: color ?? colors.surface,
-        shape: shape,
-        clipBehavior: Clip.antiAlias,
-        child: onTap == null
-            ? content
-            : FocusRing(
-                borderRadius: BorderRadius.circular(radius),
-                builder: (context, onFocusChange) => InkWell(
-                  onTap: onTap,
-                  onFocusChange: onFocusChange,
-                  overlayColor: WidgetStateProperty.resolveWith(
-                    (states) => states.contains(WidgetState.pressed)
-                        ? colors.textPrimary.withValues(alpha: 0.04)
-                        : Colors.transparent,
-                  ),
-                  child: content,
+    final inner = Material(
+      type: MaterialType.transparency,
+      child: onTap == null
+          ? content
+          : FocusRing(
+              borderRadius: borderRadius,
+              builder: (context, onFocusChange) => InkWell(
+                onTap: onTap,
+                onFocusChange: onFocusChange,
+                borderRadius: borderRadius,
+                splashFactory: NoSplash.splashFactory,
+                overlayColor: WidgetStateProperty.resolveWith(
+                  (states) => states.contains(WidgetState.pressed)
+                      ? colors.textPrimary.withValues(alpha: 0.04)
+                      : Colors.transparent,
                 ),
+                child: content,
               ),
-      ),
+            ),
     );
+
+    final card = color == null
+        ? GlassSurface(radius: radius, child: inner)
+        : ClipRRect(
+            borderRadius: borderRadius,
+            child: ColoredBox(color: color!, child: inner),
+          );
 
     if (onTap == null) return card;
     return PressableScale(

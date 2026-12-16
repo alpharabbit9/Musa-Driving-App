@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../core/auth/auth_controller.dart';
 import '../../core/auth/auth_models.dart';
 import '../../core/network/data_version.dart';
 import '../../core/router/routes.dart';
@@ -11,72 +10,43 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens/app_tokens.dart';
 import '../../core/widgets/widgets.dart';
 import '../meetings/data/meetings_api.dart';
+import '../home/dashboard_layout.dart';
+import '../home/home_greeting.dart';
 import '../meetings/upcoming_classes_section.dart';
-import '../notifications/notifications_screen.dart';
 import 'admin_labels.dart';
 import 'data/admin_api.dart';
 import 'data/admin_models.dart';
 
-/// Admin dashboard (A1): registrations waiting for review first (the black
-/// summary card, Design.md §11.2), then who is on the platform, then the
-/// admin tools. The quick theme toggle sits in the top bar (plan.md §2.6).
+/// Admin dashboard (A1): registrations waiting for review first (the
+/// image-backed hero, Design.md §16), then who is on the platform, then
+/// classes and the admin tools. The quick theme toggle sits in the top bar
+/// (plan.md §2.6).
 class AdminHomeScreen extends ConsumerWidget {
   const AdminHomeScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final dashboard = ref.watch(adminDashboardProvider);
-    final auth = ref.watch(authControllerProvider);
-    final firstName = auth is SignedIn
-        ? (auth.me.name ?? '').trim().split(RegExp(r'\s+')).first
-        : '';
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Home'),
-        actions: const [
-          NotificationsBell(),
-          AppThemeToggle(),
-          SizedBox(width: AppSpace.s2),
-        ],
-      ),
-      body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: () async {
-            ref.read(dataVersionProvider.notifier).bump();
-            ref.invalidate(upcomingMeetingsProvider);
-            await ref.read(adminDashboardProvider.future);
-          },
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.pageInset,
-              AppSpace.s2,
-              AppSpace.pageInset,
-              AppSpace.s8,
-            ),
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  firstName.isEmpty ? 'Welcome back' : 'Hello, $firstName',
-                  style: context.type.title,
-                ),
-              ),
-              const SizedBox(height: AppSpace.s4),
-              SizedBox(
-                // Loading and error states need a bounded height here.
-                height: dashboard.hasValue ? null : 320,
-                child: AsyncBody(
-                  value: dashboard,
-                  onRetry: () => ref.invalidate(adminDashboardProvider),
-                  builder: (context, value) => _Dashboard(value),
-                ),
-              ),
-            ],
+    return DashboardLayout(
+      onRefresh: () async {
+        ref.read(dataVersionProvider.notifier).bump();
+        ref.invalidate(upcomingMeetingsProvider);
+        await ref.read(adminDashboardProvider.future);
+      },
+      children: [
+        const HomeGreeting(subtitle: 'Here’s your school at a glance.'),
+        const SizedBox(height: AppSpace.s6),
+        SizedBox(
+          // Loading and error states need a bounded height here.
+          height: dashboard.hasValue ? null : 320,
+          child: AsyncBody(
+            value: dashboard,
+            onRetry: () => ref.invalidate(adminDashboardProvider),
+            builder: (context, value) => _Dashboard(value),
           ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -94,7 +64,8 @@ class _Dashboard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _ReviewCard(pending: data.pendingRegistrations),
-        const SizedBox(height: AppSpace.s4),
+        dashboardSectionGap,
+        const SectionHeader('People'),
         _StatRow(
           first: _Stat(
             label: 'Students',
@@ -122,9 +93,9 @@ class _Dashboard extends StatelessWidget {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(
-            AppSpace.s4,
+            AppSpace.s1,
             AppSpace.s2,
-            AppSpace.s4,
+            AppSpace.s1,
             0,
           ),
           child: Text(
@@ -134,11 +105,10 @@ class _Dashboard extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: AppSpace.sectionGap),
         const UpcomingClassesSection(role: Role.admin, header: 'Classes'),
-        const SizedBox(height: AppSpace.sectionGap),
+        dashboardSectionGap,
+        const SectionHeader('Manage'),
         GroupedSection(
-          header: 'Manage',
           children: [
             ListRow(
               title: 'All classes',
@@ -147,10 +117,16 @@ class _Dashboard extends StatelessWidget {
               onTap: () => context.push(Routes.adminClasses),
             ),
             ListRow(
-              title: 'Courses and groups',
-              subtitle: 'Groups, enrolments and instructors',
-              leadingIcon: LucideIcons.bookOpen,
-              onTap: () => context.push(Routes.adminCourses),
+              title: 'Attendance',
+              subtitle: 'Results for every class, and corrections',
+              leadingIcon: LucideIcons.clipboardCheck,
+              onTap: () => context.push(Routes.attendance(Role.admin)),
+            ),
+            ListRow(
+              title: 'Groups',
+              subtitle: 'Students, enrolments and instructors',
+              leadingIcon: LucideIcons.usersRound,
+              onTap: () => context.push(Routes.adminGroups),
             ),
             ListRow(
               title: 'Instructors',
@@ -197,9 +173,9 @@ class _Dashboard extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: AppSpace.sectionGap),
+        dashboardSectionGap,
+        const SectionHeader('Accounts'),
         GroupedSection(
-          header: 'Accounts',
           children: [
             for (final status in const [
               AccountStatus.active,
@@ -216,7 +192,7 @@ class _Dashboard extends StatelessWidget {
   }
 }
 
-/// The black summary card: how many registrations wait for review.
+/// The hero: how many registrations wait for review.
 class _ReviewCard extends StatelessWidget {
   const _ReviewCard({required this.pending});
 
@@ -224,51 +200,21 @@ class _ReviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final type = context.type;
     final title = switch (pending) {
       0 => 'No registrations to review',
       1 => '1 registration to review',
       _ => '$pending registrations to review',
     };
-    return AppCard(
-      color: colors.primary,
+    return HeroCard(
+      icon: LucideIcons.userCheck,
+      title: title,
+      metaIcon: LucideIcons.inbox,
+      meta: 'Registrations',
+      caption: pending == 0
+          ? 'New students will appear here.'
+          : 'Students waiting for approval.',
       onTap: () => context.push(Routes.adminRegistrations),
       semanticLabel: '$title. Open registrations.',
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Registrations',
-                  style: type.subheadline.copyWith(
-                    color: colors.onPrimary.withValues(alpha: 0.72),
-                  ),
-                ),
-                const SizedBox(height: AppSpace.s1),
-                Text(
-                  '$pending',
-                  style: type.largeTitle.copyWith(color: colors.onPrimary),
-                ),
-                const SizedBox(height: AppSpace.s1),
-                Text(
-                  pending == 0
-                      ? 'New students will appear here.'
-                      : 'Students waiting for approval.',
-                  style: type.callout.copyWith(color: colors.onPrimary),
-                ),
-              ],
-            ),
-          ),
-          Icon(
-            LucideIcons.chevronRight,
-            size: AppSize.iconMd,
-            color: colors.onPrimary,
-          ),
-        ],
-      ),
     );
   }
 }
@@ -319,13 +265,21 @@ class _StatCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(stat.icon, size: AppSize.iconMd, color: colors.textSecondary),
+            GlassIconTile(icon: stat.icon),
             const SizedBox(height: AppSpace.s3),
-            Text('${stat.value}', style: type.title),
+            Text(
+              '${stat.value}',
+              style: type.title.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
             const SizedBox(height: 2),
             Text(
               stat.label,
-              style: type.subheadline.copyWith(color: colors.textSecondary),
+              style: type.subheadline.copyWith(
+                fontSize: 13,
+                color: colors.textSecondary,
+              ),
             ),
           ],
         ),

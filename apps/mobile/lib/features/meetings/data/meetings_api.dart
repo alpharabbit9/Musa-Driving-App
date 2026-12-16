@@ -6,6 +6,7 @@ import '../../../core/auth/auth_api.dart';
 import '../../../core/network/data_version.dart';
 import '../../../core/network/paged.dart';
 import 'meetings_models.dart';
+import 'moderation_models.dart';
 
 /// Calls to `/api/v1/meetings` (plan.md Phase 6). The API scopes every read
 /// to the caller's groups and re-checks every change.
@@ -68,6 +69,12 @@ class MeetingsApi with EnvelopeCalls {
         ),
       );
 
+  /// Hosts only: the class's code and link, to share again at any time.
+  Future<SharedJoinCode> joinCode(String meetingId) async =>
+      SharedJoinCode.fromJson(
+        await callData((dio) => dio.get('$_path/$meetingId/join-code')),
+      );
+
   Future<IssuedJoinCode> rotateJoinCode(String meetingId) async =>
       IssuedJoinCode.fromJson(
         await callData((dio) => dio.post('$_path/$meetingId/join-codes')),
@@ -88,6 +95,92 @@ class MeetingsApi with EnvelopeCalls {
           (dio) => dio.post('$_path/$meetingId/join', data: {'code': ?code}),
         ),
       );
+
+  /// Finds the class from its code alone, then checks every access rule.
+  /// An unknown code is a 404 that says the same whatever the reason.
+  Future<JoinEligibility> joinByCode(String code) async =>
+      JoinEligibility.fromJson(
+        await callData(
+          (dio) => dio.post('$_path/join-by-code', data: {'code': code}),
+        ),
+      );
+
+  // Host controls of a live class (plan.md Phase 11).
+
+  Future<ClassControls> controls(String meetingId) async =>
+      ClassControls.fromJson(
+        await callData((dio) => dio.get('$_path/$meetingId/controls')),
+      );
+
+  Future<MeetingDetail> setLocked(
+    String meetingId, {
+    required bool locked,
+  }) async => MeetingDetail.fromJson(
+    await callData(
+      (dio) => dio.post('$_path/$meetingId/${locked ? 'lock' : 'unlock'}'),
+    ),
+  );
+
+  /// Returns how many students' microphones were on.
+  Future<int> muteAll(String meetingId) async {
+    final data = await callData(
+      (dio) => dio.post('$_path/$meetingId/mute-all'),
+    );
+    return (data['muted'] as num).toInt();
+  }
+
+  Future<void> muteParticipant(
+    String meetingId,
+    String userId,
+    ClassMedia media,
+  ) => callData(
+    (dio) => dio.post(
+      '$_path/$meetingId/participants/$userId/mute',
+      data: {'source': media.source},
+    ),
+  );
+
+  Future<StudentControls> setParticipantPermission(
+    String meetingId,
+    String userId,
+    ClassMedia media, {
+    required bool allowed,
+  }) => _moderate(
+    (dio) => dio.patch(
+      '$_path/$meetingId/participants/$userId/permissions',
+      data: {media.permission: allowed},
+    ),
+  );
+
+  Future<StudentControls> removeParticipant(
+    String meetingId,
+    String userId, {
+    required bool ban,
+    String? reason,
+  }) => _moderate(
+    (dio) => dio.post(
+      '$_path/$meetingId/participants/$userId/remove',
+      data: {'ban': ban, 'reason': ?reason},
+    ),
+  );
+
+  Future<StudentControls> unbanParticipant(
+    String meetingId,
+    String userId,
+  ) async => StudentControls.fromJson(
+    await callData(
+      (dio) => dio.post('$_path/$meetingId/participants/$userId/unban'),
+    ),
+  );
+
+  Future<StudentControls> _moderate(
+    Future<Response<dynamic>> Function(Dio dio) send,
+  ) async {
+    final data = await callData(send);
+    return StudentControls.fromJson(
+      data['participant'] as Map<String, dynamic>,
+    );
+  }
 }
 
 final meetingsApiProvider = Provider<MeetingsApi>(

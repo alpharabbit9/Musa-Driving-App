@@ -10,6 +10,7 @@ import '../auth/phone_number.dart';
 import 'admin_labels.dart';
 import 'data/admin_api.dart';
 import 'data/admin_models.dart';
+import '../../core/utils/plural.dart';
 
 /// Pending Accounts (A14): new students waiting for approval, oldest first,
 /// or past rejections. Open a person to approve or reject them.
@@ -33,10 +34,13 @@ class _RegistrationsScreenState extends ConsumerState<RegistrationsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Registrations')),
       body: SafeArea(
+        bottom: false,
         child: PagedListView<AdminUser>(
           reloadKey: (_queue, version),
           fetch: (page) => api.registrations(queue: _queue, page: page),
           itemKey: (user) => user.id,
+          countLabel: (count) => countOf(count, 'registration'),
+          endIcon: LucideIcons.userPlus,
           header: FilterChips<RegistrationQueue>(
             label: 'Show',
             selected: _queue,
@@ -65,7 +69,10 @@ class _RegistrationsScreenState extends ConsumerState<RegistrationsScreen> {
                       'Signed up ${whenLabel(user.createdAt)}'
                 : '${displayPhone(user.phoneE164)}\n'
                       '${user.statusReason ?? 'No reason given'}',
-            leadingIcon: LucideIcons.user,
+            leading: PersonAvatar(
+              name: user.displayName,
+              photoUrl: user.photoUrl,
+            ),
             onTap: () => context.push(Routes.adminUser(user.id)),
           ),
         ),

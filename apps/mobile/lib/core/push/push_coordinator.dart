@@ -9,6 +9,8 @@ import '../auth/auth_models.dart';
 import '../network/data_version.dart';
 import '../router/app_router.dart';
 import '../router/routes.dart';
+import '../router/splash_continued.dart';
+import 'push_banner.dart';
 import 'push_messaging.dart';
 
 /// Connects push notifications to the rest of the app (plan.md Phase 7):
@@ -20,11 +22,6 @@ import 'push_messaging.dart';
 /// - A push that arrives while the app is open shows an in-app banner and
 ///   refreshes the unread badge.
 /// - Tapping a push opens the class it is about, or the notification list.
-
-/// Lets the push layer show a banner over whichever screen is open.
-final appMessengerKeyProvider = Provider<GlobalKey<ScaffoldMessengerState>>(
-  (ref) => GlobalKey<ScaffoldMessengerState>(),
-);
 
 /// Whether this phone lets the app show notifications. Re-read when the
 /// screen showing it opens.
@@ -53,11 +50,19 @@ class PushCoordinator {
 
   void start() {
     if (!_push.available) return;
+    // Nothing happens over the launch splash (no permission prompt, no
+    // opening a push's screen) until the person taps Continue.
+    void onChange() {
+      if (!_ref.read(splashContinuedProvider)) return;
+      unawaited(_onAuth(_ref.read(authControllerProvider)));
+    }
+
     _ref.listen<AuthState>(
       authControllerProvider,
-      (previous, next) => unawaited(_onAuth(next)),
+      (previous, next) => onChange(),
       fireImmediately: true,
     );
+    _ref.listen<bool>(splashContinuedProvider, (previous, next) => onChange());
     _subscriptions
       ..add(_push.onTokenRefresh.listen((_) => unawaited(_register())))
       ..add(_push.onForegroundMessage.listen(_onForeground))
@@ -117,36 +122,38 @@ class PushCoordinator {
 
   void _onForeground(PushMessage message) {
     _ref.read(dataVersionProvider.notifier).bump();
-    final messenger = _ref.read(appMessengerKeyProvider).currentState;
-    final title = message.title;
-    if (messenger == null || title == null) return;
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            message.body == null ? title : '$title\n${message.body}',
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-          ),
-          duration: const Duration(seconds: 6),
-          action: SnackBarAction(label: 'View', onPressed: () => open(message)),
-        ),
-      );
+    final auth = _ref.read(authControllerProvider);
+    if (message.title == null || auth is! SignedIn || _isOpen(message)) return;
+    _ref.read(pushBannerProvider.notifier).show(message);
+  }
+
+  /// They're already in that class, or about to join it.
+  bool _isOpen(PushMessage message) {
+    final path = _ref.read(appRouterProvider).state.uri.path;
+    final id = message.meetingId;
+    return message.isLiveClass &&
+        (path.endsWith('/$id/join') || path.endsWith('/$id/room'));
   }
 
   void _openPending() {
     final message = _pendingOpen;
     final auth = _ref.read(authControllerProvider);
-    if (message == null || auth is! SignedIn || !auth.me.hasFullAccess) return;
+    if (message == null || !_canOpen(auth)) return;
     _pendingOpen = null;
     open(message);
   }
 
-  /// Opens what [message] is about. Before sign-in finishes it waits.
+  /// Signed in with full access, and past the launch splash.
+  bool _canOpen(AuthState auth) =>
+      auth is SignedIn &&
+      auth.me.hasFullAccess &&
+      _ref.read(splashContinuedProvider);
+
+  /// Opens what [message] is about. Before sign-in finishes (and the
+  /// splash's Continue is tapped) it waits.
   void open(PushMessage message) {
     final auth = _ref.read(authControllerProvider);
-    if (auth is! SignedIn || !auth.me.hasFullAccess) {
+    if (auth is! SignedIn || !_canOpen(auth)) {
       _pendingOpen = message;
       return;
     }
@@ -169,7 +176,13 @@ class PushCoordinator {
 /// Where tapping [message] goes for someone whose main role is [role].
 String pushTarget(PushMessage message, Role role) {
   final meetingId = message.meetingId;
-  if (meetingId != null) return Routes.classDetail(role, meetingId);
+  if (meetingId != null) {
+    // "Join class": students go straight to the code. Hosts don't need one;
+    // their way in is on the class page.
+    return message.join && message.isLiveClass && role == Role.student
+        ? Routes.classJoin(role, meetingId)
+        : Routes.classDetail(role, meetingId);
+  }
   if (message.type == 'registration.submitted' && role == Role.admin) {
     return Routes.adminRegistrations;
   }

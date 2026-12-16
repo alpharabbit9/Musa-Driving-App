@@ -159,11 +159,11 @@ void main() {
     expect(result, isTrue);
   });
 
-  test('ProfileHeader.initialsOf', () {
-    expect(ProfileHeader.initialsOf('Amira Khan'), 'AK');
-    expect(ProfileHeader.initialsOf('  musa  '), 'M');
-    expect(ProfileHeader.initialsOf('Mary Jane Smith'), 'MS');
-    expect(ProfileHeader.initialsOf(''), '?');
+  test('initialsOf', () {
+    expect(initialsOf('Amira Khan'), 'AK');
+    expect(initialsOf('  musa  '), 'M');
+    expect(initialsOf('Mary Jane Smith'), 'MS');
+    expect(initialsOf(''), '?');
   });
 
   testWidgets('AppLogo renders the brand asset with a label', (tester) async {

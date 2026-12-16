@@ -9,6 +9,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens/app_tokens.dart';
 import '../../core/widgets/widgets.dart';
 import '../auth/auth_layout.dart';
+import '../settings/delete_account.dart';
 
 /// Registered and waiting for the school to approve. "Check status" asks
 /// the server; once approved the person signs in again for full access.
@@ -24,6 +25,7 @@ class _RegistrationPendingScreenState
     extends ConsumerState<RegistrationPendingScreen> {
   bool _checking = false;
   bool _signingOut = false;
+  bool _deleting = false;
 
   void _say(String message) {
     ScaffoldMessenger.of(context)
@@ -59,6 +61,26 @@ class _RegistrationPendingScreenState
     }
   }
 
+  /// People waiting for approval can't reach Settings, so the Appearance
+  /// choices (Light, Dark or the phone's setting) open in a sheet here.
+  Future<void> _appearance() => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    // Only as tall as the three choices.
+    isScrollControlled: true,
+    builder: (context) => const SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          AppSpace.pageInset,
+          0,
+          AppSpace.pageInset,
+          AppSpace.s6,
+        ),
+        child: AppearanceSection(),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authControllerProvider);
@@ -67,6 +89,14 @@ class _RegistrationPendingScreenState
     final type = context.type;
 
     return AuthLayout(
+      // Same quick theme toggle as the dashboards (plan.md §2.6).
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        actions: const [
+          AppThemeToggle(),
+          SizedBox(width: AppSpace.s2),
+        ],
+      ),
       children: [
         Center(
           child: ExcludeSemantics(
@@ -124,14 +154,35 @@ class _RegistrationPendingScreenState
           icon: LucideIcons.rotateCw,
           expand: true,
           loading: _checking,
-          onPressed: _signingOut ? null : _check,
+          onPressed: _signingOut || _deleting ? null : _check,
         ),
         const SizedBox(height: AppSpace.s3),
         AppButton.tertiary(
           label: 'Sign out',
           expand: true,
           loading: _signingOut,
-          onPressed: _checking ? null : _signOut,
+          onPressed: _checking || _deleting ? null : _signOut,
+        ),
+        const SizedBox(height: AppSpace.s3),
+        AppButton.tertiary(
+          label: 'Appearance',
+          icon: LucideIcons.sunMoon,
+          expand: true,
+          onPressed: _appearance,
+        ),
+        const SizedBox(height: AppSpace.s3),
+        AppButton.tertiary(
+          label: 'Delete account',
+          icon: LucideIcons.trash2,
+          expand: true,
+          loading: _deleting,
+          onPressed: _checking || _signingOut
+              ? null
+              : () => deleteMyAccount(
+                  context,
+                  ref,
+                  onBusy: (busy) => setState(() => _deleting = busy),
+                ),
         ),
       ],
     );

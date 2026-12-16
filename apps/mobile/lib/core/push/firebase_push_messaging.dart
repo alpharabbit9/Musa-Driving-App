@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 
+import 'drawn_notifications.dart';
 import 'push_messaging.dart';
 
 /// Firebase Cloud Messaging (Android, and iOS through APNs).
@@ -12,9 +15,16 @@ import 'push_messaging.dart';
 /// simply have no push. These values identify the app to Firebase; they are
 /// not secrets (the server's service-account key is).
 class FirebasePushMessaging implements PushMessaging {
-  FirebasePushMessaging._(this._messaging);
+  FirebasePushMessaging._(this._messaging) {
+    // iOS draws its own notifications, so Firebase reports those taps;
+    // Android's are drawn by this app (ClassNotifications.kt).
+    FirebaseMessaging.onMessageOpenedApp.map(_toMessage).listen(_opened.add);
+    _drawn.onOpened(_opened.add);
+  }
 
   final FirebaseMessaging _messaging;
+  final _drawn = DrawnNotifications();
+  final _opened = StreamController<PushMessage>.broadcast();
 
   /// Starts Firebase if this build is configured for it; otherwise null.
   static Future<FirebasePushMessaging?> start() async {
@@ -74,14 +84,18 @@ class FirebasePushMessaging implements PushMessaging {
       FirebaseMessaging.onMessage.map(_toMessage);
 
   @override
-  Stream<PushMessage> get onOpened =>
-      FirebaseMessaging.onMessageOpenedApp.map(_toMessage);
+  Stream<PushMessage> get onOpened => _opened.stream;
 
   @override
   Future<PushMessage?> initialMessage() async {
+    final drawn = await _drawn.takeOpened();
+    if (drawn != null) return drawn;
     final message = await _messaging.getInitialMessage();
     return message == null ? null : _toMessage(message);
   }
+
+  @override
+  Future<void> dismissClass(String meetingId) => _drawn.dismissClass(meetingId);
 
   static PushMessage _toMessage(RemoteMessage message) => PushMessage.fromData(
     message.data,

@@ -46,6 +46,8 @@ class TokenStore {
 
   Future<String?> readLastPhone() => _secure.read(_lastPhone);
 
+  Future<void> forgetLastPhone() => _secure.delete(_lastPhone);
+
   Future<void> saveLastPhone(String phoneE164) =>
       _secure.write(_lastPhone, phoneE164);
 }

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/network/app_failure.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens/app_tokens.dart';
 import '../../core/utils/uk_time.dart';
@@ -83,8 +84,42 @@ class MeetingRow extends StatelessWidget {
   }
 }
 
-/// Shows a join code once, with Share (system sheet) and Copy. The code
-/// can't be shown again: only its hash is stored (ADR-007).
+/// Fetches [meeting]'s current code and shows it to its host, who can share
+/// it at any time (ADR-007, Phase 13). Says so when there is none to show.
+Future<void> shareClassLink(
+  BuildContext context,
+  WidgetRef ref,
+  MeetingSummary meeting,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  void say(String text) => messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text)));
+  try {
+    final shared = await ref.read(meetingsApiProvider).joinCode(meeting.id);
+    if (!context.mounted) return;
+    final code = shared.issued;
+    if (code == null) {
+      say(
+        shared.active
+            ? 'This code was made before codes could be shown again. Make a '
+                  'new one to share it.'
+            : 'No code works for this class. Make a new one to share it.',
+      );
+      return;
+    }
+    await showJoinCodeSheet(
+      context,
+      code: code,
+      meeting: meeting,
+      heading: code.link == null ? 'Share code' : 'Share link and code',
+    );
+  } on AppFailure catch (failure) {
+    if (context.mounted) say(failure.userMessage);
+  }
+}
+
+/// Shows a join code and its link, with Share (system sheet) and Copy.
 Future<void> showJoinCodeSheet(
   BuildContext context, {
   required IssuedJoinCode code,
@@ -93,6 +128,8 @@ Future<void> showJoinCodeSheet(
 }) {
   return showModalBottomSheet<void>(
     context: context,
+    // Above the floating tab bar, not under it.
+    useRootNavigator: true,
     isScrollControlled: true,
     showDragHandle: true,
     builder: (context) =>
@@ -111,18 +148,32 @@ class _JoinCodeSheet extends ConsumerWidget {
   final MeetingSummary meeting;
   final String heading;
 
-  String get _shareText =>
-      'Join code for “${meeting.title}” '
-      '(${UkTime.shortDate(meeting.startsAt)}, ${timeRange(meeting)} UK time): '
-      '${code.code}\n'
-      'Open Musa Theory, go to Classes, choose the class and enter the code.';
+  String get _shareText {
+    final what =
+        '“${meeting.title}” '
+        '(${UkTime.shortDate(meeting.startsAt)}, ${timeRange(meeting)} UK '
+        'time)';
+    final link = code.link;
+    return link == null
+        ? 'Join code for $what: ${code.code}\n'
+              'Open Musa Theory, tap “Join with a code” and enter it.'
+        : 'Join $what:\n$link\n'
+              'Or enter the code ${code.code} in the Musa Theory app.';
+  }
+
+  Future<void> _copy(BuildContext context, String text, String done) async {
+    final messenger = ScaffoldMessenger.of(context);
+    await Clipboard.setData(ClipboardData(text: text));
+    messenger.showSnackBar(SnackBar(content: Text(done)));
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final type = context.type;
+    final link = code.link;
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
           AppSpace.pageInset,
           0,
@@ -143,28 +194,50 @@ class _JoinCodeSheet extends ConsumerWidget {
             AppCard(
               color: colors.surfaceSecondary,
               padding: const EdgeInsets.symmetric(vertical: AppSpace.s6),
-              child: Semantics(
-                label: 'Join code ${code.code.split('').join(' ')}',
-                excludeSemantics: true,
-                child: Text(
-                  code.code,
-                  textAlign: TextAlign.center,
-                  style: type.largeTitle.copyWith(
-                    letterSpacing: 4,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+              child: Column(
+                children: [
+                  Semantics(
+                    label: 'Join code ${code.code.split('').join(' ')}',
+                    excludeSemantics: true,
+                    child: Text(
+                      code.code,
+                      textAlign: TextAlign.center,
+                      style: type.largeTitle.copyWith(
+                        letterSpacing: 4,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
                   ),
-                ),
+                  if (link != null) ...[
+                    const SizedBox(height: AppSpace.s2),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.s4,
+                      ),
+                      child: Text(
+                        link.replaceFirst(RegExp('^https?://'), ''),
+                        textAlign: TextAlign.center,
+                        style: type.footnote.copyWith(
+                          color: colors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
             const SizedBox(height: AppSpace.s3),
             Text(
-              'Shown only now. If you lose it, make a new code: the old one '
-              'stops working. Students also need to be in the group.',
+              link == null
+                  ? 'Only approved students in the group can join with it.'
+                  : 'The link opens the class in the app, or in a browser '
+                        'without it. Only approved students in the group can '
+                        'join.',
               style: type.footnote.copyWith(color: colors.textSecondary),
             ),
             const SizedBox(height: AppSpace.s5),
             AppButton(
-              label: 'Share code',
+              label: link == null ? 'Share code' : 'Share link and code',
               icon: LucideIcons.share2,
               expand: true,
               onPressed: () => ref.read(shareTextProvider)(
@@ -173,17 +246,20 @@ class _JoinCodeSheet extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: AppSpace.s3),
+            if (link != null) ...[
+              AppButton.secondary(
+                label: 'Copy link',
+                icon: LucideIcons.link,
+                expand: true,
+                onPressed: () => _copy(context, link, 'Link copied'),
+              ),
+              const SizedBox(height: AppSpace.s3),
+            ],
             AppButton.secondary(
               label: 'Copy code',
               icon: LucideIcons.copy,
               expand: true,
-              onPressed: () async {
-                final messenger = ScaffoldMessenger.of(context);
-                await Clipboard.setData(ClipboardData(text: code.code));
-                messenger.showSnackBar(
-                  const SnackBar(content: Text('Join code copied')),
-                );
-              },
+              onPressed: () => _copy(context, code.code, 'Join code copied'),
             ),
             const SizedBox(height: AppSpace.s2),
             AppButton.tertiary(

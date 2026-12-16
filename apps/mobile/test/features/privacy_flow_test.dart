@@ -1,6 +1,5 @@
 import 'dart:typed_data';
 
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:musa_theory/core/auth/auth_models.dart';
@@ -17,6 +16,7 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import '../helpers/fake_admin.dart';
 import '../helpers/fake_auth.dart';
 import '../helpers/fake_notifications.dart';
+import '../helpers/fake_profile.dart';
 
 /// plan.md Phase 8: profile photos, the privacy notice, the admin's data
 /// export and erasure, retention settings, and what leaves the phone.
@@ -328,46 +328,6 @@ void main() {
 
 // -----------------------------------------------------------------------------
 // Fakes
-
-class FakeProfileApi extends ProfileApi {
-  FakeProfileApi() : super(Dio(), _NoUploads());
-
-  String? photoUrl;
-  final uploads = <({Uint8List bytes, PhotoType type})>[];
-  int removed = 0;
-  Object? failUpload;
-
-  Profile _profile() => Profile(
-    name: 'Amelia Clarke',
-    phoneE164: '+447700900123',
-    roles: const [Role.student],
-    createdAt: DateTime(2026, 12, 1),
-    photoUrl: photoUrl,
-  );
-
-  @override
-  Future<Profile> fetch() async => _profile();
-
-  @override
-  Future<Profile> uploadPhoto(Uint8List bytes, PhotoType type) async {
-    if (failUpload case final failure?) throw failure;
-    uploads.add((bytes: bytes, type: type));
-    photoUrl = 'https://storage.test/new.jpg';
-    return _profile();
-  }
-
-  @override
-  Future<Profile> removePhoto() async {
-    removed++;
-    photoUrl = null;
-    return _profile();
-  }
-}
-
-class _NoUploads implements PhotoUploader {
-  @override
-  Future<void> put(PhotoUploadTicket ticket, Uint8List bytes) async {}
-}
 
 class FakePhotoPicker implements PhotoPicker {
   Uint8List? next;

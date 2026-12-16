@@ -1,12 +1,16 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:musa_theory/core/network/app_failure.dart';
 import 'package:musa_theory/core/network/paged.dart';
 import 'package:musa_theory/features/admin/data/admin_models.dart';
 import 'package:musa_theory/features/meetings/data/meetings_api.dart';
 import 'package:musa_theory/features/meetings/data/meetings_models.dart';
+import 'package:musa_theory/features/meetings/data/moderation_models.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:musa_theory/core/utils/uk_time.dart';
+
+import 'fake_photos.dart';
 
 /// In-memory [MeetingsApi]: classes, their join codes and scripted join
 /// checks, with every change recorded in [calls].
@@ -37,8 +41,8 @@ class FakeMeetingsApi extends MeetingsApi {
   final issued = <String>[];
   int _next = 1;
 
-  /// Groups a new class may be made for: groupId → (group, course) names.
-  final groups = <String, ({String name, String course})>{};
+  /// Groups a new class may be made for: groupId → group name.
+  final groups = <String, String>{};
 
   String add({
     String? id,
@@ -49,7 +53,6 @@ class FakeMeetingsApi extends MeetingsApi {
     MeetingType type = MeetingType.scheduled,
     String groupId = 'g-1',
     String groupName = 'Tuesday evenings',
-    String courseName = 'Car theory test',
     String hostName = 'Ben Ward',
     String? description,
     String? cancellationReason,
@@ -65,8 +68,7 @@ class FakeMeetingsApi extends MeetingsApi {
       durationMinutes: minutes,
       groupId: groupId,
       groupName: groupName,
-      courseName: courseName,
-      host: PersonRef(id: 'in-1', name: hostName),
+      host: PersonRef(id: 'in-1', name: hostName, photoUrl: photoOf(hostName)),
       cancellationReason: cancellationReason,
       cancelledAt: status == MeetingStatus.cancelled
           ? DateTime.utc(2026, 12, 1, 9)
@@ -102,6 +104,7 @@ class FakeMeetingsApi extends MeetingsApi {
     canRevokeJoinCode: viewer.canRevoke,
     joinsAsHost: viewer.joinsAsHost,
     videoEnabled: videoEnabled,
+    locked: locked.contains(id),
   );
 
   MeetingSummary _with(
@@ -123,7 +126,6 @@ class FakeMeetingsApi extends MeetingsApi {
       durationMinutes: duration,
       groupId: m.groupId,
       groupName: m.groupName,
-      courseName: m.courseName,
       host: m.host,
       cancellationReason: reason ?? m.cancellationReason,
       cancelledAt: status == MeetingStatus.cancelled
@@ -136,7 +138,59 @@ class FakeMeetingsApi extends MeetingsApi {
     final code = 'ABCD-EF${(_next++).toString().padLeft(2, '2')}';
     issued.add(code);
     codeActive[id] = true;
-    return IssuedJoinCode(code: code, createdAt: DateTime.now().toUtc());
+    return shared[id] = IssuedJoinCode(
+      code: code,
+      link: withLinks ? 'https://join.example.test/join/$code' : null,
+      createdAt: DateTime.now().toUtc(),
+    );
+  }
+
+  /// The code each class shows its hosts (Phase 13).
+  final shared = <String, IssuedJoinCode>{};
+
+  /// Whether this server has a join website.
+  bool withLinks = true;
+
+  /// Classes found by code alone, as `ABCD-EFGH`. Anything else is unknown.
+  final byCode = <String, String>{};
+
+  @override
+  Future<SharedJoinCode> joinCode(String meetingId) async {
+    calls.add('code:$meetingId');
+    final active = codeActive[meetingId] ?? false;
+    return SharedJoinCode(
+      active: active,
+      issued: active ? shared[meetingId] : null,
+    );
+  }
+
+  @override
+  Future<JoinEligibility> joinByCode(String code) async {
+    calls.add('joinByCode:$code');
+    final id = byCode[code];
+    if (id == null) {
+      throw const ApiFailure(
+        statusCode: 404,
+        code: 'JOIN_CODE_UNKNOWN',
+        message: 'That code doesn’t match a class.',
+      );
+    }
+    final answer = await onJoin(id, code);
+    final m = meetingsById[id]!;
+    return JoinEligibility(
+      eligible: answer.eligible,
+      reason: answer.reason,
+      message: answer.message,
+      asHost: viewer.joinsAsHost,
+      opensAt: answer.opensAt,
+      meetingStatus: m.status,
+      meeting: JoinedMeeting(
+        id: m.id,
+        title: m.title,
+        startsAt: m.startsAt,
+        endsAt: m.endsAt,
+      ),
+    );
   }
 
   @override
@@ -206,8 +260,7 @@ class FakeMeetingsApi extends MeetingsApi {
           ? MeetingStatus.live
           : MeetingStatus.scheduled,
       groupId: draft.groupId,
-      groupName: group?.name ?? 'Tuesday evenings',
-      courseName: group?.course ?? 'Car theory test',
+      groupName: group ?? 'Tuesday evenings',
       hostName: 'Ben Ward',
       description: draft.description,
     );
@@ -269,6 +322,101 @@ class FakeMeetingsApi extends MeetingsApi {
   Future<JoinEligibility> checkJoin(String meetingId, {String? code}) async {
     calls.add('join:$meetingId:${code ?? ''}');
     return onJoin(meetingId, code);
+  }
+
+  // Host controls (Phase 11).
+
+  final locked = <String>{};
+  final names = <String, String>{};
+  final restricted = <String, StudentControls>{};
+
+  /// Set to make every host action fail with this message.
+  String? refuse;
+
+  void _act(String call) {
+    if (refuse != null) {
+      throw ApiFailure(
+        statusCode: 422,
+        code: 'UNPROCESSABLE',
+        message: refuse!,
+      );
+    }
+    calls.add(call);
+  }
+
+  StudentControls _restrict(
+    String userId, {
+    bool? banned,
+    Set<ClassMedia>? blocked,
+  }) {
+    final was = restricted[userId];
+    return restricted[userId] = StudentControls(
+      user: PersonRef(id: userId, name: names[userId]),
+      banned: banned ?? was?.banned ?? false,
+      blocked: blocked ?? was?.blocked ?? const {},
+    );
+  }
+
+  @override
+  Future<ClassControls> controls(String meetingId) async => ClassControls(
+    locked: locked.contains(meetingId),
+    restricted: {...restricted}..removeWhere((_, s) => !s.isRestricted),
+  );
+
+  @override
+  Future<MeetingDetail> setLocked(
+    String meetingId, {
+    required bool locked,
+  }) async {
+    _act('${locked ? 'lock' : 'unlock'}:$meetingId');
+    locked ? this.locked.add(meetingId) : this.locked.remove(meetingId);
+    return detail(meetingId);
+  }
+
+  @override
+  Future<int> muteAll(String meetingId) async {
+    _act('muteAll:$meetingId');
+    return 1;
+  }
+
+  @override
+  Future<void> muteParticipant(
+    String meetingId,
+    String userId,
+    ClassMedia media,
+  ) async => _act('mute:$userId:${media.source}');
+
+  @override
+  Future<StudentControls> setParticipantPermission(
+    String meetingId,
+    String userId,
+    ClassMedia media, {
+    required bool allowed,
+  }) async {
+    _act('permission:$userId:${media.permission}:$allowed');
+    final blocked = {...?restricted[userId]?.blocked};
+    allowed ? blocked.remove(media) : blocked.add(media);
+    return _restrict(userId, blocked: blocked);
+  }
+
+  @override
+  Future<StudentControls> removeParticipant(
+    String meetingId,
+    String userId, {
+    required bool ban,
+    String? reason,
+  }) async {
+    _act('remove:$userId:$ban:${reason ?? ''}');
+    return _restrict(userId, banned: ban);
+  }
+
+  @override
+  Future<StudentControls> unbanParticipant(
+    String meetingId,
+    String userId,
+  ) async {
+    _act('unban:$userId');
+    return _restrict(userId, banned: false);
   }
 }
 

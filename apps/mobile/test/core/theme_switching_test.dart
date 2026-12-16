@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:musa_theory/core/theme/app_theme.dart';
 import 'package:musa_theory/core/theme/theme_controller.dart';
+import 'package:musa_theory/core/theme/theme_reveal.dart';
+import 'package:musa_theory/core/theme/tokens/app_tokens.dart';
 import 'package:musa_theory/core/widgets/widgets.dart';
 
 import '../helpers/pump.dart';
@@ -33,13 +35,20 @@ bool _isDark(WidgetTester tester) =>
     Theme.of(tester.element(find.byType(AppButton))).brightness ==
     Brightness.dark;
 
-/// `RenderRepaintBoundary.toImage` completes outside the fake clock.
+/// The capture can complete outside the fake clock (the async fallback);
+/// then the snapshot frame, the new theme's frame and one settle frame play
+/// before the circle starts.
 Future<void> _letCaptureFinish(WidgetTester tester) async {
   await tester.runAsync(
     () => Future<void>.delayed(const Duration(milliseconds: 50)),
   );
   await tester.pump();
+  await tester.pump();
+  await tester.pump();
 }
+
+final _overlay = find.byKey(ThemeRevealHost.overlayKey);
+final _circle = find.byKey(ThemeRevealHost.circleKey);
 
 void main() {
   group('ThemeController', () {
@@ -108,19 +117,17 @@ void main() {
 
       await _letCaptureFinish(tester);
       // The old-theme snapshot is on top; the new theme is underneath.
-      expect(find.byType(RawImage), findsOneWidget);
-      expect(
-        find.ancestor(
-          of: find.byType(RawImage),
-          matching: find.byType(ClipPath),
-        ),
-        findsOneWidget,
-      );
+      expect(_overlay, findsOneWidget);
+      expect(_circle, findsOneWidget);
       expect(_isDark(tester), isTrue);
 
-      await tester.pump(const Duration(milliseconds: 600));
+      // Halfway, the circle is still going.
+      await tester.pump(AppMotion.themeReveal ~/ 2);
+      expect(_overlay, findsOneWidget);
+
+      await tester.pump(AppMotion.themeReveal);
       await tester.pump();
-      expect(find.byType(RawImage), findsNothing);
+      expect(_overlay, findsNothing);
       expect(preferences.getString(ThemeController.storageKey), 'dark');
     });
 
@@ -136,11 +143,12 @@ void main() {
       await tester.tap(find.text('Dark'));
       await tester.pump();
       await _letCaptureFinish(tester);
-      expect(find.byType(RawImage), findsOneWidget);
+      expect(_overlay, findsOneWidget);
 
       await tester.tap(find.text('Tap me'), warnIfMissed: false);
       expect(taps, 1);
-      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(AppMotion.themeReveal);
+      await tester.pump();
     });
 
     testWidgets('reduce motion cross-fades instead of the circle', (
@@ -162,24 +170,15 @@ void main() {
       await tester.tap(find.byType(AppThemeToggle));
       await tester.pump();
       await _letCaptureFinish(tester);
-      // Opacity over the snapshot, and no circular clip.
+      // A fade over the snapshot, and no circle.
       expect(
-        find.ancestor(
-          of: find.byType(RawImage),
-          matching: find.byType(Opacity),
-        ),
+        find.descendant(of: _overlay, matching: find.byType(FadeTransition)),
         findsOneWidget,
       );
-      expect(
-        find.ancestor(
-          of: find.byType(RawImage),
-          matching: find.byType(ClipPath),
-        ),
-        findsNothing,
-      );
+      expect(_circle, findsNothing);
       await tester.pump(const Duration(milliseconds: 220));
       await tester.pump();
-      expect(find.byType(RawImage), findsNothing);
+      expect(_overlay, findsNothing);
       expect(_isDark(tester), isTrue);
     });
 
@@ -198,7 +197,7 @@ void main() {
 
         await tester.tap(find.text('Use device setting'));
         await tester.pump();
-        expect(find.byType(RawImage), findsNothing);
+        expect(_overlay, findsNothing);
         expect(preferences.getString(ThemeController.storageKey), 'system');
         expect(_isDark(tester), isTrue);
       },
@@ -281,7 +280,7 @@ void main() {
     tester.semantics.tap(find.semantics.byLabel('Dark mode'));
     await tester.pump(const Duration(milliseconds: 260));
     await _letCaptureFinish(tester);
-    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(AppMotion.themeReveal);
     await tester.pump();
     expect(_isDark(tester), isTrue);
     handle.dispose();

@@ -5,9 +5,9 @@ import 'tokens/primitives.dart';
 /// Layer 2: semantic colors, named by purpose. This is what widgets use:
 /// `context.colors.textSecondary`, never `Palette.grey700`.
 ///
-/// Two instances share the same names: [light] (Design.md) and [dark]
-/// (derived from Design.md, plan.md §2.6). Widgets never check which theme
-/// is active; they just read tokens.
+/// Two instances share the same names: [light] (Pearl Glass) and [dark]
+/// (Obsidian Glass), the two themes of the Musa Platinum UI (Design.md
+/// §16). Widgets never check which theme is active; they just read tokens.
 @immutable
 class AppColors extends ThemeExtension<AppColors> {
   const AppColors({
@@ -43,19 +43,40 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.scrim,
     required this.imageOutline,
     required this.cardShadow,
+    required this.glassFill,
+    required this.glassRimTop,
+    required this.glassRimBottom,
+    required this.glassSheen,
+    required this.glassLens,
+    required this.floatingShadow,
+    required this.glassLensBorder,
+    required this.backdropAsset,
+    required this.cardFill,
+    required this.cardFillEnd,
+    required this.cardBorder,
+    required this.cardBlur,
+    required this.iconTileTop,
+    required this.iconTileBottom,
+    required this.iconTileBorder,
+    required this.iconTileShadow,
+    required this.heroScrim,
+    required this.heroText,
+    required this.heroTextSecondary,
   });
 
+  /// Pearl Glass (Musa Platinum UI, light): pearl-white canvas, snow-white
+  /// cards at 92%, soft silver borders and one soft navy-tinted shadow.
   static const light = AppColors(
     brightness: Brightness.light,
-    canvas: Palette.grey50,
+    canvas: Palette.pearl50,
     surface: Palette.white,
-    surfaceSecondary: Palette.grey100,
-    surfaceTertiary: Palette.grey150,
-    textPrimary: Palette.grey900,
-    textSecondary: Palette.grey700,
-    textTertiary: Palette.grey550,
-    separator: Palette.grey200,
-    border: Palette.grey250,
+    surfaceSecondary: Palette.pearl100,
+    surfaceTertiary: Palette.pearl150,
+    textPrimary: Palette.carbon,
+    textSecondary: Palette.pearl600,
+    textTertiary: Palette.pearl550,
+    separator: Palette.pearl200,
+    border: Palette.pearl250,
     borderStrong: Palette.grey500,
     primary: Palette.black,
     onPrimary: Palette.white,
@@ -78,25 +99,63 @@ class AppColors extends ThemeExtension<AppColors> {
     scrim: Color(0x66000000),
     // better-ui: image outlines are pure black/white at 10%, never tinted.
     imageOutline: Color(0x1A000000),
-    // Design.md §6.3: the single subtle shadow.
+    // Pearl Glass card shadow: a crisp 1px contact shadow plus one soft
+    // lift (#182034 at 6%, 24 blur, (0, 8)). Tight, so it never reads as glow.
     cardShadow: [
-      BoxShadow(color: Color(0x0A000000), offset: Offset(0, 2), blurRadius: 12),
+      BoxShadow(color: Color(0x0A182034), offset: Offset(0, 1), blurRadius: 2),
+      BoxShadow(color: Color(0x0F182034), offset: Offset(0, 8), blurRadius: 24),
     ],
+    // Liquid-glass tab bar. The fill stays opaque enough (85%) that labels
+    // keep their contrast over the canvas and cards scrolling beneath.
+    glassFill: Color(0xD9FFFFFF),
+    glassRimTop: Color(0xF2FFFFFF),
+    glassRimBottom: Color(0x24182034),
+    glassSheen: Color(0x26FFFFFF),
+    // Frosted silver: a flat, translucent platinum with a bright hairline
+    // rim, no gradient.
+    glassLens: Color(0xC7DADDE4),
+    glassLensBorder: Color(0xF2FFFFFF),
+    floatingShadow: [
+      BoxShadow(color: Color(0x0F182034), offset: Offset(0, 1), blurRadius: 3),
+      BoxShadow(
+        color: Color(0x1A182034),
+        offset: Offset(0, 10),
+        blurRadius: 28,
+      ),
+    ],
+    backdropAsset: 'assets/backgrounds/app_background_light.webp',
+    cardFill: Color(0xF0FFFFFF),
+    cardFillEnd: Color(0xE6FFFFFF),
+    // Soft Silver at 70%, drawn as a 0.75px hairline.
+    cardBorder: Color(0xB3D9DCE3),
+    cardBlur: 10,
+    iconTileTop: Palette.white,
+    iconTileBottom: Palette.pearl150,
+    iconTileBorder: Color(0xE6FFFFFF),
+    // Soft neumorphic lift.
+    iconTileShadow: [
+      BoxShadow(color: Color(0x14182034), offset: Offset(0, 2), blurRadius: 6),
+    ],
+    // Pearl wash over the hero photo, strongest behind the text.
+    heroScrim: [Color(0xF7F4F5F8), Color(0xE6F4F5F8), Color(0x00F4F5F8)],
+    heroText: Palette.carbon,
+    heroTextSecondary: Palette.pearl600,
   );
 
-  /// PROPOSED dark palette (sign-off before Phase 3). Primary actions invert
-  /// to white; depth comes from lighter surfaces instead of shadows.
+  /// Obsidian Glass (Musa Platinum UI, dark): near-black canvas, charcoal
+  /// glass cards with a thin white rim. Depth comes from lighter surfaces
+  /// and the rim, not shadows.
   static const dark = AppColors(
     brightness: Brightness.dark,
-    canvas: Palette.darkGrey950,
-    surface: Palette.darkGrey800,
-    surfaceSecondary: Palette.darkGrey700,
-    surfaceTertiary: Palette.darkGrey600,
+    canvas: Palette.obsidian950,
+    surface: Palette.obsidian850,
+    surfaceSecondary: Palette.obsidian750,
+    surfaceTertiary: Palette.obsidian650,
     textPrimary: Palette.darkGrey50,
-    textSecondary: Palette.darkGrey200,
-    textTertiary: Palette.darkGrey350,
-    separator: Palette.darkGrey650,
-    border: Palette.darkGrey650,
+    textSecondary: Palette.zinc400,
+    textTertiary: Palette.zinc500,
+    separator: Color(0x17FFFFFF),
+    border: Color(0x1AFFFFFF),
     borderStrong: Palette.darkGrey400,
     primary: Palette.white,
     onPrimary: Palette.black,
@@ -120,6 +179,34 @@ class AppColors extends ThemeExtension<AppColors> {
     imageOutline: Color(0x1AFFFFFF),
     // Shadows don't read on dark backgrounds (plan.md §2.6).
     cardShadow: [],
+    glassFill: Color(0xD1141518),
+    glassRimTop: Color(0x38FFFFFF),
+    glassRimBottom: Color(0x0FFFFFFF),
+    glassSheen: Color(0x08FFFFFF),
+    // Frosted silver lens: a cool silver tint at 14%, hairline rim.
+    glassLens: Color(0x24E6E8EE),
+    glassLensBorder: Color(0x2EFFFFFF),
+    floatingShadow: [
+      BoxShadow(
+        color: Color(0x99000000),
+        offset: Offset(0, 10),
+        blurRadius: 28,
+      ),
+    ],
+    backdropAsset: 'assets/backgrounds/app_background_dark.webp',
+    // Semi-transparent charcoal, a touch lighter at the top.
+    cardFill: Color(0xD91E1F24),
+    cardFillEnd: Color(0xCC141519),
+    // White at 12%, drawn as a 0.75px hairline.
+    cardBorder: Color(0x1FFFFFFF),
+    cardBlur: 14,
+    iconTileTop: Palette.obsidian500,
+    iconTileBottom: Palette.obsidian750,
+    iconTileBorder: Color(0x24FFFFFF),
+    iconTileShadow: [],
+    heroScrim: [Color(0xF00C0D10), Color(0xC70C0D10), Color(0x000C0D10)],
+    heroText: Palette.darkGrey50,
+    heroTextSecondary: Palette.zinc400,
   );
 
   final Brightness brightness;
@@ -192,6 +279,43 @@ class AppColors extends ThemeExtension<AppColors> {
   /// Shadow for elevated cards; empty in dark mode.
   final List<BoxShadow> cardShadow;
 
+  /// Liquid-glass floating tab bar: the translucent fill over the blurred
+  /// content, the specular rim (bright at the top edge, faint at the
+  /// bottom), the soft sheen across its upper half, the selected-tab lens,
+  /// and the shadow that lifts it off the page.
+  final Color glassFill;
+  final Color glassRimTop;
+  final Color glassRimBottom;
+  final Color glassSheen;
+  final Color glassLens;
+  final List<BoxShadow> floatingShadow;
+
+  /// Thin outline around the selected-tab lens.
+  final Color glassLensBorder;
+
+  /// Full-screen background artwork behind every page.
+  final String backdropAsset;
+
+  /// Glass cards ([AppCard], grouped lists): a top-to-bottom gradient fill
+  /// over a blurred backdrop, with a 1px rim.
+  final Color cardFill;
+  final Color cardFillEnd;
+  final Color cardBorder;
+
+  /// Backdrop blur behind glass cards (sigma, logical pixels).
+  final double cardBlur;
+
+  /// Squircle icon containers: gradient and inner highlight.
+  final Color iconTileTop;
+  final Color iconTileBottom;
+  final Color iconTileBorder;
+  final List<BoxShadow> iconTileShadow;
+
+  /// The hero card's wash over its photo, from the text edge to clear.
+  final List<Color> heroScrim;
+  final Color heroText;
+  final Color heroTextSecondary;
+
   @override
   AppColors copyWith({Color? canvas, Color? surface, Color? primary}) =>
       AppColors(
@@ -227,6 +351,25 @@ class AppColors extends ThemeExtension<AppColors> {
         scrim: scrim,
         imageOutline: imageOutline,
         cardShadow: cardShadow,
+        glassFill: glassFill,
+        glassRimTop: glassRimTop,
+        glassRimBottom: glassRimBottom,
+        glassSheen: glassSheen,
+        glassLens: glassLens,
+        floatingShadow: floatingShadow,
+        glassLensBorder: glassLensBorder,
+        backdropAsset: backdropAsset,
+        cardFill: cardFill,
+        cardFillEnd: cardFillEnd,
+        cardBorder: cardBorder,
+        cardBlur: cardBlur,
+        iconTileTop: iconTileTop,
+        iconTileBottom: iconTileBottom,
+        iconTileBorder: iconTileBorder,
+        iconTileShadow: iconTileShadow,
+        heroScrim: heroScrim,
+        heroText: heroText,
+        heroTextSecondary: heroTextSecondary,
       );
 
   /// Theme changes are not tweened (MaterialApp's theme animation is off and

@@ -60,7 +60,6 @@ class MeetingSummary {
     required this.durationMinutes,
     required this.groupId,
     required this.groupName,
-    required this.courseName,
     required this.host,
     this.startedAt,
     this.endedAt,
@@ -70,7 +69,6 @@ class MeetingSummary {
 
   factory MeetingSummary.fromJson(Map<String, dynamic> json) {
     final group = json['group'] as Map<String, dynamic>;
-    final course = group['course'] as Map<String, dynamic>;
     return MeetingSummary(
       id: json['id'] as String,
       title: json['title'] as String,
@@ -81,7 +79,6 @@ class MeetingSummary {
       durationMinutes: (json['durationMinutes'] as num).toInt(),
       groupId: group['id'] as String,
       groupName: group['name'] as String,
-      courseName: course['name'] as String,
       host: PersonRef.fromJson(json['host'] as Map<String, dynamic>),
       startedAt: _dateOrNull(json['startedAt']),
       endedAt: _dateOrNull(json['endedAt']),
@@ -99,7 +96,6 @@ class MeetingSummary {
   final int durationMinutes;
   final String groupId;
   final String groupName;
-  final String courseName;
   final PersonRef host;
   final DateTime? startedAt;
   final DateTime? endedAt;
@@ -165,6 +161,7 @@ class MeetingDetail {
     required this.canRevokeJoinCode,
     required this.joinsAsHost,
     required this.videoEnabled,
+    this.locked = false,
   });
 
   factory MeetingDetail.fromJson(Map<String, dynamic> json) {
@@ -185,6 +182,7 @@ class MeetingDetail {
       canRevokeJoinCode: viewer['canRevokeJoinCode'] as bool,
       joinsAsHost: viewer['joinsAsHost'] as bool,
       videoEnabled: features['videoEnabled'] as bool? ?? false,
+      locked: json['locked'] as bool? ?? false,
     );
   }
 
@@ -201,20 +199,49 @@ class MeetingDetail {
 
   /// Off until video arrives (Phase 10): "Enter class" stays hidden.
   final bool videoEnabled;
+
+  /// A host stopped anyone else from joining (Phase 11).
+  final bool locked;
 }
 
-/// A join code as made: shown once, then only its hash is kept.
+/// A join code as made, with the link that opens it.
 @immutable
 class IssuedJoinCode {
-  const IssuedJoinCode({required this.code, required this.createdAt});
+  const IssuedJoinCode({
+    required this.code,
+    required this.createdAt,
+    this.link,
+  });
 
   factory IssuedJoinCode.fromJson(Map<String, dynamic> json) => IssuedJoinCode(
     code: json['code'] as String,
+    link: json['link'] as String?,
     createdAt: _date(json['createdAt']),
   );
 
   final String code;
   final DateTime createdAt;
+
+  /// Opens the class in the app, or on the join website. Null when this
+  /// server has no website.
+  final String? link;
+}
+
+/// The class's current code, for a host to share again (Phase 13).
+@immutable
+class SharedJoinCode {
+  const SharedJoinCode({required this.active, this.issued});
+
+  factory SharedJoinCode.fromJson(Map<String, dynamic> json) => SharedJoinCode(
+    active: json['active'] as bool,
+    issued: json['code'] == null ? null : IssuedJoinCode.fromJson(json),
+  );
+
+  final bool active;
+
+  /// Null when no code works, or the working one was made before codes could
+  /// be shown again: a new one has to be made.
+  final IssuedJoinCode? issued;
 }
 
 @immutable
@@ -267,10 +294,13 @@ class JoinEligibility {
     required this.asHost,
     required this.opensAt,
     required this.meetingStatus,
+    this.meeting,
+    this.connection,
   });
 
   factory JoinEligibility.fromJson(Map<String, dynamic> json) {
     final meeting = json['meeting'] as Map<String, dynamic>;
+    final connection = json['connection'];
     return JoinEligibility(
       eligible: json['eligible'] as bool,
       reason: JoinDenial.parse(json['reason']),
@@ -278,6 +308,10 @@ class JoinEligibility {
       asHost: json['role'] == 'HOST',
       opensAt: _dateOrNull(json['opensAt']),
       meetingStatus: MeetingStatus.parse(meeting['status']),
+      meeting: JoinedMeeting.fromJson(meeting),
+      connection: connection is Map<String, dynamic>
+          ? RoomConnection.fromJson(connection)
+          : null,
     );
   }
 
@@ -287,6 +321,65 @@ class JoinEligibility {
   final bool asHost;
   final DateTime? opensAt;
   final MeetingStatus meetingStatus;
+
+  /// Which class the code belongs to.
+  final JoinedMeeting? meeting;
+
+  /// How to enter the video room: set only when [eligible], the class is
+  /// live and video is on for this server. Null otherwise (for example
+  /// before the host starts the class).
+  final RoomConnection? connection;
+}
+
+/// The class a join check was about.
+@immutable
+class JoinedMeeting {
+  const JoinedMeeting({
+    required this.id,
+    required this.title,
+    required this.startsAt,
+    required this.endsAt,
+  });
+
+  factory JoinedMeeting.fromJson(Map<String, dynamic> json) => JoinedMeeting(
+    id: json['id'] as String,
+    title: json['title'] as String,
+    startsAt: _date(json['startsAt']),
+    endsAt: _date(json['endsAt']),
+  );
+
+  final String id;
+  final String title;
+  final DateTime startsAt;
+  final DateTime endsAt;
+}
+
+/// A short-lived ticket into the class's video room (LiveKit). The token
+/// works for 10 minutes and only to connect; ask the join endpoint again
+/// for a new one when reconnecting from scratch.
+@immutable
+class RoomConnection {
+  const RoomConnection({
+    required this.url,
+    required this.token,
+    required this.room,
+    required this.identity,
+    required this.expiresAt,
+  });
+
+  factory RoomConnection.fromJson(Map<String, dynamic> json) => RoomConnection(
+    url: json['url'] as String,
+    token: json['token'] as String,
+    room: json['room'] as String,
+    identity: json['identity'] as String,
+    expiresAt: _date(json['expiresAt']),
+  );
+
+  final String url;
+  final String token;
+  final String room;
+  final String identity;
+  final DateTime expiresAt;
 }
 
 /// What the class form sends. [startsAtLocal] is London wall-clock time

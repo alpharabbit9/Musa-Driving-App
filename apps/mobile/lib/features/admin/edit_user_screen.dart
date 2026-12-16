@@ -125,8 +125,13 @@ class _EditFormState extends ConsumerState<_EditForm> {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(AppSpace.pageInset),
+    return FormLayout(
+      action: AppButton(
+        label: 'Save',
+        expand: true,
+        loading: _saving,
+        onPressed: _save,
+      ),
       children: [
         AppTextField(
           label: 'Full name',
@@ -151,13 +156,6 @@ class _EditFormState extends ConsumerState<_EditForm> {
             if (_phoneError != null) setState(() => _phoneError = null);
           },
           onSubmitted: (_) => _save(),
-        ),
-        const SizedBox(height: AppSpace.s6),
-        AppButton(
-          label: 'Save',
-          expand: true,
-          loading: _saving,
-          onPressed: _save,
         ),
       ],
     );

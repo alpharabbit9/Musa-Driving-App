@@ -166,6 +166,11 @@ class FakePushMessaging implements PushMessaging {
     launchedFrom = null;
     return message;
   }
+
+  final dismissed = <String>[];
+
+  @override
+  Future<void> dismissClass(String meetingId) async => dismissed.add(meetingId);
 }
 
 const _admin = PersonRef(id: 'admin-1', name: 'Sam Patel');
@@ -194,6 +199,9 @@ class FakeAdminNotificationsApi extends AdminNotificationsApi {
   final sent = <Announcement>[];
   final settingsChanges = <Map<String, Object?>>[];
   String pushProvider = 'log';
+
+  /// When announcements are sent. Tests that compare pictures fix it.
+  DateTime Function() clock = DateTime.now;
   PlatformSettingsValues values = const PlatformSettingsValues(
     retentionDays: _retentionDefaults,
     attendanceThresholdPercent: null,
@@ -243,8 +251,8 @@ class FakeAdminNotificationsApi extends AdminNotificationsApi {
       groupId: groupId,
       groupName: groupId == null ? null : 'Tuesday evenings',
       createdBy: _admin,
-      createdAt: DateTime.now(),
-      dispatchedAt: DateTime.now(),
+      createdAt: clock(),
+      dispatchedAt: clock(),
       stats: stats(recipients: 30, read: 4, pushed: 25, noPush: 5),
     );
     sent.add(announcement);

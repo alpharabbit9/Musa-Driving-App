@@ -11,7 +11,7 @@ import '../../core/theme/tokens/app_tokens.dart';
 import '../../core/utils/uk_time.dart';
 import '../../core/widgets/widgets.dart';
 import '../auth/phone_number.dart';
-import '../courses/instructors_screen.dart';
+import '../groups/instructors_screen.dart';
 import 'admin_actions.dart';
 import '../../core/network/app_failure.dart';
 import 'admin_labels.dart';
@@ -47,6 +47,7 @@ class UserDetailsScreen extends ConsumerWidget {
         ],
       ),
       body: SafeArea(
+        bottom: false,
         child: AsyncBody(
           value: detail,
           onRetry: () => ref.invalidate(adminUserProvider(userId)),
@@ -297,15 +298,16 @@ class _DetailsState extends ConsumerState<_Details> {
     final session = detail.activeSession;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         AppSpace.pageInset,
         AppSpace.s4,
         AppSpace.pageInset,
-        AppSpace.s8,
+        AppSpace.s8 + context.bottomInset,
       ),
       children: [
         ProfileHeader(
           name: user.displayName,
+          photoUrl: user.photoUrl,
           subtitle: user.isErased
               ? 'Personal data erased'
               : displayPhone(user.phoneE164),
@@ -476,6 +478,14 @@ class _DetailsState extends ConsumerState<_Details> {
         const SizedBox(height: AppSpace.sectionGap),
         GroupedSection(
           children: [
+            if (user.roles.contains(Role.student))
+              ListRow(
+                title: 'Attendance',
+                subtitle: 'Their finished classes and results',
+                leadingIcon: LucideIcons.clipboardCheck,
+                onTap: () =>
+                    context.push(Routes.studentAttendance(Role.admin, user.id)),
+              ),
             ListRow(
               title: 'Activity',
               subtitle: 'Changes made to this account',

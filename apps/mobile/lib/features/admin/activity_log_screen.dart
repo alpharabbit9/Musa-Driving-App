@@ -12,6 +12,7 @@ import '../../core/widgets/widgets.dart';
 import 'admin_labels.dart';
 import 'data/admin_api.dart';
 import 'data/admin_models.dart';
+import '../../core/utils/plural.dart';
 
 /// Kinds of change to filter the log by (API `action` groups).
 enum ActivityKind {
@@ -19,7 +20,13 @@ enum ActivityKind {
   accounts('Accounts', ['account.*', 'user.*']),
   roles('Roles', ['role.*']),
   devices('Devices', ['session.*']),
-  courses('Courses', ['course.*', 'group.*', 'enrollment.*', 'instructor.*']);
+  groups('Groups', ['group.*', 'enrollment.*', 'instructor.*']),
+  classes('Classes', [
+    'meeting.*',
+    'participant.*',
+    'attendance.*',
+    'join_code.*',
+  ]);
 
   const ActivityKind(this.label, this.actions);
   final String label;
@@ -50,6 +57,7 @@ class _ActivityLogScreenState extends ConsumerState<ActivityLogScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Activity log')),
       body: SafeArea(
+        bottom: false,
         child: PagedListView<AuditLogEntry>(
           reloadKey: (_kind, version),
           fetch: (page) => api.auditLogs(
@@ -58,6 +66,8 @@ class _ActivityLogScreenState extends ConsumerState<ActivityLogScreen> {
             page: page,
           ),
           itemKey: (entry) => entry.id,
+          countLabel: (count) => countOf(count, 'entry', 'entries'),
+          endIcon: LucideIcons.history,
           header: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -89,6 +99,8 @@ class _ActivityLogScreenState extends ConsumerState<ActivityLogScreen> {
             ].join('\n'),
             onTap: () => showModalBottomSheet<void>(
               context: context,
+              // Above the floating tab bar, not under it.
+              useRootNavigator: true,
               showDragHandle: true,
               isScrollControlled: true,
               builder: (context) => _EntrySheet(entry),
@@ -114,11 +126,11 @@ class _EntrySheet extends StatelessWidget {
       maxChildSize: 0.92,
       builder: (context, controller) => ListView(
         controller: controller,
-        padding: const EdgeInsets.fromLTRB(
+        padding: EdgeInsets.fromLTRB(
           AppSpace.pageInset,
           0,
           AppSpace.pageInset,
-          AppSpace.s8,
+          AppSpace.s8 + context.bottomInset,
         ),
         children: [
           Semantics(

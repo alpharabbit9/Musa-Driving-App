@@ -13,7 +13,7 @@ class PrivacyNoticeScreen extends StatelessWidget {
   const PrivacyNoticeScreen({super.key});
 
   /// Shown in the screen and checked by a test against the web page.
-  static const lastUpdated = '9 December 2026';
+  static const lastUpdated = '15 December 2026';
 
   @override
   Widget build(BuildContext context) {
@@ -60,12 +60,13 @@ class PrivacyNoticeScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Privacy notice')),
       body: SafeArea(
+        bottom: false,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(
+          padding: EdgeInsets.fromLTRB(
             AppSpace.pageInset,
             AppSpace.s4,
             AppSpace.pageInset,
-            AppSpace.s8,
+            AppSpace.s8 + context.bottomInset,
           ),
           children: [
             Text(
@@ -93,20 +94,31 @@ class PrivacyNoticeScreen extends StatelessWidget {
               ),
               (
                 'Profile photo',
-                'Only if you add one. You can remove it at any time.',
+                'Only if you add one. The people in your groups and classes, '
+                    'and the school, can see it. You can remove it at any '
+                    'time.',
               ),
               (
-                'Courses and classes',
-                'Your course and group, the classes you are invited to, and '
-                    '(when live classes start) when you joined and left them, '
-                    'to work out attendance.',
+                'Groups and classes',
+                'Your group, the classes you are invited to, when you joined '
+                    'and left each live class, and the attendance worked out '
+                    'from that. If a host blocks or removes someone, that is '
+                    'recorded too.',
+              ),
+              (
+                'Live classes',
+                'Your camera, microphone and screen are shared with the class '
+                    'only when you turn them on. Classes are not recorded, and '
+                    'class chat is not saved.',
               ),
               (
                 'Devices and sign-in',
                 'The phone model, app version and platform you sign in from, '
                     'your active sessions, and a notification token for class '
-                    'reminders. Sign-in codes are never stored in readable '
-                    'form.',
+                    'reminders. If you join a class from a web browser, the '
+                    'browser and system, and one necessary cookie that keeps '
+                    'you signed in. Sign-in codes are never stored in '
+                    'readable form.',
               ),
               (
                 'Security records',
@@ -148,21 +160,29 @@ class PrivacyNoticeScreen extends StatelessWidget {
                 'Sends sign-in codes by text message: your number and the '
                     'code.',
               ),
+              (
+                'LiveKit',
+                'Carries sound, pictures and chat between people in a live '
+                    'class, with your name. It does not keep them.',
+              ),
               ('Google Firebase', 'Delivers notifications to your phone.'),
               ('Sentry', 'Error reports, with personal details removed.'),
             ]),
             para(
-              'Twilio and Google may process data in the United States, '
+              'Twilio, LiveKit and Google may process data in the United States, '
               'protected by the UK International Data Transfer Addendum or the '
               'UK–US data bridge.',
             ),
             heading('How long we keep it'),
             bullets(const [
-              'Your account: while it is active, and until an administrator '
-                  'erases it after it is closed.',
+              'Your account: until you delete it, or an administrator erases '
+                  'it after it is closed.',
+              'Attendance: while you have an account. After that it stays '
+                  'without your name or number.',
               'Rejected registrations: erased automatically after 180 days.',
               'Notifications: 365 days. Ended sign-in sessions: 90 days.',
-              'Security records: 365 days. Database backups: 30 days.',
+              'Security records: 365 days. Database backups: 30 days, so '
+                  'deleted details are gone from backups within a month.',
               'Records of administrator actions are kept for accountability. '
                   'They never contain your phone number, and your name is '
                   'removed when your account is erased.',
@@ -173,10 +193,16 @@ class PrivacyNoticeScreen extends StatelessWidget {
             ),
             heading('Your rights'),
             para(
-              'You can ask for a copy of your data, ask us to correct it, ask '
-              'us to erase it once your account is closed, or object to how we '
-              'use it. Contact the school office; we reply within one month. '
-              'You can change your name and photo yourself in the app.',
+              'You can ask for a copy of your data, ask us to correct or erase '
+              'it, or object to how we use it. Contact the school office; we '
+              'reply within one month. You can change your name and photo '
+              'yourself in the app.',
+            ),
+            para(
+              'Students can delete their account at any time: Profile, '
+              'Settings, Delete account. People waiting for approval have the '
+              'same button on the waiting screen. Instructors and '
+              'administrators ask the school.',
             ),
             para(
               "If you are unhappy with how we handle your data, you can "

@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../theme/app_theme.dart';
 import '../theme/tokens/app_tokens.dart';
 import 'focus_ring.dart';
+import '../theme/haptics.dart';
 
 /// One choice in a [FilterChips] row.
 @immutable
@@ -50,7 +51,10 @@ class FilterChips<T> extends StatelessWidget {
                 child: _Pill(
                   label: option.label,
                   selected: option.value == selected,
-                  onTap: () => onSelected(option.value),
+                  onTap: () {
+                    if (option.value != selected) AppHaptics.selection();
+                    onSelected(option.value);
+                  },
                 ),
               ),
           ],
@@ -114,7 +118,9 @@ class _Pill extends StatelessWidget {
                         : Colors.transparent,
                   ),
                   child: AnimatedContainer(
-                    duration: AppMotion.standard,
+                    duration: context.reduceMotion
+                        ? Duration.zero
+                        : AppMotion.standard,
                     curve: AppMotion.easing,
                     constraints: const BoxConstraints(minHeight: 36),
                     padding: EdgeInsets.only(

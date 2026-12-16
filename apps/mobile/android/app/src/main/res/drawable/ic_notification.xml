@@ -1,14 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Status-bar icon for pushes: a white bell silhouette (Android tints it). -->
+<!--
+  Status-bar icon for pushes: the steering wheel from the bottom of the Musa badge, as a white
+  silhouette (Android tints it). The full badge's lettering can't be read at this size, so the
+  wheel stands in for the brand. 24dp canvas with the usual 2dp padding: everything sits inside
+  a 20dp circle.
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- Rim. -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M12,2C8.69,2 6,4.69 6,8c0,4.5 -1.41,5.96 -2.74,7.33A1,1 0,0 0,4 17h16a1,1 0,0 0,0.74 -1.67C19.41,13.96 18,12.5 18,8c0,-3.31 -2.69,-6 -6,-6z" />
+        android:fillType="evenOdd"
+        android:pathData="M2,12a10,10 0,1 0,20 0a10,10 0,1 0,-20 0z M4.4,12a7.6,7.6 0,1 0,15.2 0a7.6,7.6 0,1 0,-15.2 0z" />
+    <!-- Hub and three spokes (left, right, down), as on the badge. -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M9.5,19h5a2.5,2.5 0,0 1,-5 0z" />
+        android:pathData="M9,12a3,3 0,1 0,6 0a3,3 0,1 0,-6 0z M4,10.85h5.5v2.3h-5.5z M14.5,10.85h5.5v2.3h-5.5z M10.85,14.5h2.3v5.5h-2.3z" />
 </vector>

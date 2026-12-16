@@ -1,0 +1,5 @@
+# Golden image tests (test/goldens) draw real fonts, whose rendering differs a
+# little between operating systems. CI runs on Linux and excludes them; run
+# them locally with `flutter test --tags golden`.
+tags:
+  golden:

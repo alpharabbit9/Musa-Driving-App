@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 
-/// Type scale (Design.md §4.2). No font family is set: the platform system
-/// font is used (SF Pro on iOS, Roboto on Android), as Design.md §4.1 asks,
-/// and Apple's fonts are never bundled.
+/// Type scale (Design.md §4.2, revised for the Musa Platinum UI in §16), set
+/// in Sora, the bundled brand typeface (assets/fonts, SIL OFL 1.1).
 ///
 /// Sizes are logical pixels; Flutter applies the user's text-size setting
 /// through MediaQuery's TextScaler, so these scale with Dynamic Type.
@@ -19,15 +18,21 @@ class AppTypography extends ThemeExtension<AppTypography> {
     required this.footnote,
     required this.caption,
     required this.button,
+    required this.section,
   });
 
-  factory AppTypography.withColor(Color color) {
+  /// [fontFamily] is the platform's own system font as Material names it
+  /// (Roboto on Android, the San Francisco font on iOS), so styles used
+  /// directly, such as app bar titles and button labels, match text that
+  /// inherits from the theme.
+  factory AppTypography.withColor(Color color, {String? fontFamily}) {
     TextStyle style(
       double size,
       FontWeight weight,
       double height, [
       double tracking = 0,
     ]) => TextStyle(
+      fontFamily: fontFamily,
       fontSize: size,
       fontWeight: weight,
       height: height,
@@ -37,7 +42,7 @@ class AppTypography extends ThemeExtension<AppTypography> {
     );
 
     return AppTypography(
-      largeTitle: style(32, FontWeight.w700, 1.15, -0.4),
+      largeTitle: style(32, FontWeight.w600, 1.15, -0.6),
       title: style(24, FontWeight.w600, 1.2, -0.3),
       headline: style(18, FontWeight.w600, 1.3, -0.1),
       body: style(16, FontWeight.w400, 1.45),
@@ -47,6 +52,7 @@ class AppTypography extends ThemeExtension<AppTypography> {
       footnote: style(12, FontWeight.w400, 1.35),
       caption: style(11, FontWeight.w500, 1.3, 0.1),
       button: style(16, FontWeight.w600, 1.2),
+      section: style(20, FontWeight.w600, 1.25, -0.2),
     );
   }
 
@@ -77,6 +83,9 @@ class AppTypography extends ThemeExtension<AppTypography> {
 
   /// Button labels.
   final TextStyle button;
+
+  /// Dashboard section headings ("Coming up").
+  final TextStyle section;
 
   /// Maps the scale onto Material's TextTheme so built-in widgets match.
   TextTheme toTextTheme() => TextTheme(

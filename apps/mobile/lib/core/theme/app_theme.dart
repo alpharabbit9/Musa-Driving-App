@@ -1,9 +1,10 @@
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import 'app_backdrop.dart';
 import 'app_colors.dart';
 import 'app_typography.dart';
+import 'system_ui.dart';
 import 'tokens/app_tokens.dart';
 
 /// Builds the app's ThemeData from the semantic tokens. Material widgets are
@@ -12,11 +13,22 @@ import 'tokens/app_tokens.dart';
 abstract final class AppTheme {
   static ThemeData light() => build(AppColors.light);
 
-  /// Dark theme from the derived palette (plan.md §2.6).
+  /// Dark theme: Obsidian Glass (Design.md §16).
   static ThemeData dark() => build(AppColors.dark);
 
-  static ThemeData build(AppColors colors) {
-    final type = AppTypography.withColor(colors.textPrimary);
+  /// The sign-in screen: always dark (it sits on the brand waves, like the
+  /// splash).
+  static ThemeData signIn() => build(AppColors.dark);
+
+  /// Sora, bundled in assets/fonts (SIL OFL 1.1): the whole app's typeface
+  /// (Musa Platinum UI, Design.md §16).
+  static const font = 'Sora';
+
+  static ThemeData build(AppColors colors, {String fontFamily = font}) {
+    final type = AppTypography.withColor(
+      colors.textPrimary,
+      fontFamily: fontFamily,
+    );
     final base = colors.isDark
         ? const ColorScheme.dark()
         : const ColorScheme.light();
@@ -44,8 +56,12 @@ abstract final class AppTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: colors.brightness,
+      fontFamily: fontFamily,
       colorScheme: scheme,
-      scaffoldBackgroundColor: colors.canvas,
+      // Pages are transparent: each route paints the background artwork
+      // itself (BackdropPageTransitionsBuilder below), so it moves with its
+      // page during transitions.
+      scaffoldBackgroundColor: Colors.transparent,
       textTheme: type.toTextTheme(),
       extensions: [colors, type],
       splashFactory: NoSplash.splashFactory,
@@ -59,15 +75,13 @@ abstract final class AppTheme {
       ),
       iconTheme: IconThemeData(color: colors.textPrimary, size: AppSize.iconMd),
       appBarTheme: AppBarTheme(
-        backgroundColor: colors.canvas,
+        backgroundColor: Colors.transparent,
         foregroundColor: colors.textPrimary,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: true,
         titleTextStyle: type.headline,
-        systemOverlayStyle: colors.isDark
-            ? SystemUiOverlayStyle.light
-            : SystemUiOverlayStyle.dark,
+        systemOverlayStyle: AppSystemUi.forBrightness(colors.brightness),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
         color: colors.textPrimary,
@@ -93,7 +107,7 @@ abstract final class AppTheme {
         surfaceTintColor: Colors.transparent,
         barrierColor: colors.scrim,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.xl),
+          borderRadius: BorderRadius.circular(AppRadius.sheet),
         ),
         titleTextStyle: type.headline,
         contentTextStyle: type.callout.copyWith(color: colors.textSecondary),
@@ -105,7 +119,7 @@ abstract final class AppTheme {
         dragHandleColor: colors.surfaceTertiary,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
-            top: Radius.circular(AppRadius.xxl),
+            top: Radius.circular(AppRadius.sheet),
           ),
         ),
       ),
@@ -124,8 +138,12 @@ abstract final class AppTheme {
       ),
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
-          TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
-          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.android: BackdropPageTransitionsBuilder(
+            FadeForwardsPageTransitionsBuilder(),
+          ),
+          TargetPlatform.iOS: BackdropPageTransitionsBuilder(
+            CupertinoPageTransitionsBuilder(),
+          ),
         },
       ),
     );

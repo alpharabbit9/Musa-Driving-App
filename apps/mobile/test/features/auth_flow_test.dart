@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:musa_theory/core/auth/auth_models.dart';
 import 'package:musa_theory/core/network/app_failure.dart';
+import 'package:musa_theory/core/widgets/app_theme_toggle.dart';
 
 import '../helpers/fake_auth.dart';
 
@@ -122,9 +123,10 @@ void main() {
 
     testWidgets('another country from the picker', (tester) async {
       await tester.pumpMusaApp(api, store);
-      await tapLabel(tester, 'United Kingdom (+44)');
+      await tapLabel(tester, '+44');
       await tapLabel(tester, 'Bangladesh');
-      expect(find.text('Bangladesh (+880)'), findsOneWidget);
+      expect(find.text('+880'), findsOneWidget);
+      expect(find.bySemanticsLabel('Country, Bangladesh (+880)'), findsOne);
 
       await enterNumberAndSend(tester, '01712 345678');
       expect(api.requestedPhones, ['+8801712345678']);
@@ -212,6 +214,38 @@ void main() {
     });
   });
 
+  group('launch splash', () {
+    Future<void> assemble(WidgetTester tester) async {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 600)),
+      );
+      // The intro, frame by frame, then the entrance.
+      for (var i = 0; i < 150; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await tester.pumpSteps(8);
+    }
+
+    testWidgets('a stored session waits for Continue, then opens the shell', (
+      tester,
+    ) async {
+      store.seedTokens();
+      await tester.pumpMusaApp(api, store, splashContinued: false);
+      await assemble(tester);
+      expect(find.text('Classes'), findsNothing);
+      await tapLabel(tester, 'Continue');
+      expect(find.text('Classes'), findsWidgets);
+    });
+
+    testWidgets('signed out, Continue goes to sign-in', (tester) async {
+      await tester.pumpMusaApp(api, store, splashContinued: false);
+      await assemble(tester);
+      expect(find.text('Sign in'), findsNothing);
+      await tapLabel(tester, 'Continue');
+      expect(find.text('Sign in'), findsOneWidget);
+    });
+  });
+
   group('state screens', () {
     testWidgets('a stored session reopens the student shell', (tester) async {
       store.seedTokens();
@@ -277,6 +311,24 @@ void main() {
       );
     });
 
+    testWidgets('pending: Appearance can be changed while waiting', (
+      tester,
+    ) async {
+      store.seedTokens();
+      api.onMe = () => fakeMe(
+        status: AccountStatus.pendingApproval,
+        scope: SessionScope.statusOnly,
+      );
+      await tester.pumpMusaApp(api, store);
+      expect(find.byType(AppThemeToggle), findsOneWidget);
+
+      await tapLabel(tester, 'Appearance');
+      expect(find.text('Use device setting'), findsOneWidget);
+      await tapLabel(tester, 'Dark');
+      final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      expect(app.themeMode, ThemeMode.dark);
+    });
+
     testWidgets('pending: approved → sign in again', (tester) async {
       store.seedTokens();
       api.onMe = () => fakeMe(
@@ -317,6 +369,58 @@ void main() {
       expect(find.text('Appearance'), findsOneWidget);
       expect(find.text('Contact the school'), findsOneWidget);
       expect(find.text('0.1.0 (1)'), findsOneWidget);
+    });
+
+    testWidgets('a student deletes their account, after being asked', (
+      tester,
+    ) async {
+      await openSettings(tester);
+      await tapLabel(tester, 'Delete account');
+      expect(find.text('Delete your account?'), findsOneWidget);
+      expect(find.textContaining("can't be undone"), findsOneWidget);
+      await tapLabel(tester, 'Cancel');
+      expect(api.deleteCalls, 0);
+
+      // Offline: still signed in, and told so.
+      api.onDeleteAccount = () => throw const NetworkFailure();
+      await tapLabel(tester, 'Delete account');
+      await tapLabel(tester, 'Delete account');
+      expect(find.textContaining("Couldn't delete"), findsOneWidget);
+      expect(store.hasTokens, isTrue);
+
+      api.onDeleteAccount = () {};
+      await tapLabel(tester, 'Delete account');
+      await tapLabel(tester, 'Delete account');
+      expect(api.deleteCalls, 2);
+      expect(store.hasTokens, isFalse);
+      expect(
+        find.text('Your account and personal details have been deleted.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('staff are not offered it: the school closes their account', (
+      tester,
+    ) async {
+      api.onMe = () => fakeMe(roles: const [Role.admin]);
+      await openSettings(tester);
+      expect(find.text('Sign out'), findsOneWidget);
+      expect(find.text('Delete account'), findsNothing);
+    });
+
+    testWidgets('someone waiting for approval can delete theirs too', (
+      tester,
+    ) async {
+      api.onMe = () => fakeMe(
+        status: AccountStatus.pendingApproval,
+        scope: SessionScope.statusOnly,
+      );
+      store.seedTokens();
+      await tester.pumpMusaApp(api, store);
+      await tapLabel(tester, 'Delete account');
+      await tapLabel(tester, 'Delete account');
+      expect(api.deleteCalls, 1);
+      expect(find.text('Sign in'), findsOneWidget);
     });
 
     testWidgets('sign out asks first, then returns to sign-in', (tester) async {

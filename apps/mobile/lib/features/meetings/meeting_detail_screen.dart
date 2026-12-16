@@ -52,6 +52,7 @@ class MeetingDetailScreen extends ConsumerWidget {
         ],
       ),
       body: SafeArea(
+        bottom: false,
         child: AsyncBody(
           value: detail,
           onRetry: () => ref.invalidate(meetingProvider(meetingId)),
@@ -93,9 +94,11 @@ class _DetailsState extends ConsumerState<_Details> {
     final ok = await showConfirmDialog(
       context,
       title: 'Start ${_meeting.title}?',
-      message:
-          'The class goes live. Students with the join code can join from '
-          '15 minutes before the start time.',
+      message: widget.detail.videoEnabled
+          ? 'The class goes live and students with the join code can come '
+                'in. Then tap Enter class to join it yourself.'
+          : 'The class goes live and students with the join code can come '
+                'in.',
       confirmLabel: 'Start class',
     );
     if (ok && mounted) {
@@ -131,6 +134,13 @@ class _DetailsState extends ConsumerState<_Details> {
       () => _api.cancel(_meeting.id, reason: reason.isEmpty ? null : reason),
       'Class cancelled',
     );
+  }
+
+  Future<void> _share() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    await shareClassLink(context, ref, _meeting);
+    if (mounted) setState(() => _busy = false);
   }
 
   Future<void> _rotate() async {
@@ -198,38 +208,35 @@ class _DetailsState extends ConsumerState<_Details> {
     final description = detail.description?.trim() ?? '';
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         AppSpace.pageInset,
         AppSpace.s4,
         AppSpace.pageInset,
-        AppSpace.s8,
+        AppSpace.s8 + context.bottomInset,
       ),
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.s1),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              meeting.groupName,
+              style: type.subheadline.copyWith(color: colors.textSecondary),
+            ),
+            const SizedBox(height: AppSpace.s1),
+            Semantics(
+              header: true,
+              child: Text(meeting.title, style: type.title),
+            ),
+            const SizedBox(height: AppSpace.s2),
+            meetingStatusPill(meeting.status),
+            if (description.isNotEmpty) ...[
+              const SizedBox(height: AppSpace.s3),
               Text(
-                '${meeting.courseName} · ${meeting.groupName}',
-                style: type.subheadline.copyWith(color: colors.textSecondary),
+                description,
+                style: type.body.copyWith(color: colors.textSecondary),
               ),
-              const SizedBox(height: AppSpace.s1),
-              Semantics(
-                header: true,
-                child: Text(meeting.title, style: type.title),
-              ),
-              const SizedBox(height: AppSpace.s2),
-              meetingStatusPill(meeting.status),
-              if (description.isNotEmpty) ...[
-                const SizedBox(height: AppSpace.s3),
-                Text(
-                  description,
-                  style: type.body.copyWith(color: colors.textSecondary),
-                ),
-              ],
             ],
-          ),
+          ],
         ),
         const SizedBox(height: AppSpace.sectionGap),
         GroupedSection(
@@ -253,7 +260,10 @@ class _DetailsState extends ConsumerState<_Details> {
             ListRow(
               title: meeting.host.displayName,
               subtitle: 'Host',
-              leadingIcon: LucideIcons.graduationCap,
+              leading: PersonAvatar(
+                name: meeting.host.displayName,
+                photoUrl: meeting.host.photoUrl,
+              ),
             ),
           ],
         ),
@@ -288,6 +298,17 @@ class _DetailsState extends ConsumerState<_Details> {
             style: type.footnote.copyWith(color: colors.textSecondary),
           ),
         ],
+        if (detail.joinsAsHost &&
+            meeting.status == MeetingStatus.live &&
+            detail.videoEnabled) ...[
+          const SizedBox(height: AppSpace.sectionGap),
+          AppButton(
+            label: 'Enter class',
+            icon: LucideIcons.logIn,
+            expand: true,
+            onPressed: () => context.push(Routes.classRoom(role, meeting.id)),
+          ),
+        ],
         if (detail.canManage) ...[
           if (open) ...[
             const SizedBox(height: AppSpace.sectionGap),
@@ -314,8 +335,26 @@ class _DetailsState extends ConsumerState<_Details> {
               status: detail.joinCode,
               canRevoke: detail.canRevokeJoinCode,
               busy: _busy,
+              onShare: _share,
               onRotate: _rotate,
               onRevoke: _revoke,
+            ),
+          ],
+          if (meeting.status == MeetingStatus.live ||
+              meeting.status == MeetingStatus.ended) ...[
+            const SizedBox(height: AppSpace.sectionGap),
+            GroupedSection(
+              children: [
+                ListRow(
+                  title: 'Attendance',
+                  subtitle: meeting.status == MeetingStatus.live
+                      ? 'Who is in the class, so far'
+                      : 'Who came, and for how long',
+                  leadingIcon: LucideIcons.clipboardCheck,
+                  onTap: () =>
+                      context.push(Routes.classAttendance(role, meeting.id)),
+                ),
+              ],
             ),
           ],
           const SizedBox(height: AppSpace.sectionGap),
@@ -363,6 +402,7 @@ class _JoinCodeSection extends StatelessWidget {
     required this.status,
     required this.canRevoke,
     required this.busy,
+    required this.onShare,
     required this.onRotate,
     required this.onRevoke,
   });
@@ -370,6 +410,7 @@ class _JoinCodeSection extends StatelessWidget {
   final JoinCodeStatus? status;
   final bool canRevoke;
   final bool busy;
+  final VoidCallback onShare;
   final VoidCallback onRotate;
   final VoidCallback onRevoke;
 
@@ -380,8 +421,9 @@ class _JoinCodeSection extends StatelessWidget {
     return GroupedSection(
       header: 'Join code',
       footer:
-          'For security, a code is shown only when it’s made. Make a new one '
-          'to share it again; the old code stops working.',
+          'Only approved students in this group can join with it. Make a new '
+          'code if this one was shared outside the group; the old one stops '
+          'working.',
       children: [
         ListRow(
           title: active ? 'Code active' : 'No working code',
@@ -390,8 +432,14 @@ class _JoinCodeSection extends StatelessWidget {
               : 'Students can’t join until you make a code',
           leadingIcon: active ? LucideIcons.keyRound : LucideIcons.keySquare,
         ),
+        if (active)
+          ListRow(
+            title: 'Share link and code',
+            leadingIcon: LucideIcons.share2,
+            onTap: busy ? null : onShare,
+          ),
         ListRow(
-          title: active ? 'Make a new code and share it' : 'Make a code',
+          title: active ? 'Make a new code' : 'Make a code',
           leadingIcon: LucideIcons.refreshCw,
           onTap: busy ? null : onRotate,
         ),

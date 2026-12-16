@@ -82,6 +82,8 @@
 		<string>Choose a profile photo from your photos.</string>
 		<key>UIBackgroundModes</key>
 		<array>
+			<!-- Live classes: sound keeps going when the phone locks or another app opens. -->
+			<string>audio</string>
 			<string>remote-notification</string>
 		</array>
 	</dict>

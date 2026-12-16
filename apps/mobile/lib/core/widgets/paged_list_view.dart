@@ -5,6 +5,8 @@ import '../network/paged.dart';
 import '../theme/app_theme.dart';
 import '../theme/tokens/app_tokens.dart';
 import 'app_button.dart';
+import 'glass.dart';
+import 'scroll_insets.dart';
 import 'state_views.dart';
 
 /// Loads page [page] (1-based) of a list.
@@ -28,6 +30,10 @@ class PagedListView<T> extends StatefulWidget {
     this.reloadKey,
     this.header,
     this.footer,
+    this.countLabel,
+    this.endIcon,
+    this.endActionLabel,
+    this.onEndAction,
     this.padding = const EdgeInsets.fromLTRB(
       AppSpace.pageInset,
       AppSpace.s4,
@@ -51,6 +57,17 @@ class PagedListView<T> extends StatefulWidget {
 
   /// Below the rows, e.g. an explanation of the list.
   final String? footer;
+
+  /// Once the whole list is loaded, a quiet summary closes it in the space
+  /// that's left ("3 groups", the list's icon, and optionally one action),
+  /// so a short list reads as complete rather than as an unfinished,
+  /// mostly empty page. Shown only when [countLabel] is given.
+  final String Function(int count)? countLabel;
+  final IconData? endIcon;
+
+  /// The list's natural next step ("Add a group"), as a secondary button.
+  final String? endActionLabel;
+  final VoidCallback? onEndAction;
   final EdgeInsetsGeometry padding;
 
   @override
@@ -133,6 +150,11 @@ class _PagedListViewState<T> extends State<PagedListView<T>> {
     }
 
     final count = _items.length;
+    final showEnd =
+        state == null &&
+        !_hasMore &&
+        _error == null &&
+        widget.countLabel != null;
     // The header is always the first sliver, so a search field inside it
     // keeps its text and focus while the rows below reload.
     return RefreshIndicator(
@@ -164,7 +186,8 @@ class _PagedListViewState<T> extends State<PagedListView<T>> {
                 padding.left,
                 0,
                 padding.right,
-                padding.bottom,
+                // Room for the floating tab bar, when there is one.
+                showEnd ? 0 : padding.bottom + context.bottomInset,
               ),
               // Rows, then one trailing slot for "loading more", a retry,
               // or the footer.
@@ -188,6 +211,24 @@ class _PagedListViewState<T> extends State<PagedListView<T>> {
                     child: widget.itemBuilder(context, item),
                   );
                 },
+              ),
+            ),
+          if (showEnd)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  padding.left,
+                  AppSpace.s10,
+                  padding.right,
+                  padding.bottom + context.bottomInset,
+                ),
+                child: _ListEnd(
+                  icon: widget.endIcon,
+                  label: widget.countLabel!(count),
+                  actionLabel: widget.endActionLabel,
+                  onAction: widget.onEndAction,
+                ),
               ),
             ),
         ],
@@ -256,26 +297,83 @@ class GroupedItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    const radius = Radius.circular(AppRadius.lg);
+    // The same shape and fill as every other card (24px, the glass fill;
+    // rows are built one by one, so there's no shared backdrop blur).
+    const radius = Radius.circular(AppRadius.card);
     return ClipRRect(
       borderRadius: BorderRadius.vertical(
         top: first ? radius : Radius.zero,
         bottom: last ? radius : Radius.zero,
       ),
       child: ColoredBox(
-        color: colors.surface,
+        color: colors.cardFill,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (!first)
-              Padding(
-                padding: const EdgeInsets.only(left: AppSpace.s4),
-                child: Divider(color: colors.separator),
+              Divider(
+                color: colors.separator,
+                indent: AppSpace.s4,
+                endIndent: AppSpace.s4,
               ),
             child,
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The close of a fully loaded list: its icon in a glass tile, a count,
+/// and optionally the list's next step. Centred in the space below the
+/// rows, a little above the middle, where the eye lands.
+class _ListEnd extends StatelessWidget {
+  const _ListEnd({
+    required this.label,
+    this.icon,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final String label;
+  final IconData? icon;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Align(
+      alignment: const Alignment(0, -0.35),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Opacity(
+              opacity: 0.85,
+              child: GlassIconTile(
+                icon: icon!,
+                size: AppSize.tileLg,
+                color: colors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: AppSpace.s3),
+          ],
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: context.type.subheadline.copyWith(
+              color: colors.textSecondary,
+              fontWeight: FontWeight.w500,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          if (actionLabel != null && onAction != null) ...[
+            const SizedBox(height: AppSpace.s4),
+            AppButton.secondary(label: actionLabel!, onPressed: onAction),
+          ],
+        ],
       ),
     );
   }

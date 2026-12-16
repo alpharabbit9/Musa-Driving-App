@@ -13,8 +13,8 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens/app_tokens.dart';
 import '../../core/utils/uk_time.dart';
 import '../../core/widgets/widgets.dart';
-import '../courses/data/courses_api.dart';
-import '../courses/data/courses_models.dart';
+import '../groups/data/groups_api.dart';
+import '../groups/data/groups_models.dart';
 import 'data/meetings_api.dart';
 import 'data/meetings_models.dart';
 import 'meeting_widgets.dart';
@@ -25,7 +25,7 @@ import 'meetings_screen.dart';
 final meetingGroupChoicesProvider = FutureProvider.autoDispose
     .family<List<GroupSummary>, Role>((ref, role) async {
       ref.watch(dataVersionProvider);
-      final api = ref.watch(coursesApiProvider);
+      final api = ref.watch(groupsApiProvider);
       if (role != Role.admin) return api.teachingGroups();
       final groups = <GroupSummary>[];
       for (var page = 1; page <= 10; page++) {
@@ -171,6 +171,8 @@ class _FormState extends ConsumerState<_Form> {
     final role = currentRole(ref);
     final picked = await showModalBottomSheet<GroupSummary>(
       context: context,
+      // Above the floating tab bar, not under it.
+      useRootNavigator: true,
       showDragHandle: true,
       isScrollControlled: true,
       builder: (context) => _GroupSheet(role: role, selectedId: _groupId),
@@ -364,143 +366,146 @@ class _FormState extends ConsumerState<_Form> {
 
     return Scaffold(
       appBar: AppBar(title: Text(heading)),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(AppSpace.pageInset),
-          children: [
-            GroupedSection(
-              header: 'Group',
-              footer: _groupError,
-              children: [
-                ListRow(
-                  title:
-                      groupLabel ??
-                      (groupId == null ? 'Choose a group' : 'Loading group'),
-                  leadingIcon: LucideIcons.usersRound,
-                  leadingColor: _groupError == null ? null : colors.danger,
-                  onTap: _editing ? null : _pickGroup,
-                  showChevron: !_editing,
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpace.sectionGap),
-            AppTextField(
-              label: 'Title',
-              controller: _title,
-              hint: 'For example: Road signs and markings',
-              error: _titleError,
-              maxLength: _titleMax,
-              autofocus: !_editing,
-              textInputAction: TextInputAction.next,
-              onChanged: (_) {
-                if (_titleError != null) setState(() => _titleError = null);
-              },
-            ),
-            const SizedBox(height: AppSpace.s5),
-            AppTextField(
-              label: 'Description (optional)',
-              controller: _description,
-              helper: 'Shown to students in the group.',
-              maxLength: _descriptionMax,
-              keyboardType: TextInputType.multiline,
-              textInputAction: TextInputAction.newline,
-            ),
-            const SizedBox(height: AppSpace.sectionGap),
-            GroupedSection(
-              header: 'When',
-              footer:
-                  _whenError ??
-                  (scheduling && !_live
-                      ? 'UK time (${UkTime.zoneAbbreviation(_start)}). Ends at '
-                            '${DateFormat('HH:mm').format(end)}.'
-                      : _live
-                      ? 'The class is live, so only its length can change.'
-                      : 'Starts as soon as you tap Start class.'),
-              children: [
-                if (scheduling) ...[
-                  ListRow(
-                    title: 'Date',
-                    value: DateFormat(
-                      'EEE d MMM yyyy',
-                      UkTime.locale,
-                    ).format(_date),
-                    leadingIcon: LucideIcons.calendarDays,
-                    leadingColor: _whenError == null ? null : colors.danger,
-                    showChevron: !_live,
-                    onTap: _live ? null : _pickDate,
-                  ),
-                  ListRow(
-                    title: 'Start time',
-                    value:
-                        '${_time.hour.toString().padLeft(2, '0')}:'
-                        '${_time.minute.toString().padLeft(2, '0')}',
-                    leadingIcon: LucideIcons.clock,
-                    leadingColor: _whenError == null ? null : colors.danger,
-                    showChevron: !_live,
-                    onTap: _live ? null : _pickTime,
-                  ),
-                ],
-              ],
-            ),
-            const SizedBox(height: AppSpace.s3),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpace.s1),
-              child: Text('Length', style: type.subheadline),
-            ),
-            const SizedBox(height: AppSpace.s1),
-            FilterChips<int>(
-              label: 'Length',
-              selected: _duration,
-              onSelected: (minutes) => setState(() => _duration = minutes),
-              options: [
-                for (final minutes in durations)
-                  FilterOption(minutes, durationLabel(minutes)),
-              ],
-            ),
-            const SizedBox(height: AppSpace.sectionGap),
-            GroupedSection(
-              header: 'Students can',
-              footer: 'Applies when video classes arrive.',
-              children: [
-                AppSwitchRow(
-                  title: 'Use their microphone',
-                  leadingIcon: LucideIcons.mic,
-                  value: _mic,
-                  onChanged: (value) => setState(() => _mic = value),
-                ),
-                AppSwitchRow(
-                  title: 'Turn on their camera',
-                  leadingIcon: LucideIcons.video,
-                  value: _camera,
-                  onChanged: (value) => setState(() => _camera = value),
-                ),
-                AppSwitchRow(
-                  title: 'Share their screen',
-                  leadingIcon: LucideIcons.monitorUp,
-                  value: _screen,
-                  onChanged: (value) => setState(() => _screen = value),
-                ),
-              ],
-            ),
-            if (_formError != null) ...[
-              const SizedBox(height: AppSpace.s5),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  _formError!,
-                  style: type.callout.copyWith(color: colors.dangerText),
-                ),
+      body: FormLayout(
+        action: AppButton(
+          label: saveLabel,
+          expand: true,
+          loading: _saving,
+          onPressed: _save,
+        ),
+        children: [
+          GroupedSection(
+            header: 'Group',
+            footer: _groupError,
+            children: [
+              ListRow(
+                title:
+                    groupLabel ??
+                    (groupId == null ? 'Choose a group' : 'Loading group'),
+                leadingIcon: LucideIcons.usersRound,
+                leadingColor: _groupError == null ? null : colors.danger,
+                onTap: _editing ? null : _pickGroup,
+                showChevron: !_editing,
               ),
             ],
-            const SizedBox(height: AppSpace.s6),
-            AppButton(
-              label: saveLabel,
-              expand: true,
-              loading: _saving,
-              onPressed: _save,
+          ),
+          const SizedBox(height: AppSpace.sectionGap),
+          AppTextField(
+            label: 'Title',
+            controller: _title,
+            hint: 'For example: Road signs and markings',
+            error: _titleError,
+            maxLength: _titleMax,
+            autofocus: !_editing,
+            textInputAction: TextInputAction.next,
+            onChanged: (_) {
+              if (_titleError != null) setState(() => _titleError = null);
+            },
+          ),
+          const SizedBox(height: AppSpace.s5),
+          AppTextField(
+            label: 'Description (optional)',
+            controller: _description,
+            helper: 'Shown to students in the group.',
+            maxLength: _descriptionMax,
+            keyboardType: TextInputType.multiline,
+            textInputAction: TextInputAction.newline,
+            // Room for a sentence or two, growing as they type.
+            minLines: 3,
+            maxLines: 6,
+          ),
+          const SizedBox(height: AppSpace.sectionGap),
+          GroupedSection(
+            header: 'When',
+            footer:
+                _whenError ??
+                (scheduling && !_live
+                    ? 'UK time (${UkTime.zoneAbbreviation(_start)}). Ends at '
+                          '${DateFormat('HH:mm').format(end)}.'
+                    : _live
+                    ? 'The class is live, so only its length can change.'
+                    : 'Starts as soon as you tap Start class.'),
+            children: [
+              if (scheduling) ...[
+                ListRow(
+                  title: 'Date',
+                  value: DateFormat(
+                    'EEE d MMM yyyy',
+                    UkTime.locale,
+                  ).format(_date),
+                  leadingIcon: LucideIcons.calendarDays,
+                  leadingColor: _whenError == null ? null : colors.danger,
+                  showChevron: !_live,
+                  onTap: _live ? null : _pickDate,
+                ),
+                ListRow(
+                  title: 'Start time',
+                  value:
+                      '${_time.hour.toString().padLeft(2, '0')}:'
+                      '${_time.minute.toString().padLeft(2, '0')}',
+                  leadingIcon: LucideIcons.clock,
+                  leadingColor: _whenError == null ? null : colors.danger,
+                  showChevron: !_live,
+                  onTap: _live ? null : _pickTime,
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: AppSpace.s5),
+          // Captioned like a field label (AppTextField).
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.s4),
+            child: Text(
+              'Length',
+              style: type.subheadline.copyWith(fontWeight: FontWeight.w500),
+            ),
+          ),
+          const SizedBox(height: AppSpace.s2),
+          FilterChips<int>(
+            label: 'Length',
+            selected: _duration,
+            onSelected: (minutes) => setState(() => _duration = minutes),
+            options: [
+              for (final minutes in durations)
+                FilterOption(minutes, durationLabel(minutes)),
+            ],
+          ),
+          const SizedBox(height: AppSpace.sectionGap),
+          GroupedSection(
+            header: 'Students can',
+            footer: 'Applies when video classes arrive.',
+            children: [
+              AppSwitchRow(
+                title: 'Use their microphone',
+                leadingIcon: LucideIcons.mic,
+                value: _mic,
+                onChanged: (value) => setState(() => _mic = value),
+              ),
+              AppSwitchRow(
+                title: 'Turn on their camera',
+                leadingIcon: LucideIcons.video,
+                value: _camera,
+                onChanged: (value) => setState(() => _camera = value),
+              ),
+              AppSwitchRow(
+                title: 'Share their screen',
+                leadingIcon: LucideIcons.monitorUp,
+                value: _screen,
+                onChanged: (value) => setState(() => _screen = value),
+              ),
+            ],
+          ),
+          if (_formError != null) ...[
+            const SizedBox(height: AppSpace.s5),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                _formError!,
+                style: type.callout.copyWith(color: colors.dangerText),
+              ),
             ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -547,7 +552,7 @@ class _GroupSheet extends ConsumerWidget {
                     ListRow(
                       key: ValueKey('pick-${group.id}'),
                       title: group.name,
-                      subtitle: group.course.name,
+                      subtitle: group.studentsLabel,
                       leadingIcon: LucideIcons.usersRound,
                       selected: group.id == selectedId,
                       trailing: group.id == selectedId

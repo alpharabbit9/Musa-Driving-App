@@ -62,6 +62,15 @@ class AuthApi {
     }
   }
 
+  /// Deletes the signed-in account and its personal data for good.
+  Future<void> deleteAccount() async {
+    try {
+      await _authed.delete<void>('$_base/auth/me');
+    } catch (error) {
+      throw mapDioException(error);
+    }
+  }
+
   Future<RegistrationStatus> registrationStatus() async =>
       RegistrationStatus.fromJson(
         await _call(

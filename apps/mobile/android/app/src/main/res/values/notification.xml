@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The class notification card (ClassNotifications.kt). Obsidian Glass in both phone themes: its
+  text sits on the road artwork, which is dark.
+-->
+<resources>
+    <color name="notification_accent">#1C1C1E</color>
+    <color name="notification_card_top">#26262A</color>
+    <color name="notification_card_bottom">#0E0E10</color>
+    <color name="notification_rim">#33FFFFFF</color>
+    <color name="notification_text">#FFFFFF</color>
+    <color name="notification_text_secondary">#D1D1D6</color>
+    <color name="notification_pill">#B30E0E10</color>
+    <color name="notification_live">#30D158</color>
+    <color name="notification_button">#FFFFFF</color>
+    <color name="notification_button_text">#000000</color>
+</resources>

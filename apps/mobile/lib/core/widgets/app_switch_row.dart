@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'grouped_list.dart';
+import '../theme/haptics.dart';
 
 /// A settings row with a switch (Design.md §7.5). The whole row toggles, so
 /// the touch target is the row, not just the small switch. Screen readers
@@ -23,6 +24,11 @@ class AppSwitchRow extends StatelessWidget {
   /// `null` disables the row.
   final ValueChanged<bool>? onChanged;
 
+  void _flip(bool next) {
+    AppHaptics.toggle();
+    onChanged!(next);
+  }
+
   @override
   Widget build(BuildContext context) {
     final enabled = onChanged != null;
@@ -36,9 +42,9 @@ class AppSwitchRow extends StatelessWidget {
           subtitle: subtitle,
           leadingIcon: leadingIcon,
           showChevron: false,
-          onTap: enabled ? () => onChanged!(!value) : null,
+          onTap: enabled ? () => _flip(!value) : null,
           trailing: ExcludeSemantics(
-            child: Switch(value: value, onChanged: onChanged),
+            child: Switch(value: value, onChanged: enabled ? _flip : null),
           ),
         ),
       ),

@@ -12,6 +12,7 @@ import '../auth/phone_number.dart';
 import 'admin_labels.dart';
 import 'data/admin_api.dart';
 import 'data/admin_models.dart';
+import '../../core/utils/plural.dart';
 
 /// User Management (A2): everyone on the platform, A to Z, with search by
 /// name or phone digits and filters by role and account status.
@@ -46,6 +47,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
         ],
       ),
       body: SafeArea(
+        bottom: false,
         child: PagedListView<AdminUser>(
           reloadKey: (_search, _role, _status, version),
           fetch: (page) => api.users(
@@ -55,6 +57,10 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
             page: page,
           ),
           itemKey: (user) => user.id,
+          countLabel: (count) => countOf(count, 'person', 'people'),
+          endIcon: LucideIcons.usersRound,
+          endActionLabel: 'Add a person',
+          onEndAction: () => context.push(Routes.adminUserNew),
           header: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -98,6 +104,10 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                 : 'Add instructors and admins, or approve new students.',
           ),
           itemBuilder: (context, user) => ListRow(
+            leading: PersonAvatar(
+              name: user.displayName,
+              photoUrl: user.photoUrl,
+            ),
             title: user.displayName,
             subtitle: user.isErased
                 ? 'Personal data erased'

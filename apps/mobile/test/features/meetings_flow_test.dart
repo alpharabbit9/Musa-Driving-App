@@ -3,14 +3,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:musa_theory/core/auth/auth_models.dart';
 import 'package:musa_theory/core/utils/uk_time.dart';
 import 'package:musa_theory/features/admin/data/admin_api.dart';
-import 'package:musa_theory/features/courses/data/courses_api.dart';
+import 'package:musa_theory/features/groups/data/groups_api.dart';
 import 'package:musa_theory/features/meetings/data/meetings_api.dart';
 import 'package:musa_theory/features/meetings/data/meetings_models.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../helpers/fake_admin.dart';
 import '../helpers/fake_auth.dart';
-import '../helpers/fake_courses.dart';
+import '../helpers/fake_groups.dart';
 import '../helpers/fake_meetings.dart';
 
 /// Classes, scheduling and join codes (plan.md Phase 6) in the real app,
@@ -20,7 +20,7 @@ void main() {
 
   late FakeAuthApi auth;
   late FakeSecureStore store;
-  late FakeCoursesApi courses;
+  late FakeGroupsApi groups;
   late FakeMeetingsApi meetings;
   late List<String> shared;
 
@@ -34,13 +34,11 @@ void main() {
   setUp(() {
     signInAs(Role.student);
     store = FakeSecureStore()..seedTokens();
-    courses = FakeCoursesApi();
-    final course = courses.addCourse('Car theory test', id: 'c-1');
-    courses
-      ..addGroup(course, 'Tuesday evenings', id: 'g-1')
+    groups = FakeGroupsApi();
+    groups
+      ..addGroup('Tuesday evenings', id: 'g-1')
       ..ownGroupIds = ['g-1'];
-    meetings = FakeMeetingsApi()
-      ..groups['g-1'] = (name: 'Tuesday evenings', course: 'Car theory test');
+    meetings = FakeMeetingsApi()..groups['g-1'] = 'Tuesday evenings';
     shared = [];
   });
 
@@ -54,7 +52,7 @@ void main() {
       meetings: meetings,
       overrides: [
         adminApiProvider.overrideWithValue(FakeAdminApi()),
-        coursesApiProvider.overrideWithValue(courses),
+        groupsApiProvider.overrideWithValue(groups),
         shareTextProvider.overrideWithValue((text, {subject}) async {
           shared.add(text);
         }),
@@ -62,7 +60,7 @@ void main() {
     );
   }
 
-  testWidgets('an instructor schedules a class, gets the join code once and '
+  testWidgets('an instructor schedules a class, gets the join code and '
       'shares it (Phase 6 exit criterion)', (tester) async {
     signInAs(Role.instructor, name: 'Ben Ward');
     meetings.viewer = (canManage: true, canRevoke: false, joinsAsHost: true);
@@ -94,12 +92,12 @@ void main() {
     );
     expect(meetings.calls.single, endsWith(':90'));
 
-    // The code is shown once, with Share and Copy.
+    // The code and its link, with Share and Copy.
     expect(find.text('Class scheduled'), findsOneWidget);
     final code = meetings.issued.single;
     expect(find.text(code), findsOneWidget);
-    await tapLabel(tester, 'Share code');
-    expect(shared.single, contains(code));
+    await tapLabel(tester, 'Share link and code');
+    expect(shared.single, contains('/join/$code'));
     expect(shared.single, contains('Road signs'));
     expect(shared.single, contains('UK time'));
     await tapLabel(tester, 'Done');
@@ -132,6 +130,26 @@ void main() {
     await tapLabel(tester, 'Done');
     expect(find.text('Live'), findsWidgets);
     expect(find.text('End class'), findsOneWidget);
+    // Video is off on this server: no way into a room.
+    expect(find.text('Enter class'), findsNothing);
+  });
+
+  testWidgets('a host enters a live class from its page when video is on', (
+    tester,
+  ) async {
+    signInAs(Role.instructor, name: 'Ben Ward');
+    meetings
+      ..viewer = (canManage: true, canRevoke: false, joinsAsHost: true)
+      ..videoEnabled = true
+      ..add(id: 'm-1', title: 'Road signs', startsAt: summerEvening);
+    await pump(tester);
+    await tapLabel(tester, 'Road signs');
+    // Scheduled: start it first.
+    expect(find.text('Enter class'), findsNothing);
+    await tapLabel(tester, 'Start class');
+    expect(find.textContaining('Then tap Enter class'), findsOneWidget);
+    await tapLabel(tester, 'Start class');
+    expect(find.text('Enter class'), findsOneWidget);
   });
 
   testWidgets('a student sees the class at its UK time, BST in summer', (
@@ -216,7 +234,56 @@ void main() {
     expect(find.text('Code accepted'), findsOneWidget);
     // Video is off: no "Enter class", and the app says why.
     expect(find.text('Enter class'), findsNothing);
-    expect(find.textContaining('coming in a later update'), findsOneWidget);
+    expect(find.textContaining('aren’t switched on yet'), findsOneWidget);
+  });
+
+  testWidgets('with video on, an accepted code leads into the class room, '
+      'which waits for the host to start', (tester) async {
+    meetings
+      ..videoEnabled = true
+      ..add(id: 'm-1', title: 'Road signs', startsAt: summerEvening);
+    await pump(tester);
+    await tapLabel(tester, 'Road signs');
+    await tapLabel(tester, 'Enter join code');
+    await enterField(tester, 'Join code', 'GOODCODE');
+    await tapLabel(tester, 'Check code');
+    expect(find.text('Code accepted'), findsOneWidget);
+    expect(find.textContaining('hasn’t started yet'), findsOneWidget);
+
+    await tapLabel(tester, 'Enter class');
+    // The pre-join check: students start with the microphone off, and
+    // this class (like the fake's) doesn't let students use the camera.
+    expect(find.text('Ready to join?'), findsOneWidget);
+    expect(find.text('Before you go in'), findsOneWidget);
+    expect(find.text('Off when you go in'), findsOneWidget);
+    expect(find.text('Turned off for students in this class'), findsOneWidget);
+    expect(
+      find.text('Your instructor sees when you join and leave.'),
+      findsOneWidget,
+    );
+
+    // Not live yet: the room asks again with the same code and waits.
+    await tapLabel(tester, 'Enter class');
+    expect(meetings.calls.last, 'join:m-1:GOOD-CODE');
+    expect(find.text('Waiting for the class to start'), findsOneWidget);
+
+    // While waiting it reads the class every 15–20 s, not the join
+    // endpoint, whose limits are sized for joining...
+    int joins() => meetings.calls.where((c) => c.startsWith('join:')).length;
+    final before = joins();
+    await tester.pump(const Duration(seconds: 21));
+    expect(joins(), before);
+    expect(find.text('Waiting for the class to start'), findsOneWidget);
+
+    // ...and asks to join once the host has started it.
+    await meetings.start('m-1');
+    await tester.pump(const Duration(seconds: 21));
+    expect(joins(), before + 1);
+    expect(meetings.calls.last, 'join:m-1:GOOD-CODE');
+
+    await tapLabel(tester, 'Stop waiting');
+    expect(find.text('Waiting for the class to start'), findsNothing);
+    expect(find.text('Enter class'), findsOneWidget);
   });
 
   testWidgets('an admin makes a new join code, then revokes it', (
@@ -230,12 +297,12 @@ void main() {
     await tapLabel(tester, 'Road signs');
 
     expect(find.text('Code active'), findsOneWidget);
-    await tapLabel(tester, 'Make a new code and share it');
+    await tapLabel(tester, 'Make a new code');
     expect(find.text('Make a new join code?'), findsOneWidget);
     await tapLabel(tester, 'Make new code');
     expect(meetings.calls, ['rotate:m-1']);
     expect(find.text('New join code'), findsOneWidget);
-    await tapLabel(tester, 'Share code');
+    await tapLabel(tester, 'Share link and code');
     expect(shared.single, contains(meetings.issued.single));
     await tapLabel(tester, 'Done');
 

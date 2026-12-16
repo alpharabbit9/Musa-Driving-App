@@ -11,6 +11,7 @@ import 'package:musa_theory/core/auth/auth_models.dart';
 import 'package:musa_theory/core/auth/device_details.dart';
 import 'package:musa_theory/core/network/api_client.dart';
 import 'package:musa_theory/core/network/app_failure.dart';
+import 'package:musa_theory/core/router/splash_continued.dart';
 import 'package:musa_theory/core/storage/secure_storage.dart';
 import 'package:musa_theory/core/theme/theme_controller.dart';
 import 'package:musa_theory/features/meetings/data/meetings_api.dart';
@@ -113,6 +114,8 @@ class FakeAuthApi implements AuthApi {
   final submittedNames = <String>[];
   final updatedNames = <String>[];
   int logoutCalls = 0;
+  int deleteCalls = 0;
+  FutureOr<void> Function() onDeleteAccount = () {};
   int meCalls = 0;
 
   @override
@@ -141,6 +144,12 @@ class FakeAuthApi implements AuthApi {
   Future<void> logout() async {
     logoutCalls++;
     await onLogout();
+  }
+
+  @override
+  Future<void> deleteAccount() async {
+    deleteCalls++;
+    await onDeleteAccount();
   }
 
   @override
@@ -221,14 +230,20 @@ extension PumpRealApp on WidgetTester {
     List<Override> overrides = const [],
     FakeMeetingsApi? meetings,
     FakeNotificationsApi? notifications,
+    Map<String, Object> preferences = const {},
+    // Most tests start past the splash's Continue button.
+    bool splashContinued = true,
   }) async {
-    final preferences = await testPreferences();
+    final saved = await testPreferences(preferences);
     await pumpWidget(
       ProviderScope(
         overrides: [
           appConfigProvider.overrideWithValue(testConfig),
-          sharedPreferencesProvider.overrideWithValue(preferences),
+          sharedPreferencesProvider.overrideWithValue(saved),
           ...authOverrides(api, store),
+          splashContinuedProvider.overrideWith(
+            () => SplashContinued(splashContinued),
+          ),
           meetingsApiProvider.overrideWithValue(meetings ?? FakeMeetingsApi()),
           notificationsApiProvider.overrideWithValue(
             notifications ?? FakeNotificationsApi(),

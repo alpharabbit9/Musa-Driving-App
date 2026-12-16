@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:musa_theory/app.dart';
 import 'package:musa_theory/core/auth/auth_models.dart';
+import 'package:musa_theory/core/push/drawn_notifications.dart';
+import 'package:musa_theory/core/push/push_banner.dart';
 import 'package:musa_theory/core/push/push_coordinator.dart';
+import 'package:musa_theory/core/push/phone_settings.dart';
 import 'package:musa_theory/core/push/push_messaging.dart';
 import 'package:musa_theory/core/router/app_router.dart';
 import 'package:musa_theory/core/router/routes.dart';
@@ -11,13 +15,13 @@ import 'package:musa_theory/core/utils/uk_time.dart';
 import 'package:musa_theory/features/admin/data/admin_api.dart';
 import 'package:musa_theory/features/admin/data/admin_notifications_api.dart';
 import 'package:musa_theory/features/admin/platform_settings_screen.dart';
-import 'package:musa_theory/features/courses/data/courses_api.dart';
+import 'package:musa_theory/features/groups/data/groups_api.dart';
 import 'package:musa_theory/features/notifications/data/notifications_api.dart';
 import 'package:musa_theory/features/notifications/notifications_screen.dart';
 
 import '../helpers/fake_admin.dart';
 import '../helpers/fake_auth.dart';
-import '../helpers/fake_courses.dart';
+import '../helpers/fake_groups.dart';
 import '../helpers/fake_meetings.dart';
 import '../helpers/fake_notifications.dart';
 
@@ -28,11 +32,12 @@ void main() {
 
   late FakeAuthApi auth;
   late FakeSecureStore store;
-  late FakeCoursesApi courses;
+  late FakeGroupsApi groups;
   late FakeMeetingsApi meetings;
   late FakeNotificationsApi notifications;
   late FakeAdminNotificationsApi adminNotifications;
   late FakePushMessaging push;
+  late FakePhoneSettings phoneSettings;
 
   final summerEvening = DateTime.utc(2027, 6, 15, 17, 30);
 
@@ -43,12 +48,13 @@ void main() {
   setUp(() {
     signInAs(Role.student);
     store = FakeSecureStore()..seedTokens();
-    courses = FakeCoursesApi();
+    groups = FakeGroupsApi();
     meetings = FakeMeetingsApi()
       ..add(id: 'm-1', title: 'Road signs', startsAt: summerEvening);
     notifications = FakeNotificationsApi();
     adminNotifications = FakeAdminNotificationsApi();
     push = FakePushMessaging();
+    phoneSettings = FakePhoneSettings();
   });
 
   Future<void> pump(WidgetTester tester) async {
@@ -62,9 +68,10 @@ void main() {
       notifications: notifications,
       overrides: [
         adminApiProvider.overrideWithValue(FakeAdminApi()),
-        coursesApiProvider.overrideWithValue(courses),
+        groupsApiProvider.overrideWithValue(groups),
         adminNotificationsApiProvider.overrideWithValue(adminNotifications),
         pushMessagingProvider.overrideWithValue(push),
+        phoneSettingsProvider.overrideWithValue(phoneSettings),
       ],
     );
   }
@@ -114,9 +121,10 @@ void main() {
     await pump(tester);
     await go(tester, Routes.notifications(Role.student));
 
-    await tapLabel(tester, 'Mark all read');
+    await tester.tap(find.byTooltip('Mark all read'));
+    await tester.pumpSteps();
     expect(notifications.calls, contains('read all'));
-    expect(find.text('Mark all read'), findsNothing);
+    expect(find.byTooltip('Mark all read'), findsNothing);
     expect(find.bySemanticsLabel(RegExp(r'^Unread\.')), findsNothing);
 
     await tapLabel(tester, 'Unread');
@@ -147,7 +155,7 @@ void main() {
     await go(tester, Routes.notificationSettings);
     expect(find.text('Off'), findsOneWidget);
     expect(
-      find.textContaining('turn them on in your phone’s Settings'),
+      find.textContaining('Turn them on in your phone’s Settings'),
       findsOneWidget,
     );
   });
@@ -174,10 +182,115 @@ void main() {
     // The badge refreshed.
     expect(find.bySemanticsLabel('Notifications, 1 unread'), findsOneWidget);
 
-    await tester.tap(find.text('View'));
+    await tester.tap(find.textContaining('Class time changed: Road signs'));
     await tester.pumpSteps();
     expect(notifications.calls, contains('read n-9'));
     expect(find.text('Tuesday 15 June 2027'), findsOneWidget);
+  });
+
+  group('“Live now” banner', () {
+    final started = PushMessage.fromData(const {
+      'type': 'meeting.started',
+      'title': 'Class started: Road signs',
+      'body': 'Tuesday evenings has a class now, until 19:30 (UK time).',
+      'meetingId': 'm-1',
+      'notificationId': 'n-9',
+      'meetingTitle': 'Road signs',
+      'groupName': 'Tuesday evenings',
+      'startsAt': '2026-12-15T18:30:00.000Z',
+      'endsAt': '2026-12-15T19:30:00.000Z',
+    });
+    final banner = find.byType(LiveClassBanner);
+    Finder inBanner(String text) =>
+        find.descendant(of: banner, matching: find.text(text));
+
+    Future<void> receive(WidgetTester tester) async {
+      await pump(tester);
+      push.foreground.add(started);
+      await tester.pumpSteps();
+      expect(banner, findsOneWidget);
+    }
+
+    testWidgets('says which class, and Join goes to the code', (tester) async {
+      await receive(tester);
+      expect(inBanner('Live now'), findsOneWidget);
+      expect(inBanner('Road signs'), findsOneWidget);
+      expect(inBanner('Tuesday evenings · until 19:30'), findsOneWidget);
+
+      await tester.tap(find.text('Join class'));
+      await tester.pumpSteps(12);
+      expect(banner, findsNothing);
+      expect(notifications.calls, contains('read n-9'));
+      expect(
+        container(tester).read(appRouterProvider).state.uri.path,
+        Routes.classJoin(Role.student, 'm-1'),
+      );
+
+      // On the join screen already: nothing pops up over the code.
+      push.foreground.add(started);
+      await tester.pumpSteps();
+      expect(banner, findsNothing);
+    });
+
+    testWidgets('leaves with the close button, a swipe up, or by itself', (
+      tester,
+    ) async {
+      await receive(tester);
+      await tester.tap(find.bySemanticsLabel('Close'));
+      await tester.pumpSteps(12);
+      expect(banner, findsNothing);
+
+      push.foreground.add(started);
+      await tester.pumpSteps(12);
+      await tester.drag(banner, const Offset(0, -80));
+      await tester.pumpSteps(12);
+      expect(banner, findsNothing);
+
+      push.foreground.add(started);
+      await tester.pumpSteps(12);
+      expect(banner, findsOneWidget);
+      await tester.pump(const Duration(seconds: 13));
+      await tester.pumpSteps(12);
+      expect(banner, findsNothing);
+    });
+  });
+
+  test('only an id can become part of a route', () {
+    final message = PushMessage.fromData(const {
+      'type': 'meeting.started',
+      'meetingId': '../../admin',
+    });
+    expect(message.meetingId, isNull);
+    expect(message.isLiveClass, isFalse);
+  });
+
+  test('“Join class” on the phone’s notification: students enter the code, '
+      'hosts start from the class', () {
+    final join = PushMessage.fromData(const {
+      'type': 'meeting.started',
+      'meetingId': 'm-1',
+      'join': 'true',
+    });
+    expect(pushTarget(join, Role.student), '/student/classes/m-1/join');
+    expect(pushTarget(join, Role.instructor), '/instructor/classes/m-1');
+  });
+
+  test('reads the notification Android drew, once', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel('musa/push');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    String? waiting = '{"type":"announcement","title":"Office closed"}';
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      final said = waiting;
+      waiting = null;
+      return said;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    final drawn = DrawnNotifications();
+    expect((await drawn.takeOpened())?.title, 'Office closed');
+    expect(await drawn.takeOpened(), isNull);
   });
 
   testWidgets('tapping a push (cancellation) opens the class', (tester) async {
@@ -238,6 +351,38 @@ void main() {
     await tapLabel(tester, 'Allow notifications');
     expect(find.text('On'), findsOneWidget);
     expect(notifications.registeredTokens, [('fcm-token-1', 'ANDROID')]);
+  });
+
+  testWidgets('Settings → Notifications: turned off → opens the phone’s '
+      'settings, and coming back shows them on', (tester) async {
+    push.current = PushPermission.denied;
+    await pump(tester);
+    await go(tester, Routes.notificationSettings);
+    expect(find.text('Off'), findsOneWidget);
+    expect(find.textContaining('come back here'), findsOneWidget);
+
+    await tapLabel(tester, 'Open phone settings');
+    expect(phoneSettings.opened, 1);
+
+    // The person turns notifications on in Settings and comes back.
+    push.current = PushPermission.granted;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpSteps();
+    expect(find.text('On'), findsOneWidget);
+    expect(find.text('Open phone settings'), findsNothing);
+    expect(notifications.registeredTokens, [('fcm-token-1', 'ANDROID')]);
+  });
+
+  testWidgets('Settings → Notifications: if Settings can’t open, says where '
+      'to go', (tester) async {
+    push.current = PushPermission.denied;
+    phoneSettings.opens = false;
+    await pump(tester);
+    await go(tester, Routes.notificationSettings);
+
+    await tapLabel(tester, 'Open phone settings');
+    expect(find.textContaining('then Apps, then Musa Theory'), findsOneWidget);
   });
 
   group('admin', () {
@@ -382,4 +527,18 @@ void main() {
       expect(reminderLabel(2880), '2 days');
     });
   });
+}
+
+class FakePhoneSettings implements PhoneSettings {
+  int opened = 0;
+  bool opens = true;
+
+  @override
+  Future<bool> openNotificationSettings() async {
+    opened++;
+    return opens;
+  }
+
+  @override
+  Future<bool> openAppSettings() async => opens;
 }

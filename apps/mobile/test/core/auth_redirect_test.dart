@@ -13,11 +13,13 @@ void main() {
     String location, {
     bool devTools = false,
     bool hasChallenge = false,
+    bool splashContinued = true,
   }) => authRedirect(
     auth: auth,
     location: location,
     devTools: devTools,
     hasChallenge: hasChallenge,
+    splashContinued: splashContinued,
   );
 
   final student = SignedIn(fakeMe());
@@ -44,6 +46,26 @@ void main() {
       go(const AuthRestoreFailed(NetworkFailure()), Routes.signIn),
       Routes.splash,
     );
+  });
+
+  test('the splash stays until Continue, whatever the session', () {
+    for (final auth in [
+      const AuthRestoring(),
+      const SignedOut(),
+      student,
+      admin,
+      const AccessBlocked(BlockKind.signedInElsewhere),
+    ]) {
+      expect(go(auth, Routes.splash, splashContinued: false), isNull);
+      expect(
+        go(auth, Routes.studentHome, splashContinued: false),
+        Routes.splash,
+      );
+      expect(go(auth, Routes.privacy, splashContinued: false), Routes.splash);
+    }
+    // After Continue the session decides.
+    expect(go(student, Routes.splash), Routes.studentHome);
+    expect(go(const SignedOut(), Routes.splash), Routes.signIn);
   });
 
   test('signed out → sign-in; the code screen only with a code sent', () {
@@ -93,10 +115,10 @@ void main() {
     expect(go(student, Routes.adminUser('u-1')), Routes.studentHome);
     expect(go(instructor, Routes.adminSessions), Routes.instructorHome);
     expect(go(instructor, Routes.adminRegistrations), Routes.instructorHome);
-    // Phase 5: course management is admin-only; each role opens a group
+    // Phase 5: group management is admin-only; each role opens a group
     // from its own Home, never through another role's path.
     expect(go(instructor, Routes.adminGroup('g-1')), Routes.instructorHome);
-    expect(go(student, Routes.adminCourses), Routes.studentHome);
+    expect(go(student, Routes.adminGroups), Routes.studentHome);
     expect(go(student, Routes.instructorGroup('g-1')), Routes.studentHome);
     expect(go(instructor, Routes.studentGroup('g-1')), Routes.instructorHome);
     // Phase 6: classes live under each role's own path.
@@ -120,6 +142,14 @@ void main() {
     expect(go(instructor, Routes.classEdit(Role.instructor, 'm-1')), isNull);
     expect(go(admin, Routes.adminClasses), isNull);
     expect(go(admin, Routes.classDetail(Role.admin, 'm-1')), isNull);
+    // Phase 10: the video room, also under the role's own path.
+    expect(go(student, Routes.classRoom(Role.student, 'm-1')), isNull);
+    expect(go(instructor, Routes.classRoom(Role.instructor, 'm-1')), isNull);
+    expect(go(admin, Routes.classRoom(Role.admin, 'm-1')), isNull);
+    expect(
+      go(student, Routes.classRoom(Role.instructor, 'm-1')),
+      Routes.studentHome,
+    );
   });
 
   test('students and instructors open their groups from Home', () {
@@ -135,11 +165,8 @@ void main() {
       Routes.adminUserEdit('u-1'),
       Routes.adminSessions,
       Routes.adminActivity,
-      Routes.adminCourses,
-      Routes.adminCourseNew,
-      Routes.adminCourse('c-1'),
-      Routes.adminCourseEdit('c-1'),
-      Routes.adminGroupNew('c-1'),
+      Routes.adminGroups,
+      Routes.adminGroupNew,
       Routes.adminGroup('g-1'),
       Routes.adminGroupEdit('g-1'),
       Routes.adminInstructors,

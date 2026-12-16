@@ -14,6 +14,7 @@ import 'admin_actions.dart';
 import 'admin_labels.dart';
 import 'data/admin_api.dart';
 import 'data/admin_models.dart';
+import '../../core/utils/plural.dart';
 
 /// Device & Session Management (A8). Platform-wide by default, or one
 /// person's history when [userId] is set. This is how admins help someone
@@ -38,6 +39,8 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
     final mine = auth is SignedIn && auth.me.userId == session.userId;
     final revoke = await showModalBottomSheet<bool>(
       context: context,
+      // Above the floating tab bar, not under it.
+      useRootNavigator: true,
       showDragHandle: true,
       isScrollControlled: true,
       builder: (context) => _SessionSheet(session: session, mine: mine),
@@ -73,12 +76,15 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
         title: Text(_forPerson ? 'Session history' : 'Devices and sessions'),
       ),
       body: SafeArea(
+        bottom: false,
         child: PagedListView<AdminSession>(
           reloadKey: (_filter, version),
           fetch: (page) => userId != null
               ? api.userSessions(userId, page: page)
               : api.sessions(filter: _filter, page: page),
           itemKey: (session) => session.id,
+          countLabel: (count) => countOf(count, 'device'),
+          endIcon: LucideIcons.smartphone,
           header: _forPerson
               ? Text(widget.userName ?? '', style: context.type.headline)
               : Column(

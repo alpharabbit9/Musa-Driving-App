@@ -41,13 +41,8 @@ abstract final class Routes {
     path: adminActivity,
     queryParameters: {'targetId': targetId, 'name': name},
   ).toString();
-  static const adminCourses = '/admin/courses';
-  static const adminCourseNew = '/admin/courses/new';
-  static String adminCourse(String courseId) => '/admin/courses/$courseId';
-  static String adminCourseEdit(String courseId) =>
-      '/admin/courses/$courseId/edit';
-  static String adminGroupNew(String courseId) =>
-      '/admin/courses/$courseId/groups/new';
+  static const adminGroups = '/admin/groups';
+  static const adminGroupNew = '/admin/groups/new';
   static String adminGroup(String groupId) => '/admin/groups/$groupId';
   static String adminGroupEdit(String groupId) => '/admin/groups/$groupId/edit';
   static const adminInstructors = '/admin/instructors';
@@ -85,10 +80,40 @@ abstract final class Routes {
 
   static String classDetail(Role role, String meetingId) =>
       '${classes(role)}/$meetingId';
+
+  /// "Join with a code" (Phase 13): the code finds the class. Class links
+  /// open it too; their code never appears in the app's own address.
+  static String joinByCode(Role role) => '${classes(role)}/join';
   static String classJoin(Role role, String meetingId) =>
       '${classes(role)}/$meetingId/join';
   static String classEdit(Role role, String meetingId) =>
       '${classes(role)}/$meetingId/edit';
+
+  /// A class's video room (Phase 10), full screen over the tabs. A
+  /// student's join code travels as the route's `extra`, never in the
+  /// address.
+  static String classRoom(Role role, String meetingId) =>
+      '${classes(role)}/$meetingId/room';
+
+  // Attendance (plan.md Phase 11).
+
+  /// Students: their own. Instructors and admins: classes with totals.
+  static String attendance(Role role) => '${homeFor(role)}/attendance';
+
+  /// One class's students.
+  static String classAttendance(Role role, String meetingId) =>
+      '${classes(role)}/$meetingId/attendance';
+
+  /// One student in one class.
+  static String classAttendancePerson(
+    Role role,
+    String meetingId,
+    String userId,
+  ) => '${classes(role)}/$meetingId/attendance/$userId';
+
+  /// One student's classes, for instructors and admins.
+  static String studentAttendance(Role role, String userId) =>
+      '${attendance(role)}/students/$userId';
 
   /// A new class: started now when [instant], otherwise scheduled.
   static String classNew(Role role, {bool instant = false, String? groupId}) =>
@@ -111,9 +136,6 @@ abstract final class Routes {
 
   /// Developer-only component gallery (dev builds).
   static const gallery = '/dev/gallery';
-
-  /// Phase 9 LiveKit feasibility spike (dev builds; throwaway).
-  static const liveKitSpike = '/dev/livekit';
 
   /// The first tab of [role]'s shell.
   static String homeFor(Role role) => switch (role) {

@@ -38,6 +38,22 @@ The API sends the pushes, and needs `PUSH_PROVIDER=fcm` and `FCM_SERVICE_ACCOUNT
   That requires the Apple developer account (Phase 8). `UIBackgroundModes` already has
   `remote-notification`.
 
+## Class links
+
+`https://<join website>/join/ABCD-EFGH` opens the app at that class (`lib/core/router/join_link.dart`). Someone
+signed out or waiting for approval signs in first; the link is kept in memory until then.
+
+The website's address comes from `WEB_BASE_URL` in `config/<env>.json`:
+
+- **Android:** the Gradle build puts its hostname in the manifest. Android checks the website's
+  `assetlinks.json`, which needs the signing certificate's fingerprint (docs/ENVIRONMENT.md §4.1). Without it,
+  links open the website. Only `https` addresses open the app, so a dev build answers to `join.invalid` instead of
+  `localhost`. To try a link on an emulator:
+  `adb shell am start -a android.intent.action.VIEW -d "https://join.invalid/join/ABCD-EFGH" com.musadrivingtheory.musa_theory`
+- **iOS:** needs the Apple Developer account. Set `JOIN_HOST` in `ios/Flutter/Release.xcconfig` to the
+  hostname, then in Xcode: Runner → *Build Settings* → *Code Signing Entitlements* → `Runner/Runner.entitlements`,
+  with the *Associated Domains* capability on the App ID.
+
 ## Profile photos
 
 Profile → tap the photo (or the Photo row) → Take a photo / Choose from library / Remove.

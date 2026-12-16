@@ -79,4 +79,32 @@ abstract final class Palette {
   static const darkRed300 = Color(0xFFFF8C86); // 7.2:1 on darkRed900
   static const darkRed900 = Color(0xFF3A1515);
   static const darkRed600 = Color(0xFFC93C3C); // destructive fill, white 5.0:1
+
+  // ---------------------------------------------------------------------
+  // Musa Platinum UI (2026-12-12, client brief; docs/Design (1).md §16).
+  // Pearl Glass (light) and Obsidian Glass (dark). Contrast ratios are
+  // against the matching card surface.
+  // ---------------------------------------------------------------------
+  static const pearl50 = Color(0xFFF4F5F8); // background, Pearl White
+  static const pearl100 = Color(0xFFECEEF3); // secondary surface, Platinum
+  static const pearl150 = Color(0xFFE8EAF0); // icon background, Silver Mist
+  static const pearl175 = Color(0xFFE3E5EB); // active navigation
+  static const pearl200 = Color(0xFFE5E7EB); // divider, Light Silver
+  static const pearl250 = Color(0xFFDDE0E7); // border, Soft Silver
+  // Graphite Grey. The brief gives #62656D; darkened (a11y) so secondary
+  // text on the bare background artwork keeps 4.5:1 over its wave shading
+  // (4.8:1 on its darkest 1%, 7.7:1 on white).
+  static const pearl600 = Color(0xFF505359);
+  static const pearl550 = Color(0xFF8A8D94); // placeholders only
+  static const carbon = Color(0xFF141418); // Carbon Black, 18.6:1 on white
+  static const pearlShadow = Color(0xFF182034); // shadow hue
+
+  static const obsidian950 = Color(0xFF09090B); // background
+  static const obsidian850 = Color(0xFF18191D); // card surface
+  static const obsidian750 = Color(0xFF24252A); // elevated surface
+  static const obsidian650 = Color(0xFF2E2F35); // tertiary surface
+  static const obsidian500 = Color(0xFF3A3B41); // icon tile highlight
+  static const zinc400 = Color(0xFFA1A1AA); // secondary text, 6.8:1
+  static const zinc500 = Color(0xFF71717A); // placeholders only
+  static const silver = Color(0xFFC0C0C0); // silver accent
 }

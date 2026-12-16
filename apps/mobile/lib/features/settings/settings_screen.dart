@@ -4,11 +4,13 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/auth/auth_controller.dart';
+import '../../core/auth/auth_models.dart';
 import '../../core/auth/device_details.dart';
 import '../../core/network/app_failure.dart';
 import '../../core/router/routes.dart';
 import '../../core/theme/tokens/app_tokens.dart';
 import '../../core/widgets/widgets.dart';
+import 'delete_account.dart';
 
 /// Settings (S9): Appearance, notifications, help, app version and sign out.
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -20,6 +22,7 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _signingOut = false;
+  bool _deleting = false;
 
   Future<void> _signOut() async {
     final confirmed = await showConfirmDialog(
@@ -49,16 +52,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final version = ref.watch(appVersionProvider).value ?? '…';
+    final auth = ref.watch(authControllerProvider);
+    // Instructor and admin accounts are made and closed by the school.
+    final canDelete =
+        auth is SignedIn && auth.me.roles.every((r) => r == Role.student);
+    final busy = _signingOut || _deleting;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: SafeArea(
+        bottom: false,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(
+          padding: EdgeInsets.fromLTRB(
             AppSpace.pageInset,
             AppSpace.s4,
             AppSpace.pageInset,
-            AppSpace.s8,
+            AppSpace.s8 + context.bottomInset,
           ),
           children: [
             const AppearanceSection(),
@@ -111,8 +120,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   leadingIcon: LucideIcons.logOut,
                   destructive: true,
                   showChevron: false,
-                  onTap: _signingOut ? null : _signOut,
+                  onTap: busy ? null : _signOut,
                 ),
+                if (canDelete)
+                  ListRow(
+                    title: _deleting ? 'Deleting…' : 'Delete account',
+                    subtitle: 'Erase your details and leave the school',
+                    leadingIcon: LucideIcons.trash2,
+                    destructive: true,
+                    showChevron: false,
+                    onTap: busy
+                        ? null
+                        : () => deleteMyAccount(
+                            context,
+                            ref,
+                            onBusy: (busy) => setState(() => _deleting = busy),
+                          ),
+                  ),
               ],
             ),
           ],

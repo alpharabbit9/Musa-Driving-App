@@ -9,9 +9,10 @@ import '../../core/router/routes.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens/app_tokens.dart';
 import '../../core/widgets/widgets.dart';
-import '../courses/data/courses_models.dart';
+import '../groups/data/groups_models.dart';
 import 'admin_labels.dart';
 import 'data/admin_notifications_api.dart';
+import '../../core/utils/plural.dart';
 
 /// Notifications Management (A7): how pushes are doing this week, and the
 /// announcements sent to everyone, a role or one group, newest first.
@@ -26,10 +27,13 @@ class AnnouncementsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Announcements')),
       body: SafeArea(
+        bottom: false,
         child: PagedListView<Announcement>(
           reloadKey: version,
           fetch: (page) => api.announcements(page: page),
           itemKey: (announcement) => announcement.id,
+          countLabel: (count) => countOf(count, 'announcement'),
+          endIcon: LucideIcons.megaphone,
           header: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -104,13 +108,16 @@ class _SummaryCard extends ConsumerWidget {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
+              // Wraps the pill under the heading at large text sizes.
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpace.s3,
+                runSpacing: AppSpace.s2,
                 children: [
-                  Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: Text('Last 7 days', style: type.headline),
-                    ),
+                  Semantics(
+                    header: true,
+                    child: Text('Last 7 days', style: type.headline),
                   ),
                   StatusPill(label: status, tone: tone),
                 ],
@@ -276,90 +283,78 @@ class _NewAnnouncementScreenState extends ConsumerState<NewAnnouncementScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('New announcement')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpace.pageInset,
-            AppSpace.s4,
-            AppSpace.pageInset,
-            AppSpace.s8,
+      body: FormLayout(
+        action: AppButton(
+          label: 'Send announcement',
+          icon: LucideIcons.send,
+          expand: true,
+          loading: _sending,
+          onPressed: _sending ? null : _send,
+        ),
+        children: [
+          FilterChips<AnnouncementAudience>(
+            label: 'Send to',
+            selected: _audience,
+            onSelected: (audience) => setState(() => _audience = audience),
+            options: [
+              for (final audience in AnnouncementAudience.values)
+                FilterOption(audience, audience.label),
+            ],
           ),
-          children: [
-            FilterChips<AnnouncementAudience>(
-              label: 'Send to',
-              selected: _audience,
-              onSelected: (audience) => setState(() => _audience = audience),
-              options: [
-                for (final audience in AnnouncementAudience.values)
-                  FilterOption(audience, audience.label),
+          if (_audience == AnnouncementAudience.group) ...[
+            const SizedBox(height: AppSpace.s4),
+            GroupedSection(
+              children: [
+                ListRow(
+                  title: _group?.name ?? 'Choose a group',
+                  subtitle: _group?.studentsLabel,
+                  leadingIcon: LucideIcons.usersRound,
+                  leadingColor: groupError == null ? null : colors.dangerText,
+                  onTap: _sending ? null : _pickGroup,
+                ),
               ],
             ),
-            if (_audience == AnnouncementAudience.group) ...[
-              const SizedBox(height: AppSpace.s4),
-              GroupedSection(
-                children: [
-                  ListRow(
-                    title: _group?.name ?? 'Choose a group',
-                    subtitle: _group == null
-                        ? null
-                        : '${_group!.course.name} · '
-                              '${_group!.studentCount} students',
-                    leadingIcon: LucideIcons.usersRound,
-                    leadingColor: groupError == null ? null : colors.dangerText,
-                    onTap: _sending ? null : _pickGroup,
-                  ),
-                ],
-              ),
-              if (groupError != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpace.s2),
-                  child: Text(
-                    groupError,
-                    style: type.footnote.copyWith(color: colors.dangerText),
-                  ),
+            if (groupError != null)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpace.s2),
+                child: Text(
+                  groupError,
+                  style: type.footnote.copyWith(color: colors.dangerText),
                 ),
-            ],
-            const SizedBox(height: AppSpace.sectionGap),
-            AppTextField(
-              label: 'Title',
-              controller: _title,
-              hint: 'e.g. Office closed on Friday',
-              maxLength: _titleMax,
-              enabled: !_sending,
-              textInputAction: TextInputAction.next,
-              error: _titleError,
-              onChanged: (_) => setState(() {}),
-            ),
-            const SizedBox(height: AppSpace.s4),
-            AppTextField(
-              label: 'Message',
-              controller: _body,
-              helper: '${_body.text.length} of $_bodyMax characters',
-              maxLength: _bodyMax,
-              minLines: 4,
-              maxLines: 10,
-              keyboardType: TextInputType.multiline,
-              textInputAction: TextInputAction.newline,
-              enabled: !_sending,
-              error: _bodyError,
-              onChanged: (_) => setState(() {}),
-            ),
-            const SizedBox(height: AppSpace.s3),
-            Text(
-              'Don’t include phone numbers, join codes or anything private: '
-              'the title and the start of the message show on lock screens.',
-              style: type.footnote.copyWith(color: colors.textSecondary),
-            ),
-            const SizedBox(height: AppSpace.sectionGap),
-            AppButton(
-              label: 'Send announcement',
-              icon: LucideIcons.send,
-              expand: true,
-              loading: _sending,
-              onPressed: _sending ? null : _send,
-            ),
+              ),
           ],
-        ),
+          const SizedBox(height: AppSpace.sectionGap),
+          AppTextField(
+            label: 'Title',
+            controller: _title,
+            hint: 'e.g. Office closed on Friday',
+            maxLength: _titleMax,
+            enabled: !_sending,
+            textInputAction: TextInputAction.next,
+            error: _titleError,
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: AppSpace.s4),
+          AppTextField(
+            label: 'Message',
+            controller: _body,
+            helper: '${_body.text.length} of $_bodyMax characters',
+            maxLength: _bodyMax,
+            minLines: 4,
+            maxLines: 10,
+            keyboardType: TextInputType.multiline,
+            textInputAction: TextInputAction.newline,
+            enabled: !_sending,
+            error: _bodyError,
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: AppSpace.s3),
+          Text(
+            'Don’t include phone numbers, join codes or anything private: '
+            'the title and the start of the message show on lock screens.',
+            style: type.footnote.copyWith(color: colors.textSecondary),
+          ),
+        ],
       ),
     );
   }
@@ -390,11 +385,11 @@ class AnnouncementDetailScreen extends ConsumerWidget {
                   ref.refresh(announcementProvider(announcementId).future),
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(
+                padding: EdgeInsets.fromLTRB(
                   AppSpace.pageInset,
                   AppSpace.s4,
                   AppSpace.pageInset,
-                  AppSpace.s8,
+                  AppSpace.s8 + context.bottomInset,
                 ),
                 children: [
                   Semantics(

@@ -50,7 +50,15 @@ final class SignedIn extends AuthState {
   final Me me;
 }
 
-enum BlockKind { rejected, suspended, deactivated, signedInElsewhere }
+enum BlockKind {
+  rejected,
+  suspended,
+  deactivated,
+  signedInElsewhere,
+
+  /// The other sign-in is on the join website (ADR-006, Phase 13).
+  signedInOnWebsite,
+}
 
 /// Shown on the sign-in screen after the app signed someone out.
 enum SignInNotice {
@@ -60,7 +68,8 @@ enum SignInNotice {
   accountChanged('Your account has changed. Please sign in again.'),
   superseded('You signed in on another device. Sign in again to use this one.'),
   approved('Your registration is approved. Sign in to get started.'),
-  signedOut('You have been signed out. Please sign in again.');
+  signedOut('You have been signed out. Please sign in again.'),
+  accountDeleted('Your account and personal details have been deleted.');
 
   const SignInNotice(this.message);
   final String message;
@@ -163,6 +172,9 @@ class AuthController extends Notifier<AuthState> {
     } on ApiFailure catch (failure) {
       final blocked = _blockedBy(failure);
       if (blocked == null) rethrow;
+      // The code was right, so the number is theirs: "Back to sign in"
+      // offers it again (e.g. after the school signs out the other device).
+      await _tokens.saveLastPhone(challenge.phoneE164);
       ref.read(otpChallengeProvider.notifier).set(null);
       state = blocked;
     }
@@ -181,6 +193,14 @@ class AuthController extends Notifier<AuthState> {
     }
     await _tokens.clear();
     state = const SignedOut();
+  }
+
+  /// Deletes this person's account, then forgets them on this phone too.
+  Future<void> deleteAccount() async {
+    await _api.deleteAccount();
+    await _tokens.clear();
+    await _tokens.forgetLastPhone();
+    state = const SignedOut(notice: SignInNotice.accountDeleted);
   }
 
   /// Called by the auth interceptor once it has cleared the tokens.
@@ -295,7 +315,11 @@ AccessBlocked? _blockedBy(ApiFailure failure) {
       BlockKind.deactivated,
       reason: reason,
     ),
-    'ACTIVE_SESSION_EXISTS' => const AccessBlocked(BlockKind.signedInElsewhere),
+    'ACTIVE_SESSION_EXISTS' => AccessBlocked(
+      details is Map && details['signedInOn'] == 'WEB'
+          ? BlockKind.signedInOnWebsite
+          : BlockKind.signedInElsewhere,
+    ),
     _ => null,
   };
 }

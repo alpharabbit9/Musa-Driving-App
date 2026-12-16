@@ -22,6 +22,7 @@ class PlatformSettingsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Platform settings')),
       body: SafeArea(
+        bottom: false,
         child: AsyncBody(
           value: settings,
           onRetry: () => ref.invalidate(platformSettingsProvider),
@@ -203,11 +204,11 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     final dirty = _changes.isNotEmpty;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         AppSpace.pageInset,
         AppSpace.s4,
         AppSpace.pageInset,
-        AppSpace.s8,
+        AppSpace.s8 + context.bottomInset,
       ),
       children: [
         GroupedSection(
@@ -289,16 +290,25 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
         ],
         if (_retention.isNotEmpty) ...[
           const SizedBox(height: AppSpace.sectionGap),
-          Semantics(
-            header: true,
-            child: Text('Data retention', style: type.headline),
-          ),
-          const SizedBox(height: AppSpace.s1),
-          Text(
-            'How long records are kept before the nightly clean-up deletes '
-            'them (UK GDPR). The privacy notice lists these periods: tell '
-            'people if you change them.',
-            style: type.footnote.copyWith(color: colors.textSecondary),
+          // On the form's text inset, like the field labels below it.
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.s4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text('Data retention', style: type.headline),
+                ),
+                const SizedBox(height: AppSpace.s1),
+                Text(
+                  'How long records are kept before the nightly clean-up '
+                  'deletes them (UK GDPR). The privacy notice lists these '
+                  'periods: tell people if you change them.',
+                  style: type.footnote.copyWith(color: colors.textSecondary),
+                ),
+              ],
+            ),
           ),
           for (final key in RetentionSetting.values)
             if (_retention[key] case final controller?) ...[

@@ -1,3 +1,5 @@
+import java.net.URI
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -15,6 +17,18 @@ val keystoreProperties = Properties().apply {
 }
 val hasReleaseKey = keystoreProperties.getProperty("storeFile") != null
 
+// The join website's host, for class links (AndroidManifest.xml). It comes from WEB_BASE_URL in
+// config/<env>.json, which Flutter passes on as base64 `KEY=value` pairs. Without an https address
+// there is no site to link to, so the filter gets a host that can't exist.
+val joinHost: String = (project.findProperty("dart-defines") as String?)
+    .orEmpty()
+    .split(",")
+    .filter { it.isNotBlank() }
+    .map { String(Base64.getDecoder().decode(it)) }
+    .firstOrNull { it.startsWith("WEB_BASE_URL=https://") }
+    ?.let { URI(it.substringAfter("=")).host }
+    ?: "join.invalid"
+
 android {
     namespace = "com.musadrivingtheory.musa_theory"
     compileSdk = flutter.compileSdkVersion
@@ -26,7 +40,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        // Can't change after the first upload to Google Play: confirm it first (docs/STORE_RELEASE.md).
         applicationId = "com.musadrivingtheory.musa_theory"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -38,6 +52,7 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["joinHost"] = joinHost
     }
 
     signingConfigs {

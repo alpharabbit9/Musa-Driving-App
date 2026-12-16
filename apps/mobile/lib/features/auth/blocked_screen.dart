@@ -107,6 +107,15 @@ class BlockedCopy {
       icon: LucideIcons.smartphone,
       warning: true,
     ),
+    BlockKind.signedInOnWebsite => const BlockedCopy(
+      title: 'Signed in on the website',
+      message:
+          'Your account is open on the Musa website. You can use one device '
+          'at a time. Sign out there, or close the page and try again in 30 '
+          'minutes.',
+      icon: LucideIcons.globe,
+      warning: true,
+    ),
     BlockKind.rejected => const BlockedCopy(
       title: 'Registration not approved',
       message:
