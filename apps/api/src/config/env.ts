@@ -213,6 +213,17 @@ const envSchema = z
      * Allowed in development, test and staging; refused in production.
      */
     LIVEKIT_SPIKE_ENABLED: booleanString.default(false),
+
+    /**
+     * The oldest app builds that may still be used (the number after + in the app's version).
+     * Older apps show only their update screen. Raise one only once the new version can be
+     * downloaded by everyone. 1: every build may be used.
+     */
+    ANDROID_MIN_BUILD: z.coerce.number().int().min(1).default(1),
+    IOS_MIN_BUILD: z.coerce.number().int().min(1).default(1),
+    /** Where the update screen's button goes: the app's store page. */
+    ANDROID_UPDATE_URL: z.url({ protocol: /^https$/ }).optional(),
+    IOS_UPDATE_URL: z.url({ protocol: /^https$/ }).optional(),
   })
   .superRefine((env, ctx) => {
     if (env.FCM_SERVICE_ACCOUNT_JSON) {

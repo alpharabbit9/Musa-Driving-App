@@ -373,6 +373,8 @@ describe('every route', () => {
     const open = routes.filter((route) => route.open).map((route) => route.name);
     // Adding a public route has to be a decision: it must be added here too.
     expect(open.sort()).toEqual([
+      // Only version numbers and store links: an app too old to sign in must still be told.
+      'GET /api/v1/app/versions',
       'GET /health',
       'GET /ready',
       'POST /api/v1/auth/otp/request',

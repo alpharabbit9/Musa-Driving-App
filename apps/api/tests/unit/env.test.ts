@@ -223,3 +223,19 @@ describe('WEB_BASE_URL (the join website, Phase 13)', () => {
     );
   });
 });
+
+describe('the oldest app builds allowed', () => {
+  it('allows every build unless told otherwise', () => {
+    const env = loadEnv({ ...valid, ANDROID_UPDATE_URL: '' });
+    expect(env).toMatchObject({ ANDROID_MIN_BUILD: 1, IOS_MIN_BUILD: 1 });
+    expect(env.ANDROID_UPDATE_URL).toBeUndefined();
+  });
+
+  it('refuses a version name instead of a build number, and a link that is not https', () => {
+    expect(() => loadEnv({ ...valid, ANDROID_MIN_BUILD: '1.2.0' })).toThrow(/ANDROID_MIN_BUILD/);
+    expect(() => loadEnv({ ...valid, IOS_MIN_BUILD: '0' })).toThrow(/IOS_MIN_BUILD/);
+    expect(() => loadEnv({ ...valid, ANDROID_UPDATE_URL: 'http://example.org' })).toThrow(
+      /ANDROID_UPDATE_URL/,
+    );
+  });
+});

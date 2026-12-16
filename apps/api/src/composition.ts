@@ -28,6 +28,8 @@ import { AdminReportsService } from './modules/admin/admin-reports.service.js';
 import { AdminSessionsService } from './modules/admin/admin-sessions.service.js';
 import { AdminUsersService } from './modules/admin/admin-users.service.js';
 import { adminRouter } from './modules/admin/admin.routes.js';
+import { appVersionRouter, appVersionsFrom } from './modules/app-version/app-version.routes.js';
+import type { AppVersions } from './modules/app-version/app-version.schemas.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { OtpHasher } from './modules/auth/otp-code.js';
 import { OtpService } from './modules/auth/otp.service.js';
@@ -98,6 +100,10 @@ export type ApiEnv = Pick<
       | 'LIVEKIT_API_SECRET'
       | 'LIVEKIT_SPIKE_ENABLED'
       | 'WEB_BASE_URL'
+      | 'ANDROID_MIN_BUILD'
+      | 'ANDROID_UPDATE_URL'
+      | 'IOS_MIN_BUILD'
+      | 'IOS_UPDATE_URL'
     >
   > &
   StorageEnv;
@@ -152,6 +158,8 @@ export interface ApiServices {
   liveKitWebhooks: Router | null;
   /** The join website's origin (Phase 13). Undefined: no website, no class links. */
   webOrigin: string | undefined;
+  /** The oldest app builds that may still be used. */
+  appVersions: AppVersions;
 }
 
 export function createApiServices(input: ApiServicesInput): ApiServices {
@@ -241,6 +249,7 @@ export function createApiServices(input: ApiServicesInput): ApiServices {
     liveKitSpike,
     liveKitWebhooks,
     webOrigin: env.WEB_BASE_URL,
+    appVersions: appVersionsFrom(env),
     sms,
     devMailbox: sms instanceof DevMailboxSmsProvider ? sms : null,
     otp: new OtpService({
@@ -375,6 +384,7 @@ export function mountApiRoutes(v1: Router, services: ApiServices): void {
       protect: protect(services.authDeps),
     }),
   );
+  v1.use('/app', appVersionRouter(services.appVersions));
   if (services.devMailbox) {
     v1.use('/dev', devRouter({ mailbox: services.devMailbox }));
   }

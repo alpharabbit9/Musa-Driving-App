@@ -3743,6 +3743,42 @@
           "reason"
         ],
         "additionalProperties": false
+      },
+      "AppVersions": {
+        "type": "object",
+        "properties": {
+          "android": {
+            "$ref": "#/components/schemas/PlatformVersion"
+          },
+          "ios": {
+            "$ref": "#/components/schemas/PlatformVersion"
+          }
+        },
+        "required": [
+          "android",
+          "ios"
+        ]
+      },
+      "PlatformVersion": {
+        "type": "object",
+        "properties": {
+          "minBuild": {
+            "type": "integer",
+            "description": "The oldest build that may still be used: the number after + in the app version. An older app shows only its update screen. 1 means every build may be used."
+          },
+          "updateUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "description": "Where the app is updated (its store page), or null if not set."
+          }
+        },
+        "required": [
+          "minBuild",
+          "updateUrl"
+        ]
       }
     },
     "parameters": {}
@@ -13715,6 +13751,49 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/app/versions": {
+      "get": {
+        "tags": [
+          "App"
+        ],
+        "summary": "The oldest app builds that may still be used",
+        "description": "Public. The app asks at launch and when it is opened again, and shows its update screen when its own build is older than minBuild.",
+        "responses": {
+          "200": {
+            "description": "The versions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AppVersions"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ]
                 }
               }
             }

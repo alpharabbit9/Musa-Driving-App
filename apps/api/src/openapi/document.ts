@@ -11,5 +11,6 @@ import '../modules/meetings/meetings.openapi.js';
 import '../modules/notifications/notifications.openapi.js';
 import '../modules/admin/admin-notifications.openapi.js';
 import '../modules/attendance/attendance.openapi.js';
+import '../modules/app-version/app-version.openapi.js';
 
 export { generateOpenApiDocument } from './registry.js';
