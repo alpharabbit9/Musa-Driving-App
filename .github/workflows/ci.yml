@@ -130,8 +130,12 @@ jobs:
         run: pnpm test
 
       - name: Start LiveKit (the class room in the browser tests is a real one)
+        # Published ports, as in docker-compose.yml. With --network host it advertises 127.0.0.1 but
+        # doesn't listen for video there, so browsers never connect.
         run: |
-          docker run -d --name livekit --network host \
+          docker run -d --name livekit \
+            -p 7880:7880 -p 7881:7881 -p 7882:7882/udp \
+            --add-host host.docker.internal:host-gateway \
             -v "$GITHUB_WORKSPACE/infra/docker/livekit/livekit.yaml:/etc/livekit.yaml:ro" \
             livekit/livekit-server:latest --config /etc/livekit.yaml --node-ip 127.0.0.1
           pnpm exec playwright install --with-deps chromium
