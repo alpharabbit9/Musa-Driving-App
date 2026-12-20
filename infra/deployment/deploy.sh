@@ -48,8 +48,9 @@ for attempt in $(seq 1 30); do
     echo "Healthy after ${attempt} checks."
     if [[ -n "$WEB_RELEASE" && -f "web/releases/${WEB_RELEASE}/index.html" ]]; then
       ln -sfn "releases/${WEB_RELEASE}" web/next && mv -T web/next web/current
-      # Keep the last three, for going back by hand.
-      ls -1dt web/releases/*/ | tail -n +4 | grep -v "/${WEB_RELEASE}/" | xargs -r rm -rf
+      # Keep the last three, for going back by hand. `|| true`: with nothing to delete, grep
+      # fails, and that must not fail a deploy that worked.
+      ls -1dt web/releases/*/ | tail -n +4 | { grep -v "/${WEB_RELEASE}/" || true; } | xargs -r rm -rf
       echo "Website: ${WEB_RELEASE}"
     fi
     docker image prune -f --filter "until=168h" >/dev/null
