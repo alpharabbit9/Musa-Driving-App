@@ -1,4 +1,4 @@
-// Musa Driving Theory Practice Center: database schema (plan.md Phase 2).
+// Musa Driving Theory Training Center: database schema (plan.md Phase 2).
 //
 // Conventions
 // - Tables and columns are snake_case in PostgreSQL (@@map / @map); models and fields are camelCase.

@@ -1,7 +1,7 @@
 {
   "name": "musa-driving-theory",
   "private": true,
-  "description": "Musa Driving Theory Practice Center: API, worker and mobile app monorepo",
+  "description": "Musa Driving Theory Training Center: API, worker and mobile app monorepo",
   "packageManager": "pnpm@12.26.0",
   "engines": {
     "node": ">=24.0.0"

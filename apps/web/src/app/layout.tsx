@@ -16,7 +16,7 @@ const sora = localFont({
 });
 
 export const metadata: Metadata = {
-  title: 'Join your class · Musa Theory',
+  title: 'Join your class · Musa Driving Theory Training Center',
   description: 'Join your Musa driving theory class from a browser.',
   // Class links are private: no search results, and no class codes in other sites' logs.
   robots: { index: false, follow: false },

@@ -113,10 +113,10 @@ export function generateOpenApiDocument() {
   return generator.generateDocument({
     openapi: '3.1.0',
     info: {
-      title: 'Musa Driving Theory Practice Center API',
+      title: 'Musa Driving Theory Training Center API',
       version: '0.1.0',
       description:
-        'REST API for the Musa Driving Theory Practice Center app. Business endpoints live under /api/v1. ' +
+        'REST API for the Musa Driving Theory Training Center app. Business endpoints live under /api/v1. ' +
         'Errors use the envelope `{ error: { code, message, details, requestId } }`.',
     },
     servers: [{ url: '/' }],

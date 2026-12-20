@@ -27,7 +27,7 @@ export function Page({
     <div className={obsidian ? 'page obsidian' : 'page'}>
       <header className="page__brand">
         <img src="/logo.webp" alt="" width={44} height={44} />
-        <span>Musa Theory</span>
+        <span>Musa Driving Theory Training Center</span>
       </header>
       <main className={`page__main enter${wide ? ' page__main--wide' : ''}`}>{children}</main>
       <footer className="page__foot">

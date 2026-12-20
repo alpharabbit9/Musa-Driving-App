@@ -18,7 +18,7 @@ class MusaApp extends ConsumerWidget {
     // Registers this phone for pushes and handles them (Phase 7).
     final pushes = ref.watch(pushCoordinatorProvider);
     return MaterialApp.router(
-      title: 'Musa Theory',
+      title: 'Musa Driving Theory Training Center',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
