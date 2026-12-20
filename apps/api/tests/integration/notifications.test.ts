@@ -633,7 +633,7 @@ describe('platform settings (A5)', () => {
     const initial = await as(admin).get('/admin/settings');
     expect(initial.status).toBe(200);
     expect(initial.body.data.values).toEqual({
-      attendanceThresholdPercent: null,
+      attendanceThresholdPercent: 10,
       reminderOffsetsMinutes: [1440, 60],
       meetingCapacityDefault: 150,
       videoEnabled: false,

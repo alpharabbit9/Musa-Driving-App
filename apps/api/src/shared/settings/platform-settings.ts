@@ -46,7 +46,7 @@ export const reminderOffsetsSchema = z
 export const settingSchemas = {
   /**
    * Minimum share of a class's live time a student must attend to count as present
-   * (plan.md A4). No default: until an admin sets it, results show as pending.
+   * (plan.md A4). An admin can change it, or clear it: results then show as pending.
    */
   attendanceThresholdPercent: z
     .number()
@@ -88,7 +88,8 @@ export interface PlatformSettings {
 }
 
 export const PLATFORM_SETTING_DEFAULTS: PlatformSettings = {
-  attendanceThresholdPercent: null,
+  // The client's choice (2026-12-16): a tenth of the class.
+  attendanceThresholdPercent: 10,
   reminderOffsetsMinutes: [24 * 60, 60],
   meetingCapacityDefault: 150,
   videoEnabled: false,

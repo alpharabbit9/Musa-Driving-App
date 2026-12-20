@@ -18,7 +18,7 @@ import { silentLogger } from '../helpers/test-app.js';
  * plan.md Phase 11 against PostgreSQL: LiveKit's signed webhooks → attendance intervals →
  * summaries, and the clean-up job. Covers ATTENDANCE_SYSTEM §9 end to end: duplicates,
  * out-of-order events, reconnects, crashes without a leave, the class ending with people still
- * connected, and "pending" until a minimum percentage is set.
+ * connected, and "pending" while no minimum percentage is set.
  *
  * The class runs 60 minutes from T0 (the test clock's start). Times below are minutes from T0.
  */
@@ -427,7 +427,24 @@ describe('attendance results', () => {
     expect((await reconcile(70, new FakeRooms())).checked).toBe(0);
   });
 
-  it('shows "pending" until an admin sets the minimum, then decides', async () => {
+  it('counts a tenth of the class as present when no admin has set a minimum', async () => {
+    await deliver(joined(amelia, 'PA_1', 0));
+    await deliver(left(amelia, 'PA_1', 0, 6));
+    await deliver(joined(oliver, 'PA_2', 0));
+    await deliver(left(oliver, 'PA_2', 0, 5));
+    await endClass(60);
+    await reconcile(65, new FakeRooms());
+
+    expect(await summaryOf(amelia)).toMatchObject({
+      percentage: 10,
+      threshold: 10,
+      result: 'PRESENT',
+    });
+    expect(await summaryOf(oliver)).toMatchObject({ percentage: 8.33, result: 'ABSENT' });
+  });
+
+  it('shows "pending" while the minimum is cleared, then decides', async () => {
+    await setThreshold(null);
     await deliver(joined(amelia, 'PA_1', 0));
     await deliver(left(amelia, 'PA_1', 0, 60));
     await endClass(60);

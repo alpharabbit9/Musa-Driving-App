@@ -72,7 +72,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
   late bool _hasTarget =
       widget.settings.values.attendanceThresholdPercent != null;
   late final _target = TextEditingController(
-    text: '${widget.settings.values.attendanceThresholdPercent ?? 75}',
+    text: '${widget.settings.values.attendanceThresholdPercent ?? 10}',
   );
   late final Map<RetentionSetting, TextEditingController> _retention = {
     for (final MapEntry(:key, :value)
@@ -261,7 +261,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
         GroupedSection(
           header: 'Attendance',
           footer: _footer(
-            'Students below the target are flagged in attendance reports.',
+            'Students who stay for less of a class than this are marked absent '
+                'from it. Classes already marked keep their results.',
             'attendanceThresholdPercent',
           ),
           children: [
@@ -280,8 +281,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
           AppTextField(
             label: 'Target',
             controller: _target,
-            hint: '75',
-            helper: 'Percentage of classes attended, 1 to 100.',
+            hint: '10',
+            helper: 'Percentage of each class, 1 to 100.',
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             maxLength: 3,
