@@ -127,26 +127,47 @@ void main() {
     expect(find.bySemanticsLabel('Signing you in'), findsOneWidget);
   });
 
-  testWidgets('a finger scatters the dots; they come back', (tester) async {
+  testWidgets('touching the badge bursts it; it comes back whole', (
+    tester,
+  ) async {
     await _pump(tester);
     await _assemble(tester);
     expect(_artworkOpacity(tester), 1);
 
-    final centre = tester.getCenter(_artwork);
-    final gesture = await tester.startGesture(centre);
+    final logo = tester.getRect(_artwork);
+    final gesture = await tester.startGesture(logo.center);
     await tester.pump(const Duration(milliseconds: 16));
-    // The dots replace the artwork at once and move.
+    // The dots replace the artwork at once; Continue stays.
     expect(_artworkOpacity(tester), 0);
-    await gesture.moveBy(const Offset(40, 20));
-    await tester.pump(const Duration(milliseconds: 200));
-    await gesture.up();
-
-    // Springs bring them home; the artwork returns.
-    for (var i = 0; i < 40; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-    expect(_artworkOpacity(tester), 1);
     expect(find.text('Continue'), findsOneWidget);
+
+    // A finger held down, dragged or tapping again does not hold the dots
+    // up: they are home on time.
+    await _frames(tester, ParticleLogo.burst);
+    await gesture.moveBy(const Offset(40, 20));
+    await tester.tapAt(logo.center);
+    await _frames(tester, ParticleLogo.intro - ParticleLogo.burst);
+    await _frames(
+      tester,
+      ParticleLogo.reveal + const Duration(milliseconds: 64),
+    );
+    expect(_artworkOpacity(tester), 1);
+
+    // Dragging on over the whole badge leaves it alone.
+    await gesture.moveBy(const Offset(-60, 10));
+    await _frames(tester, const Duration(milliseconds: 64));
+    expect(_artworkOpacity(tester), 1);
+    await gesture.up();
+  });
+
+  testWidgets('touching beside the badge does nothing', (tester) async {
+    await _pump(tester);
+    await _assemble(tester);
+    await tester.tapAt(
+      tester.getRect(_artwork).topCenter - const Offset(0, 40),
+    );
+    await _frames(tester, const Duration(milliseconds: 64));
+    expect(_artworkOpacity(tester), 1);
   });
 
   testWidgets('a slow first frame slows the burst, never skips it', (

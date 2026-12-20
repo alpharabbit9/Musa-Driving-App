@@ -101,8 +101,10 @@ class ParticleField {
 /// The splash logo, built from dots: they burst out of the logo's centre,
 /// hang for a breath, then fly home along gently curved paths and become
 /// the logo (the sharp artwork fades in over them once they have landed).
-/// After that a finger pushes the dots aside and a tap pops them; they
-/// spring back and the artwork returns.
+/// After that, touching the logo plays the same thing again: the badge lets
+/// go from the finger outwards, bursts evenly around its own centre and flies
+/// home. A touch never pushes dots about, and one while they are in the air
+/// is ignored, so every burst ends with the whole badge back in its place.
 ///
 /// Motion choices (design-motion-principles, mobile app, rare event: polish
 /// first, with some play): the burst is fast-out (ease-out quart) so it
@@ -152,7 +154,7 @@ class ParticleLogo extends StatefulWidget {
   State<ParticleLogo> createState() => _ParticleLogoState();
 }
 
-enum _Phase { loading, intro, physics, rest }
+enum _Phase { loading, flying, rest }
 
 class _ParticleLogoState extends State<ParticleLogo>
     with TickerProviderStateMixin {
@@ -170,33 +172,29 @@ class _ParticleLogoState extends State<ParticleLogo>
   ParticleField? _field;
   ui.Image? _sprite;
 
-  // Per dot: position, velocity, where the burst starts and ends, the unit
-  // vector across its flight home (for the curve), its delay and curve.
-  late Float32List _pos, _vel, _start, _scatter, _across, _delay, _swirl;
+  // Per dot: position, where the burst starts and ends, when the burst
+  // reaches it (ms), the unit vector across its flight home (for the curve),
+  // its delay and curve.
+  late Float32List _pos, _start, _scatter, _kick, _across, _delay, _swirl;
+  final _random = math.Random(7);
 
   // drawRawAtlas buffers.
   late Float32List _transforms, _rects;
 
   Duration _last = Duration.zero;
 
-  /// How far into the intro (ms). It advances by at most one slow frame
-  /// per frame, so a janky cold start slows the burst down instead of
-  /// skipping it.
-  double _introMs = 0;
-  Offset? _pointer;
+  /// How far into the burst and flight home (ms). It advances by at most one
+  /// slow frame per frame, so a janky cold start slows the burst down instead
+  /// of skipping it.
+  double _flyingMs = 0;
 
   /// Opacity of the dots layer (they fade in at the burst and out under
   /// the artwork).
   double _dotsOpacity = 0;
 
-  // Touch: a finger pushes dots out of a [_pushRadius] circle; a tap pops
-  // the ones within [_popRadius]. Springs bring them home.
-  static const double _pushRadius = 64;
-  static const double _pushForce = 9000; // dp/s² at the finger
-  static const double _popRadius = 84;
-  static const double _popSpeed = 560; // dp/s at the finger
-  static const double _stiffness = 90; // 1/s²
-  static const double _damping = 9.5; // 1/s: a little overshoot, no wobble
+  /// A touch's burst spreads from the finger at this speed, so the far side
+  /// of the badge lets go a moment (about a tenth of a second) later.
+  static const double _waveSpeed = 2.4; // dp/ms
 
   /// Dot diameter: a touch bigger than the spacing, so resting dots close up.
   static const double _dotSize = ParticleLogo.spacing * 1.35;
@@ -237,10 +235,7 @@ class _ParticleLogoState extends State<ParticleLogo>
       if (_reduceMotion) {
         _settleNow();
       } else {
-        _phase = _Phase.intro;
-        _last = Duration.zero;
-        _introMs = 0;
-        _ticker.start();
+        _fly();
       }
     });
   }
@@ -271,11 +266,10 @@ class _ParticleLogoState extends State<ParticleLogo>
     final n = field.length;
     final homes = field.homes;
     final center = field.size.center(Offset.zero);
-    final random = math.Random(7);
     _pos = Float32List(n * 2);
-    _vel = Float32List(n * 2);
     _start = Float32List(n * 2);
     _scatter = Float32List(n * 2);
+    _kick = Float32List(n);
     _across = Float32List(n * 2);
     _delay = Float32List(n);
     _swirl = Float32List(n);
@@ -296,30 +290,24 @@ class _ParticleLogoState extends State<ParticleLogo>
       final homeAngle = math.atan2(dy, dx);
 
       // Start: a tight knot in the middle.
-      final knotA = random.nextDouble() * math.pi * 2;
-      final knotR = random.nextDouble() * 4;
+      final knotA = _random.nextDouble() * math.pi * 2;
+      final knotR = _random.nextDouble() * 4;
       _start[i * 2] = center.dx + math.cos(knotA) * knotR;
       _start[i * 2 + 1] = center.dy + math.sin(knotA) * knotR;
 
       // Scatter: out along its own direction, give or take ~45°.
-      final angle = homeAngle + (random.nextDouble() - 0.5) * 1.6;
-      final r = reach * (0.25 + 0.75 * math.sqrt(random.nextDouble()));
-      final sx = center.dx + math.cos(angle) * r;
-      final sy = center.dy + math.sin(angle) * r;
-      _scatter[i * 2] = sx;
-      _scatter[i * 2 + 1] = sy;
-
-      // The flight home bows sideways by up to ±22 dp.
-      final fx = hx - sx, fy = hy - sy;
-      final len = math.max(math.sqrt(fx * fx + fy * fy), 0.001);
-      _across[i * 2] = -fy / len;
-      _across[i * 2 + 1] = fx / len;
-      _swirl[i] = (random.nextDouble() - 0.5) * 44;
+      final angle = homeAngle + (_random.nextDouble() - 0.5) * 1.6;
+      final r = reach * (0.25 + 0.75 * math.sqrt(_random.nextDouble()));
+      _scatterTo(
+        i,
+        center.dx + math.cos(angle) * r,
+        center.dy + math.sin(angle) * r,
+      );
 
       // Middle first, edges last, with some grain.
       _delay[i] =
           maxDelayMs * (0.62 * math.min(homeDist / maxHome, 1)) +
-          maxDelayMs * 0.38 * random.nextDouble();
+          maxDelayMs * 0.38 * _random.nextDouble();
 
       _pos[i * 2] = _start[i * 2];
       _pos[i * 2 + 1] = _start[i * 2 + 1];
@@ -331,6 +319,49 @@ class _ParticleLogoState extends State<ParticleLogo>
       _rects[i * 4 + 3] = _spritePx.toDouble();
     }
     _writeTransforms();
+  }
+
+  /// Where the burst carries dot [i], and the path it takes home from there.
+  void _scatterTo(int i, double x, double y) {
+    _scatter[i * 2] = x;
+    _scatter[i * 2 + 1] = y;
+    // The flight home bows sideways by up to ±22 dp.
+    final homes = _field!.homes;
+    final fx = homes[i * 2] - x, fy = homes[i * 2 + 1] - y;
+    final len = math.max(math.sqrt(fx * fx + fy * fy), 0.001);
+    _across[i * 2] = -fy / len;
+    _across[i * 2 + 1] = fx / len;
+    _swirl[i] = (_random.nextDouble() - 0.5) * 44;
+  }
+
+  /// Aims the next burst: from home, out around the badge's centre. [touch]
+  /// (logo box) only sets where the badge lets go first: aiming away from the
+  /// finger instead would throw the whole cloud to one side. The delays home
+  /// stay as they are, so the badge rebuilds from its middle as at launch.
+  void _aimFrom(Offset touch) {
+    final field = _field!;
+    final homes = field.homes;
+    final width = field.size.width;
+    final center = field.size.center(Offset.zero);
+    _start.setAll(0, homes);
+    for (var i = 0; i < field.length; i++) {
+      final hx = homes[i * 2], hy = homes[i * 2 + 1];
+      final dx = hx - center.dx, dy = hy - center.dy;
+      final d = math.sqrt(dx * dx + dy * dy);
+      final angle = math.atan2(dy, dx) + (_random.nextDouble() - 0.5) * 1.6;
+      final near = 1 - 0.5 * math.min(d / width, 1);
+      final r =
+          width * 0.8 * near * (0.2 + 0.8 * math.sqrt(_random.nextDouble()));
+      _scatterTo(i, hx + math.cos(angle) * r, hy + math.sin(angle) * r);
+      _kick[i] = (Offset(hx, hy) - touch).distance / _waveSpeed;
+    }
+  }
+
+  void _fly() {
+    _phase = _Phase.flying;
+    _flyingMs = 0;
+    _last = Duration.zero;
+    _ticker.start();
   }
 
   void _writeTransforms() {
@@ -345,16 +376,8 @@ class _ParticleLogoState extends State<ParticleLogo>
   void _tick(Duration elapsed) {
     final dt = math.min((elapsed - _last).inMicroseconds / 1e6, 1 / 30);
     _last = elapsed;
-    if (dt <= 0 && _phase != _Phase.intro) return;
-    switch (_phase) {
-      case _Phase.intro:
-        _introMs += dt * 1000;
-        _stepIntro(dt);
-      case _Phase.physics:
-        _stepPhysics(dt);
-      case _Phase.loading || _Phase.rest:
-        return;
-    }
+    _flyingMs += dt * 1000;
+    _stepFlight();
     _repaint.ping();
   }
 
@@ -369,9 +392,9 @@ class _ParticleLogoState extends State<ParticleLogo>
     return 1 - u * u * u / 2;
   }
 
-  void _stepIntro(double dt) {
+  void _stepFlight() {
     final field = _field!;
-    final t = _introMs;
+    final t = _flyingMs;
     if (t >= ParticleLogo.intro.inMilliseconds) {
       _settleNow();
       return;
@@ -379,72 +402,27 @@ class _ParticleLogoState extends State<ParticleLogo>
     final burstMs = ParticleLogo.burst.inMilliseconds.toDouble();
     final flightMs = ParticleLogo.flight.inMilliseconds.toDouble();
     final homes = field.homes;
-    final burstE = _easeOutQuart(math.min(t / burstMs, 1));
-    final inv = dt > 0 ? 1 / dt : 0.0;
-    _dotsOpacity = math.min(t / 140, 1);
+    // At launch the dots fade in; on a touch they are already there.
+    _dotsOpacity = _assembled ? 1 : math.min(t / 140, 1);
 
     for (var i = 0; i < field.length; i++) {
       final ix = i * 2, iy = ix + 1;
-      double x, y;
       final ft = (t - burstMs - _delay[i]) / flightMs;
       if (ft <= 0) {
-        x = _start[ix] + (_scatter[ix] - _start[ix]) * burstE;
-        y = _start[iy] + (_scatter[iy] - _start[iy]) * burstE;
+        final kick = _kick[i];
+        final e = _easeOutQuart(((t - kick) / (burstMs - kick)).clamp(0, 1));
+        _pos[ix] = _start[ix] + (_scatter[ix] - _start[ix]) * e;
+        _pos[iy] = _start[iy] + (_scatter[iy] - _start[iy]) * e;
       } else {
-        final p = ft >= 1 ? 1.0 : ft;
-        final e = _easeInOutCubic(p);
+        final e = _easeInOutCubic(math.min(ft, 1));
         final bow = math.sin(math.pi * e) * _swirl[i];
-        x = _scatter[ix] + (homes[ix] - _scatter[ix]) * e + _across[ix] * bow;
-        y = _scatter[iy] + (homes[iy] - _scatter[iy]) * e + _across[iy] * bow;
+        _pos[ix] =
+            _scatter[ix] + (homes[ix] - _scatter[ix]) * e + _across[ix] * bow;
+        _pos[iy] =
+            _scatter[iy] + (homes[iy] - _scatter[iy]) * e + _across[iy] * bow;
       }
-      // Kept so a touch mid-flight carries the dots' momentum on.
-      _vel[ix] = (x - _pos[ix]) * inv;
-      _vel[iy] = (y - _pos[iy]) * inv;
-      _pos[ix] = x;
-      _pos[iy] = y;
     }
     _writeTransforms();
-  }
-
-  void _stepPhysics(double dt) {
-    final field = _field!;
-    final homes = field.homes;
-    final pointer = _pointer;
-    final px = pointer?.dx ?? 0, py = pointer?.dy ?? 0;
-    const r2 = _pushRadius * _pushRadius;
-    var maxDisp2 = 0.0, maxVel2 = 0.0;
-
-    for (var i = 0; i < field.length; i++) {
-      final ix = i * 2, iy = ix + 1;
-      var x = _pos[ix], y = _pos[iy];
-      var vx = _vel[ix], vy = _vel[iy];
-      var ax = _stiffness * (homes[ix] - x) - _damping * vx;
-      var ay = _stiffness * (homes[iy] - y) - _damping * vy;
-      if (pointer != null) {
-        final dx = x - px, dy = y - py;
-        final d2 = dx * dx + dy * dy;
-        if (d2 < r2 && d2 > 0.0001) {
-          final d = math.sqrt(d2);
-          final k = 1 - d / _pushRadius;
-          final f = _pushForce * k * k / d;
-          ax += dx * f;
-          ay += dy * f;
-        }
-      }
-      vx += ax * dt;
-      vy += ay * dt;
-      x += vx * dt;
-      y += vy * dt;
-      _pos[ix] = x;
-      _pos[iy] = y;
-      _vel[ix] = vx;
-      _vel[iy] = vy;
-      final ox = x - homes[ix], oy = y - homes[iy];
-      maxDisp2 = math.max(maxDisp2, ox * ox + oy * oy);
-      maxVel2 = math.max(maxVel2, vx * vx + vy * vy);
-    }
-    _writeTransforms();
-    if (pointer == null && maxDisp2 < 0.09 && maxVel2 < 36) _settleNow();
   }
 
   /// Every dot home, the artwork in.
@@ -452,16 +430,13 @@ class _ParticleLogoState extends State<ParticleLogo>
     final field = _field;
     if (field != null) {
       _pos.setAll(0, field.homes);
-      _vel.fillRange(0, _vel.length, 0);
       _writeTransforms();
     }
     _ticker.stop();
     _phase = _Phase.rest;
-    _pointer = null;
     if (_reduceMotion) {
       _reveal.value = 1;
     } else {
-      _reveal.duration = ParticleLogo.reveal;
       _reveal.forward();
     }
     _dotsOpacity = 1 - _reveal.value;
@@ -482,7 +457,7 @@ class _ParticleLogoState extends State<ParticleLogo>
   }
 
   void _onReveal() {
-    if (_phase == _Phase.rest || _phase == _Phase.physics) {
+    if (_phase == _Phase.rest) {
       _dotsOpacity = 1 - _reveal.value;
       _repaint.ping();
     }
@@ -490,11 +465,9 @@ class _ParticleLogoState extends State<ParticleLogo>
 
   // --- Touch -------------------------------------------------------------
 
+  /// Only a whole badge bursts; dots in the air are left to land.
   bool get _touchable =>
-      !_reduceMotion &&
-      !_fallback &&
-      _field != null &&
-      _phase != _Phase.loading;
+      !_reduceMotion && !_fallback && _field != null && _phase == _Phase.rest;
 
   /// The pointer in the logo box's coordinates.
   Offset _local(Offset position) {
@@ -506,41 +479,18 @@ class _ParticleLogoState extends State<ParticleLogo>
     return position - origin;
   }
 
-  void _wake() {
-    if (_phase == _Phase.physics) return;
-    _phase = _Phase.physics;
+  void _onDown(PointerDownEvent event) {
+    if (!_touchable) return;
+    final touch = _local(event.localPosition);
+    if (!(Offset.zero & widget.logoSize).contains(touch)) return;
+    _aimFrom(touch);
+    _fly();
     // Dots replace the artwork at once: they sit exactly under it.
     _reveal.stop();
     _reveal.value = 0;
     _dotsOpacity = 1;
-    if (!_ticker.isActive) {
-      _last = Duration.zero;
-      _ticker.start();
-    }
+    _repaint.ping();
   }
-
-  void _onDown(PointerDownEvent event) {
-    if (!_touchable) return;
-    _wake();
-    final p = _local(event.localPosition);
-    _pointer = p;
-    final field = _field!;
-    for (var i = 0; i < field.length; i++) {
-      final dx = _pos[i * 2] - p.dx, dy = _pos[i * 2 + 1] - p.dy;
-      final d = math.sqrt(dx * dx + dy * dy);
-      if (d >= _popRadius || d < 0.01) continue;
-      final speed = _popSpeed * (1 - d / _popRadius) / d;
-      _vel[i * 2] += dx * speed;
-      _vel[i * 2 + 1] += dy * speed;
-    }
-  }
-
-  void _onMove(PointerMoveEvent event) {
-    if (!_touchable || _pointer == null) return;
-    _pointer = _local(event.localPosition);
-  }
-
-  void _onUp(PointerEvent event) => _pointer = null;
 
   // --- Build -------------------------------------------------------------
 
@@ -554,9 +504,6 @@ class _ParticleLogoState extends State<ParticleLogo>
         child: Listener(
           behavior: HitTestBehavior.opaque,
           onPointerDown: _onDown,
-          onPointerMove: _onMove,
-          onPointerUp: _onUp,
-          onPointerCancel: _onUp,
           child: Stack(
             fit: StackFit.expand,
             children: [
