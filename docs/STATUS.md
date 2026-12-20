@@ -11,7 +11,7 @@ Still open (none block current work):
 
 - **A2 join codes:** still unconfirmed. Phase 6 uses the defaults proposed in
   [ADR-007](decisions/ADR-007-join-code-policy.md) (see Phase 6 below); confirm or change them.
-- **Outside accounts:** Neon, Oracle Cloud, Cloudflare, Firebase, an SMS provider, Apple
+- **Outside accounts:** Neon, OVHcloud, Cloudflare, Firebase, an SMS provider, Apple
   Developer and Google Play, from Phase 7–8; LiveKit from Phase 9.
 
 ## Phase 1: Foundation (code complete; device checks outstanding)
@@ -542,10 +542,10 @@ locally in Docker. Setting up the accounts, servers and store listings is a step
   `no-new-privileges`, restart unless stopped, and rotate logs. The worker's health check
   watches a file its 5-minute heartbeat refreshes. Caddy's access log drops query strings,
   `Authorization` and cookies.
-- **VM setup** (`bootstrap-vm.sh`): Ubuntu 24.04 on an Oracle Always Free Ampere VM in London:
+- **Server setup** (`bootstrap-vm.sh`): Ubuntu 24.04 (OVHcloud since 2026-12-16):
   updates and automatic security updates, Docker, a `deploy` user with key-only SSH, no root or
   password login, fail2ban, and a host firewall open only on 22, 80 and 443.
-- **Deploys** (`deploy.yml`, `deploy.sh`): after CI passes on `main`, the arm64 images are built
+- **Deploys** (`deploy.yml`, `deploy.sh`): after CI passes on `main`, the images are built
   once, tagged with the commit SHA and pushed to GHCR, then deployed to staging. Production is a
   manual run of the same workflow (with required reviewers) that deploys an existing image.
   `deploy.sh` pulls, migrates (and stops, leaving the running version, if that fails), starts
@@ -638,7 +638,7 @@ All of it needs an account, a server or a phone. Do them in this order; the step
 [DEPLOYMENT_RUNBOOK.md](DEPLOYMENT_RUNBOOK.md).
 
 1. Accounts and services: Neon (§1), Cloudflare R2 (§2), Twilio (§3), Firebase (§4), Sentry (§5).
-2. Oracle VM, DNS and GitHub environments (§6–§7), then push the repository to GitHub so CI and
+2. The servers, DNS and GitHub environments (§6–§7), then push the repository to GitHub so CI and
    `deploy.yml` can run for the first time.
 3. First staging deploy (§8), uptime monitor (§9), and the dated **restore test** on the real
    database (§10).
@@ -938,7 +938,7 @@ Built on the user's **LiveKit Cloud** project (`wss://musa-dev-8x06vg06.livekit.
 | Item | Notes |
 | --- | --- |
 | Dark palette | Proposed values in `apps/mobile/lib/core/theme/tokens/primitives.dart`, all checked for WCAG AA (text ≥ 6.3:1, input borders 5.2:1, status text ≥ 7.2:1). Review them in the gallery's Theme section; sign-off needed before Phase 3 (plan.md §9 Q8). |
-| App name | Launcher label is "Musa Theory". The logo says "Musa Driving Theory **Training** Center"; the docs say "**Practice** Center". Confirm the official name. |
+| App name | **Decided 2026-12-16:** Musa Driving Theory Training Center, as on the logo. Under the phone icon it is "Musa Theory" (longer names are cut off); in the stores "Musa Driving Theory Training" (30 characters at most). |
 | App IDs | Android `com.musadrivingtheory.musa_theory` and the matching iOS bundle ID are placeholders. Confirm before the first store upload (Phase 8). |
 | Small logo | The badge's lettering is unreadable at launcher size and in notifications. The Android notification icon is now the badge's steering wheel as a white silhouette (2026-12-15). Confirm the client is happy with it. |
 | Join codes (A2) | ADR-007 is unconfirmed. Phase 6 uses its proposed defaults: a code is made with each class; the class's instructors and admins can make a new code (the old one stops working); only admins can revoke; students never see a code in the app, only type it. Wrong-code limits are 5 per person per class and 100 per class in 15 minutes. |
@@ -958,7 +958,7 @@ Built on the user's **LiveKit Cloud** project (`wss://musa-dev-8x06vg06.livekit.
 | Local PostgreSQL port | Docker PostgreSQL runs on **5433**, because a PostgreSQL install on this machine already uses 5432. |
 | Accessible colours | Design.md's semantic colours fail 4.5:1 as text on their soft backgrounds, its border colour fails 3:1 on inputs, and its tertiary grey fails as hint text. Darker `*Text` variants, a stronger input border, and secondary-grey hints are used instead. |
 | Native flavours | Separate dev/staging/prod app IDs and icons are still deferred: one app ID for all environments, so a phone holds either the staging or the production build. |
-| Attendance rules | Built as A4 proposes (actual live duration, staff left out, "pending" until a minimum is set). Still to confirm with the client: the minimum percentage, and whether short drop-outs get a grace period (none now: a reconnect's gap isn't counted). |
+| Attendance rules | Built as A4 proposes (actual live duration, staff left out). The minimum is 10% of the class (client, 2026-12-16). Still to confirm with the client: whether short drop-outs get a grace period (none now: a reconnect's gap isn't counted). |
 | SMS needs the Twilio account | Twilio is built in (Phase 8). Until `TWILIO_*` is set on a server, production runs with `SMS_PROVIDER=none`: sign-in codes return `503`. |
 | Dev mailbox is in memory | Texts in `GET /api/v1/dev/sms` are lost on restart and are per process. Dev and test only. |
 | Lost refresh reply | If a refresh reply is lost, the next refresh uses the old token, which looks like reuse (ADR-006). The session ends and the person signs in again with a code. |
@@ -981,7 +981,6 @@ Built on the user's **LiveKit Cloud** project (`wss://musa-dev-8x06vg06.livekit.
 | Clock-change hours | A class can't start in the hour the clocks go forward (the form says so). For the repeated hour in October, the first (BST) one is used. |
 | Privacy text needs the owner | The notice (app and web page) matches what the app does on 15 December 2026. It still needs the legal name, address, privacy contact, ICO number and a legal review ([UK_GDPR.md](UK_GDPR.md) §5). |
 | iOS builds need the Apple account | TestFlight, the iOS push key and signing wait for the Apple Developer account and a Mac. Nothing iOS-specific has been built or run on a device in this phase. |
-| Images built under emulation | GitHub's runners are x86, so the arm64 images for the Ampere VM are built with QEMU, which is slow. Switch to an arm64 runner if that becomes a problem. |
 | One database role | The app and migrations use the same Neon role (the branch owner). A separate least-privilege runtime role is a later hardening step. |
 | Export is admin-only | Students can delete their own account in the app, but a copy of their data goes through an admin, who uses Export. |
 | Local images | The Phase 8 Docker test left `musa-api:local` and `musa-migrate:local` (about 2.4 GB) on the development machine. Remove them with `docker image rm musa-api:local musa-migrate:local` when not needed. |
@@ -1028,7 +1027,7 @@ Built on the user's **LiveKit Cloud** project (`wss://musa-dev-8x06vg06.livekit.
 ### Left
 
 - The same on real phones, with the Phase 10 device checks (video, screen share, iPhone).
-- The client's minimum attendance percentage. Until it is set every result is "pending".
+- ~~The client's minimum attendance percentage~~: 10% (2026-12-16), the default on every server.
 - A locked class also refuses a student who dropped out fully; a host has to unlock it.
 - Waiting room, raise hand and reactions (P1) are not built: not approved (A11).
 
@@ -1061,9 +1060,9 @@ No new environment variables. Two migrations to reach staging with the next depl
 
 ### Left: needs the product owner
 
-1. **Decide:** how store reviewers sign in (STORE_RELEASE §2); video hosting (ADR-010); retention times; the
-   attendance minimum; the app's name and ID, which can't change after the first upload.
-2. **Provide:** legal name, address, privacy contact, ICO number, support email; confirm every student is 18 or over.
+1. **Decide:** how store reviewers sign in (STORE_RELEASE §2); retention times; the
+   app's ID, which can't change after the first upload.
+2. **Provide:** legal name, address, privacy contact, ICO number, support email. (Every student is 18 or over: confirmed 2026-12-16.)
 3. **Open:** the production servers and accounts, and later Apple and Google Play.
 4. **Test with phones:** [BETA_CHECKLIST.md](BETA_CHECKLIST.md), including sound in the background and iPhone.
 5. **Repeat on real servers:** the video load test, one deploy, and a restore.
@@ -1180,3 +1179,20 @@ is `GET /app/versions`, from four new settings: `ANDROID_MIN_BUILD`, `IOS_MIN_BU
 - Tried on the Android emulator: the screen showed, its button opened the link outside the app, and once the server
   allowed the build again the app went back to Home, still signed in. Not tried on an iPhone.
 - **It must be in the first version people install.** Copies without it can't be told to update.
+
+## The two OVHcloud servers (2026-12-16)
+
+Setup files for both, rehearsed on two pretend servers in Docker. **Not yet run on the real ones.**
+
+- **App server:** images are built for Intel/AMD. Pushing to `main` no longer fails while there is no server: it builds
+  the images and skips the deploy.
+- **Video server** (`infra/video`): LiveKit 1.14.1 behind Caddy, with a way in for networks that allow only port 443.
+  Attendance messages are set up by the files.
+- **`bootstrap-vm.sh`** now takes `app` or `video`. Fixed on the way: Ubuntu's cloud image turns SSH passwords back on
+  in a file that was read before ours, so they would have stayed on; and it refuses to run before your own key is there.
+- **Privacy notice** (app and web): OVHcloud in Germany replaces Oracle in London, and LiveKit is no longer a company that
+  receives data.
+- New settings: the seven in [ENVIRONMENT.md §2.1](ENVIRONMENT.md), and `LIVEKIT_HOSTS` in GitHub is now needed.
+
+Results: [DEPLOYMENT_RUNBOOK.md §15](DEPLOYMENT_RUNBOOK.md).
+**Still to do on the real servers:** the setup, a class with real phones, and the 60-person load test (runbook §13.2).

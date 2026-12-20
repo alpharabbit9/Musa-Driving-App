@@ -1,4 +1,4 @@
-# Musa Driving Theory Practice Center
+# Musa Driving Theory Training Center
 
 Monorepo for the Musa Driving Theory app: one Flutter app for students, instructors and admins,
 backed by an Express API and a background worker. The delivery plan is in [plan.md](plan.md);

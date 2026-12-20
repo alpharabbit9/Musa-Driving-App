@@ -45,14 +45,14 @@ Most are accepted online in the account settings. The account must belong to the
 | Provider | Holds | Where | Agreement | Done |
 | --- | --- | --- | --- | --- |
 | Neon | The database | London | Terms / DPA on their site | ☐ |
-| Oracle Cloud | Server (passes through) | London | Part of the services agreement | ☐ |
+| OVHcloud | Both servers: everything passes through, and live sound, pictures and names in class. Not kept | Germany | Part of the contract; download the DPA from the account | ☐ |
 | Cloudflare | Photos, backups | EU | Dashboard → *Configurations* → DPA | ☐ |
 | Twilio | Number, code | US, with UK addendum | Part of the terms | ☐ |
 | Google Firebase | Notification text (with the class name, group and times), device token | US, with UK addendum | Firebase console → *Privacy* | ☐ |
 | Sentry | Error reports without personal details | EU | *Settings → Legal & Compliance* | ☐ |
-| LiveKit Cloud (if used) | Live sound, pictures, names | Nearest region | Ask for the DPA; check the London region is used | ☐ |
 
-If the school runs its own LiveKit server, that row goes, and the notice's LiveKit line changes.
+Live classes run on the school's own server, so LiveKit the company receives nothing. If we ever fall
+back to LiveKit Cloud (ADR-010), it needs a row here, its own agreement, and a line in both notices.
 
 ## 4. Requests from people
 
@@ -76,7 +76,8 @@ A data breach: [RUNBOOKS.md §3](RUNBOOKS.md#3-personal-data-may-have-leaked).
 - [ ] Put the same contact in the app's notice and in Settings → Help.
 - [ ] Pay the ICO data protection fee (almost every business using personal data owes it).
 - [ ] Agree §2 and sign §3.
-- [ ] Confirm every student is **18 or over**. UK learners can start theory at 16 or 17: if any are under 18,
+- [x] Every student is **18 or over** (owner, 2026-12-16). The app doesn't ask for an age, so don't approve anyone
+      younger. UK learners can start theory at 16 or 17: if any are under 18,
       the ICO Children's code applies, the store age answers change, and an adviser must look at live
       video with minors.
 - [ ] Have the notice reviewed.

@@ -6,14 +6,15 @@ same with `prod` names, its own keys, and *Required reviewers* on the GitHub env
 
 ```
 Phones ──HTTPS──► Caddy :443 ──► api :3000 ─┐
-                  (Oracle VM, London)       ├─► Redis (same VM, not published)
+                  (app server, OVHcloud)    ├─► Redis (same server, not published)
                                 worker ─────┤
                                             ├─► Neon Postgres (London)
                                             ├─► Cloudflare R2 (EU): files, backups
                                             ├─► Twilio (SMS), Firebase (push), Sentry (EU)
+Phones ──sound and video──► LiveKit (video server, OVHcloud) ──who joined and left──► api
 ```
 
-Order: Neon → R2 → Twilio → Firebase → Sentry → VM → DNS → GitHub → first deploy → monitoring
+Order: Neon → R2 → Twilio → Firebase → Sentry → servers → DNS → GitHub → first deploy → video server → monitoring
 → restore test → app builds.
 
 ## 1. Neon (database, London)
@@ -73,42 +74,78 @@ Order: Neon → R2 → Twilio → Firebase → Sentry → VM → DNS → GitHub 
    this is a second layer).
 4. Alerts: a rule "a new issue is created" → email, for both projects.
 
-## 6. Oracle Cloud VM (one per environment)
+## 6. The two servers (OVHcloud)
 
-1. Oracle Cloud account with home region **UK South (London)**.
-2. *Compute* → *Instances* → *Create*: image **Ubuntu 24.04**, shape **VM.Standard.A1.Flex**
-   (Ampere, Always Free). Oracle halved the free Arm allowance in 2026 to **2 OCPU / 12 GB in
-   total**, so give each environment **1 OCPU / 6 GB** (staging now, production later). Add
-   **your own** SSH public key. Boot volume 50 GB. London often answers "Out of capacity": try
-   each availability domain, retry later, or upgrade the account to Pay As You Go (free
-   resources stay free; set a budget alert first). Fallback: a Hetzner CAX11 (Arm, EU), which
-   runs the same arm64 images.
-3. *Networking* → the VCN → *Security lists* → *Default security list*: ingress rules for
-   TCP **22**, **80** and **443** from `0.0.0.0/0` only; remove anything else. (SSH can't be
-   limited to GitHub's addresses because they change; it is key-only, with fail2ban.)
-4. Make the deploy key on your PC (ENVIRONMENT.md §3), then:
+| | Server 1: app | Server 2: video |
+| --- | --- | --- |
+| Plan | VPS-2 | VPS-3 |
+| Runs | API, worker, Redis, join website | Live classes (LiveKit) |
+| Files | `infra/deployment` → `/opt/musa` | `infra/video` → `/opt/musa-video` (§13) |
+| Open ports | 22, 80, 443 | 22, 80, 443, 7881 TCP, 7882–7889 UDP |
+
+Both: Ubuntu 24.04, Germany (Limburg). They have Intel/AMD processors; the images are built for those,
+so an ARM server would not run them.
+
+Do this for **each** server, in PowerShell on your PC, from the project folder.
+
+1. Your own key, once for both. Skip it if `$HOME\.ssh\id_ed25519.pub` exists. Choose a passphrase when asked.
+   ```powershell
+   ssh-keygen -t ed25519
    ```
-   scp infra/deployment/bootstrap-vm.sh ubuntu@<vm-ip>:
-   ssh ubuntu@<vm-ip> 'sudo bash bootstrap-vm.sh "<contents of musa-deploy-staging.pub>"'
+2. Open the link in OVHcloud's "your VPS is ready" email for the address and first password. Put your key on
+   the server; type that password when asked:
+   ```powershell
+   Get-Content $HOME\.ssh\id_ed25519.pub | ssh ubuntu@<ip> "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
    ```
-   It updates Ubuntu, turns on automatic security updates, installs Docker, creates the
-   `deploy` user, turns off SSH passwords and root login, opens only 22/80/443 in the host
-   firewall, and creates `/opt/musa` and `/opt/musa/site`.
-5. Create the settings file:
+   If it says the password must be changed, run `ssh ubuntu@<ip>`, change it, and do this step again.
+3. App server only: a second key, for GitHub, without a passphrase (ENVIRONMENT.md §3):
+   ```powershell
+   ssh-keygen -t ed25519 -C musa-deploy -f musa-deploy -N '""'
    ```
-   scp infra/deployment/env.example deploy@<vm-ip>:/opt/musa/.env
-   ssh deploy@<vm-ip> 'chmod 600 /opt/musa/.env && nano /opt/musa/.env'
+   Never commit it. Delete both files once the private half is in GitHub (§7).
+4. Copy the setup script and run it. App server:
+   ```powershell
+   scp infra/deployment/bootstrap-vm.sh ubuntu@<ip>:
+   ssh -t ubuntu@<ip> "sudo bash bootstrap-vm.sh app '$(Get-Content musa-deploy.pub)'"
+   ```
+   Video server:
+   ```powershell
+   scp infra/deployment/bootstrap-vm.sh ubuntu@<ip>:
+   ssh -t ubuntu@<ip> "sudo bash bootstrap-vm.sh video"
+   ```
+   It updates Ubuntu, turns on automatic security updates, installs Docker, creates the `deploy` user, turns
+   off SSH passwords and root login, and closes every port not in the table. It stops before changing
+   anything if your key isn't there, and it is safe to run again.
+5. In a **new** window, check that `ssh deploy@<ip>` works. Then restart the server: `ssh -t ubuntu@<ip> "sudo reboot"`.
+   Locked out? OVHcloud → the VPS → *KVM* console or rescue mode.
+6. App server only: the settings file.
+   ```powershell
+   scp infra/deployment/env.example deploy@<ip>:/opt/musa/.env
+   ssh -t deploy@<ip> "chmod 600 /opt/musa/.env && nano /opt/musa/.env"
    ```
    Fill in every value (ENVIRONMENT.md §1–2). Keep a copy in your password manager.
-6. `ssh-keyscan -t ed25519 <vm-ip>` → `SSH_KNOWN_HOSTS`.
+7. App server only: `ssh-keyscan -t ed25519 <ip>` → `SSH_KNOWN_HOSTS`.
 
 ## 7. DNS and GitHub
 
-1. DNS for your domain: an **A record** `api-staging` → the staging VM's IP (and `api` → the
-   production VM), and `join-staging` / `join` → the same IP for the join website (§7.1). No proxying (grey cloud on Cloudflare DNS), so Caddy can get certificates.
+1. DNS: four **A records**. No AAAA records, and no proxying (grey cloud on Cloudflare), so that certificates and
+   sound and video work.
+
+   | Name | Points at | Setting |
+   | --- | --- | --- |
+   | `api` | app server | `API_DOMAIN` |
+   | `join` | app server | `WEB_DOMAIN` (§7.1) |
+   | `video` | video server | `VIDEO_DOMAIN` (§13) |
+   | `turn` | video server | `TURN_DOMAIN` (§13) |
+
+   DuckDNS (free) is fine for testing: four names there. Before the store release use a real domain, because the
+   API's address is built into the app.
 2. Push the repository to GitHub. CI runs on every push and pull request.
 3. *Settings* → *Environments*: `staging` and `production` (production with *Required
-   reviewers*). Add `SSH_HOST`, `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS` to each.
+   reviewers*). Add `SSH_HOST`, `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`, and the *variable* `LIVEKIT_HOSTS`
+   (`https://video.<domain> wss://video.<domain>`).
+   **We have one app server: put them in `production` only.** Then a push to `main` builds the images but changes
+   nothing on the server; you deploy by hand, outside class hours (§8). Anything in `staging` deploys on every push.
 4. *Settings* → *Actions* → *General* → Workflow permissions: "Read and write" is **not**
    needed; the deploy workflow asks for `packages: write` itself.
 
@@ -127,15 +164,16 @@ A server bootstrapped before Phase 13 needs nothing extra; the deploy makes `/op
 
 ## 8. Deploying
 
-- **Staging:** merge to `main`. When CI passes, *Deploy* builds `musa-api` and `musa-migrate`
-  for arm64, pushes them to GHCR tagged with the commit SHA, and runs `deploy.sh` on the
-  staging VM: pull → `migrate` (stops here and keeps the running version if it fails) → `up` →
+- **Every push to `main`:** when CI passes, *Deploy* builds `musa-api` and `musa-migrate`
+  (Intel/AMD) and pushes them to GHCR tagged with the commit SHA. If `staging` has a server, it deploys there;
+  if not, it stops and says so.
+- **What a deploy does** (`deploy.sh` on the server): pull → `migrate` (stops here and keeps the running version if it fails) → `up` →
   waits up to 2 minutes for `https://<API_DOMAIN>/health` → rolls back to the previous images if
   it never answers. Then it switches the join website to the files built from the same commit; a failed
   release leaves the website as it was.
 - **Production:** *Actions* → *Deploy* → *Run workflow* → environment `production`, SHA of a
-  commit already running on staging (empty = latest `main`). A reviewer approves; the same
-  image is deployed. Nothing is rebuilt.
+  commit whose images are built (empty = latest `main`). A reviewer approves; the same
+  image is deployed. Nothing is rebuilt. The app is away for a few seconds: not during a class.
 - **Manual roll back:** run the workflow again with the previous SHA. Migrations are
   expand-and-contract, so the previous version works with the newer schema.
 - **First deploy:** the images are private. On the VM nothing else is needed; the workflow logs
@@ -154,6 +192,7 @@ Check after the first staging deploy:
 - **Uptime:** an HTTP(S) monitor (UptimeRobot, Better Stack, or similar; free tier) on
   `https://api.<domain>/health` every 5 minutes, alert after 2 failures, to email and phone.
   One for staging too, with email only.
+- **Video server:** the same on `https://video.<domain>/`, which answers `OK`. Check it before class hours.
 - **Errors:** Sentry alerts (§5). The worker also reports jobs that failed for good, and the
   Neon usage warning.
 - **Neon compute:** Neon's own usage emails plus the worker's weekly check.
@@ -198,7 +237,7 @@ The app has one ID for all environments (separate staging/prod apps are deferred
 install either the staging or the production build.
 
 ### Android: Play internal testing
-1. Google Play Console (one-time $25 developer account) → *Create app* "Musa Theory".
+1. Google Play Console (one-time $25 developer account) → *Create app* "Musa Driving Theory Training".
 2. Make the upload key and `android/key.properties` (ENVIRONMENT.md §5).
 3. `flutter build appbundle --release --dart-define-from-file=config/staging.json --dart-define-from-file=config/staging.keys.json`
    → `build/app/outputs/bundle/release/app-release.aab`.
@@ -233,26 +272,65 @@ install either the staging or the production build.
   `docker compose run --rm worker node dist/cli/admin-create.js --phone <number> --name "<full name>"`.
 - Run [BETA_CHECKLIST.md](BETA_CHECKLIST.md).
 
-## 13. LiveKit (live classes)
+## 13. The video server (live classes)
 
-On LiveKit Cloud; for our own server see [ADR-010](decisions/ADR-010-video-hosting.md).
+LiveKit on our own server (`infra/video`). Set the server up first (§6), and the `video` and `turn` names (§7).
 
-1. One LiveKit project for each environment, in the school's account. *Settings* → region pinning: Europe / UK
-   if the plan offers it.
-2. *Settings* → *Keys* → create. Put `LIVEKIT_URL` (`wss://…`), `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` in the
-   server's `.env`, then `docker compose up -d`. Leave `LIVEKIT_SPIKE_ENABLED` off.
-3. *Settings* → *Webhooks* → `https://<API_DOMAIN>/api/v1/webhooks/livekit`, signed with the same key. **Without
-   it there is no attendance.**
-4. Admin app → *Platform settings* → turn **video** on.
-5. Test: one class, two phones. Attendance must show both a few minutes after it ends.
+### 13.1 Set it up
+
+1. Copy the files, then open the settings:
+   ```powershell
+   scp infra/video/docker-compose.yml infra/video/Dockerfile infra/video/Caddyfile deploy@<video-ip>:/opt/musa-video/
+   scp infra/video/env.example deploy@<video-ip>:/opt/musa-video/.env
+   ssh -t deploy@<video-ip> "cd /opt/musa-video && chmod 644 Caddyfile && chmod 600 .env && nano .env"
+   ```
+   Fill in all seven (ENVIRONMENT.md §2.1). `VIDEO_IP` must be the public address: with a private one, people on
+   strict networks can't join. Make the key and secret on the server: `openssl rand -hex 8` and
+   `openssl rand -hex 32`.
+2. Start it. The first time takes a few minutes:
+   ```powershell
+   ssh -t deploy@<video-ip> "cd /opt/musa-video && docker compose build --pull && docker compose up -d"
+   ```
+3. `https://video.<domain>/` shows `OK`.
+4. On the **app** server, in `/opt/musa/.env`: `LIVEKIT_URL=wss://video.<domain>`, and the **same**
+   `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`. Then `docker compose up -d` there. Leave `LIVEKIT_SPIKE_ENABLED` off.
+5. GitHub variable `LIVEKIT_HOSTS` (§7), then deploy once, or browsers refuse to join.
+6. Admin app → *Platform settings* → turn **video** on.
+7. Test: one class, two phones, one on mobile data and one on Wi-Fi. Attendance must show both a few minutes after it
+   ends. Attendance messages are set up by the files; nothing to switch on.
+
+### 13.2 Load test: before the first real class
+
+Outside class hours. The app server plays the 60 students:
+```
+ssh deploy@<app-ip>
+cd /opt/musa && set -a && . <(grep '^LIVEKIT_' .env) && set +a
+docker run --rm -e LIVEKIT_URL -e LIVEKIT_API_KEY -e LIVEKIT_API_SECRET livekit/livekit-cli --yes perf load-test --legacy-auth --room load-test --duration 15m --video-publishers 1 --audio-publishers 5 --subscribers 60 --num-per-second 5
+```
+Meanwhile, `docker stats` on the video server. **Passes** with under 1% lost and no errors in the summary, and the video
+server under about 70% of its processors (100% in `docker stats` is *one* core). If the app server itself is at its limit,
+the result says nothing: use a bigger machine for the students. Record it in [CAPACITY.md §5](CAPACITY.md).
+
+### 13.3 Look after it
+
+- **Look:** `cd /opt/musa-video && docker compose ps`, `docker compose logs --since 30m livekit`.
+- **Update LiveKit**, every few months or for a security notice. Never during a class: it ends the class for everyone.
+  Change the version in `infra/video/docker-compose.yml`, commit, copy the file over, then step 2 above. To go back, the
+  old version the same way.
+- **Restart** both servers about once a month for Ubuntu's updates (`sudo reboot` as `ubuntu`). Everything starts again
+  by itself.
+- **If it dies before a class:** LiveKit Cloud works with the same app. Make a project there, put its three values in
+  `/opt/musa/.env`, add the webhook `https://<API_DOMAIN>/api/v1/webhooks/livekit` signed with the same key, set
+  `LIVEKIT_HOSTS` back to empty and deploy. It costs money, and the privacy notice must name it
+  ([ADR-010](decisions/ADR-010-video-hosting.md)).
 
 ## 14. Going to production
 
-Every value is new: nothing is copied from staging.
+Every value is new: nothing is copied from staging or from your PC.
 
 1. Sections 1–7 again for production: Neon project `musa-prod`, buckets `musa-prod-*`, its own Twilio key,
-   Firebase project, secrets, VM and DNS record. Then §13.
-2. Deploy staging's tested commit to production (§8). The migrations run first; if one fails, the old version
+   Firebase project, secrets, servers and DNS records. Then §13.
+2. Deploy to production (§8). The migrations run first; if one fails, the old version
    keeps running.
 3. First admin, then a **second** admin (§12; [RUNBOOKS.md §1](RUNBOOKS.md)).
 4. Uptime monitor on the production address. `docker compose stop api` for 10 minutes: the alert arrives.
@@ -268,4 +346,6 @@ Every value is new: nothing is copied from staging.
 | 2026-12-15 | **On the development PC:** production images; migrations on an empty database; API and worker with the server's limits (not root, read-only disk, capped memory) | Healthy at 125 MB and 164 MB. Clean stop |
 | 2026-12-15 | **`deploy.sh` with stand-in commands** | Good release goes live. Failed migration: old version kept. Unhealthy release: rolled back |
 | 2026-12-15 | **Backup and restore, locally** | [RUNBOOKS.md §6](RUNBOOKS.md) |
-| | **The same on the staging server, through GitHub Actions: still to do** | |
+| 2026-12-16 | **Both servers, as two pretend ones in Docker:** `bootstrap-vm.sh`, logins, `deploy.sh` with the Intel/AMD images, certificates from a local copy of Let's Encrypt | Passwords refused, only our keys work. App healthy, website and API certificates issued. Video server back by itself after a restart |
+| 2026-12-16 | **Joining a class in Chrome, from a third machine:** normal; class UDP ports blocked; TCP 7881 blocked too; only TCP 443 open | All four joined in under 3 seconds, sound and video, 0 packets lost. Attendance messages reached the API and were accepted |
+| | **The same on the real servers, through GitHub Actions: still to do** | |

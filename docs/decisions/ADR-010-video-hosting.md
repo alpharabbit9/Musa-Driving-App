@@ -1,6 +1,6 @@
 # ADR-010: Video Hosting (LiveKit Cloud or Self-Hosted)
 
-- **Status:** Proposed. Needs the client's approval (plan.md Phase 9 exit). Not decided.
+- **Status:** Accepted 2026-12-16: **option 2, our own server.** The load test on it is still to do.
 - **Date:** 2026-12-10
 
 ## Context
@@ -24,7 +24,14 @@ test; phone measurements are still outstanding).
 3. **LiveKit Cloud, Scale plan** (from $500/month). Only if usage approaches the Ship allowances for
    several months.
 
-## Proposed decision
+## Decision (2026-12-16)
+
+LiveKit on its own OVHcloud VPS-3 (Germany, £12.72 a month incl. VAT), set up from `infra/video`
+([DEPLOYMENT_RUNBOOK.md §13](../DEPLOYMENT_RUNBOOK.md)). At 60 students, 4 hours a day, LiveKit Cloud would cost $236–$573 a month
+(below). In return we do the updates and watch it, and one server failing stops live classes: LiveKit Cloud is the
+fallback, by settings only. It is in Germany, not London, because that is where the ordered plan is offered.
+
+## First proposal (2026-12-10, replaced)
 
 Start Phase 10 on **LiveKit Cloud Ship** with a spending alert, and review self-hosting after the
 beta using real usage. Reason: it removes operations work during the riskiest build phase, and
@@ -63,4 +70,4 @@ the operations work and single-server risk.
 
 - `LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` become server secrets on staging and
   production (see ENVIRONMENT.md §1.4).
-- A data processing agreement with LiveKit is needed (plan.md Phase 12, UK GDPR).
+- No data goes to LiveKit the company, so no agreement with it is needed unless we use the fallback.

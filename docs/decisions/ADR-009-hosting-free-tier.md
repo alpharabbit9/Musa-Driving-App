@@ -2,6 +2,8 @@
 
 - **Status:** Proposed (providers confirmed on sign-up day in Phase 8)
 - **Date:** 2026-12-08
+- **Changed 2026-12-16:** the Oracle VM is replaced by a paid OVHcloud VPS in Germany (Oracle halved its free allowance and
+  was often out of capacity), and video has its own server ([ADR-010](ADR-010-video-hosting.md)). The rest stands.
 
 ## Context
 

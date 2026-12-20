@@ -6,7 +6,7 @@ Calculate attendance fairly and reliably from actual meeting participation. Atte
 
 **Confirmed business rule:** A participant is considered present only after attending at least a minimum percentage of the meeting.
 
-**Not yet specified:** The percentage threshold. It must remain configurable and must be approved by the product owner before production release.
+**Threshold:** 10% of the class's live time (product owner, 2026-12-16). Admins can change it in Platform settings.
 
 ## 2. Source of truth
 
@@ -100,11 +100,11 @@ Before implementation is finalized, the product owner must decide:
 
 Until decided, keep the threshold and policy in configuration and mark attendance as pending/unfinalized rather than guessing.
 
-**As built (Phase 11).** These are the proposed answers (plan.md A4); the client has not confirmed them.
+**As built (Phase 11).** The minimum is the client's; the rest are the proposed answers (plan.md A4), not yet confirmed.
 
 | # | Built as |
 | --- | --- |
-| 1 | Not decided. `attendanceThresholdPercent` in platform settings is empty, so every result is "pending"; setting it works out ended classes' results from then on. |
+| 1 | 10%: the default of `attendanceThresholdPercent` in platform settings. If an admin clears it, results are "pending"; setting it again works out ended classes' results from then on. |
 | 2 | The time the class was actually live (start to end), never the scheduled time. |
 | 3, 4 | Yes: only time in the room counts. |
 | 5 | No grace period. LiveKit itself keeps a dropped connection for up to about 20 seconds before it reports a leave, so a short drop is counted as attended. |

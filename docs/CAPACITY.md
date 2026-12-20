@@ -28,7 +28,7 @@ under 300 MB.
 which would have shown as a rare, random error. And the limit on refreshing sign-ins from one
 address was exactly what 150 people on one Wi-Fi use; it is now 2,000 an hour.
 
-**Not covered:** the real server (a smaller, free Arm machine) and the real database over the network.
+**Not covered:** the real server (OVHcloud VPS-2) and the real database over the network.
 Repeat against staging before the first big class. The load test only runs against a local
 address today, on purpose.
 
@@ -71,9 +71,8 @@ Based on the client's plan: 6 days a week, 4 hours a day, about 60 students.
 
 | Service | Free | Expected | Verdict |
 | --- | --- | --- | --- |
-| LiveKit Cloud | 5,000 minutes a month | about 380,000 | **Must pay, or run our own.** $236–$573 a month, or about £11–£21 for our own server ([ADR-010](decisions/ADR-010-video-hosting.md)) |
+| LiveKit Cloud | 5,000 minutes a month | about 380,000 | **Not used.** $236–$573 a month, against £12.72 for our own server ([ADR-010](decisions/ADR-010-video-hosting.md)) |
 | Neon | 100 compute-hours a month | 26 at its smallest size during 104 class hours, up to 104 if it scales to one full unit, plus quieter hours | **Probably fits; watch the 70% warning** in the first month |
-| Oracle VM | 2 processors, 12 GB, shared by staging and production | The app and worker use about 0.3 GB each | Fits. Our own video server should be a separate machine |
 | Cloudflare R2 | 10 GB | Photos and 30 backups, well under 1 GB | Fits |
 | Text messages | None | One for each sign-in | Paid from day one |
 
@@ -85,7 +84,7 @@ for launch.
 ## 5. Sign-off
 
 - [ ] The profile in §3 is right.
-- [ ] Video hosting is chosen (ADR-010).
+- [x] Video hosting is chosen: our own server (ADR-010).
 - [ ] The video test was repeated on that server and passed. Result: ____
 - [ ] The app test was repeated on staging. Result: ____
 
@@ -93,4 +92,5 @@ for launch.
 | --- | --- | --- |
 | | | |
 
-How to run the tests: [infra/load/README.md](../infra/load/README.md).
+How to run the tests: [infra/load/README.md](../infra/load/README.md); on the real video server,
+[DEPLOYMENT_RUNBOOK.md §13.2](DEPLOYMENT_RUNBOOK.md).

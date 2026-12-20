@@ -1,23 +1,42 @@
 #!/usr/bin/env bash
-# One-time setup of a fresh Oracle Cloud Always Free VM (Ubuntu 24.04, Ampere A1, London).
-# Run as the default `ubuntu` user over SSH, after adding your own public key:
+# One-time setup of a new OVHcloud VPS (Ubuntu 24.04, Intel/AMD). Safe to run again.
 #
-#   scp infra/deployment/bootstrap-vm.sh ubuntu@<vm-ip>:
-#   ssh ubuntu@<vm-ip> 'sudo bash bootstrap-vm.sh "<deploy public key>"'
+#   ssh ubuntu@<ip> 'sudo bash bootstrap-vm.sh app "<GitHub deploy public key>"'   # app server
+#   ssh ubuntu@<ip> 'sudo bash bootstrap-vm.sh video'                              # video server
 #
-# It: updates the OS and turns on unattended security updates; installs Docker; creates a
-# `deploy` user (Docker access, key-only SSH) for GitHub Actions; turns off SSH passwords and
-# root login; opens only 22, 80 and 443 in the host firewall; prepares /opt/musa.
-# Oracle's VCN security list must ALSO allow only 22, 80 and 443 (docs/DEPLOYMENT_RUNBOOK.md).
+# Put your own SSH key on the server first (docs/DEPLOYMENT_RUNBOOK.md §6): passwords stop
+# working here, and the script refuses to start if that would lock you out.
+#
+# It: updates Ubuntu and turns on automatic security updates; installs Docker; creates a
+# `deploy` user (Docker, key-only, no sudo); turns off SSH passwords and root login; opens only
+# the ports this server needs; prepares /opt/musa (app) or /opt/musa-video (video).
 set -euo pipefail
 
-DEPLOY_KEY="${1:?usage: bootstrap-vm.sh \"<deploy user's public SSH key>\"}"
+usage='usage: sudo bash bootstrap-vm.sh app "<deploy public key>"  |  sudo bash bootstrap-vm.sh video'
+ROLE="${1:-}"
+DEPLOY_KEY="${2:-}"
+[[ "$ROLE" == app || "$ROLE" == video ]] || { echo "$usage" >&2; exit 1; }
+[[ "$ROLE" == video || -n "$DEPLOY_KEY" ]] || { echo "$usage" >&2; exit 1; }
 [[ $EUID -eq 0 ]] || { echo "Run with sudo." >&2; exit 1; }
+
+is_key() { ssh-keygen -l -f - >/dev/null 2>&1; }
+if [[ -n "$DEPLOY_KEY" ]] && ! is_key <<<"$DEPLOY_KEY"; then
+  echo "That is not an SSH public key. Paste the contents of the .pub file." >&2
+  exit 1
+fi
+
+ADMIN="${SUDO_USER:-root}"
+ADMIN_KEYS="$(getent passwd "$ADMIN" | cut -d: -f6)/.ssh/authorized_keys"
+if [[ "$ADMIN" == root ]] || ! is_key 2>/dev/null <"$ADMIN_KEYS"; then
+  echo "Stopped, nothing changed: no SSH key for '$ADMIN' on this server yet, and passwords are" >&2
+  echo "about to be turned off. Log in as ubuntu and add your key first (DEPLOYMENT_RUNBOOK §6)." >&2
+  exit 1
+fi
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get -y upgrade
-apt-get install -y ca-certificates curl unattended-upgrades fail2ban
+apt-get -y -o Dpkg::Options::=--force-confold upgrade
+apt-get install -y ca-certificates curl fail2ban ufw unattended-upgrades
 dpkg-reconfigure -f noninteractive unattended-upgrades
 
 # Docker Engine + Compose plugin from Docker's repository.
@@ -29,47 +48,67 @@ echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.
   > /etc/apt/sources.list.d/docker.list
 apt-get update
 apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-systemctl enable --now docker
+systemctl enable --now docker fail2ban
 
-# Deploy user: key-only, in the docker group, no sudo.
+# Deploy user: key-only, in the docker group, no sudo. Your key works too, for looking around.
 if ! id deploy >/dev/null 2>&1; then
   adduser --disabled-password --gecos "" deploy
 fi
 usermod -aG docker deploy
 install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
-echo "$DEPLOY_KEY" > /home/deploy/.ssh/authorized_keys
+{ cat "$ADMIN_KEYS"; echo; echo "$DEPLOY_KEY"; } | sed '/^\s*$/d' | sort -u \
+  > /home/deploy/.ssh/authorized_keys
 chown deploy:deploy /home/deploy/.ssh/authorized_keys
 chmod 600 /home/deploy/.ssh/authorized_keys
 
-# SSH: keys only, no root.
-cat > /etc/ssh/sshd_config.d/90-musa.conf <<'SSHD'
+# SSH: keys only, no root. sshd keeps the FIRST value it reads, and Ubuntu's cloud image turns
+# passwords on in 50-cloud-init.conf, so this file has to sort before that one.
+cat > /etc/ssh/sshd_config.d/00-musa.conf <<'SSHD'
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin no
 PubkeyAuthentication yes
 SSHD
+install -d -m 755 /run/sshd # missing until someone connects; `sshd -t` needs it
 sshd -t
-systemctl reload ssh
-
-# Host firewall. Oracle images ship iptables rules that reject everything but 22; add 80/443
-# before the REJECT rule and save them. (Do not install ufw alongside these rules.)
-for port in 80 443; do
-  if ! iptables -C INPUT -p tcp --dport "$port" -m state --state NEW -j ACCEPT 2>/dev/null; then
-    iptables -I INPUT 5 -p tcp --dport "$port" -m state --state NEW -j ACCEPT
-  fi
+for setting in 'passwordauthentication no' 'permitrootlogin no'; do
+  grep -qx "$setting" <<<"$(sshd -T)" || { echo "SSH still doesn't have: $setting" >&2; exit 1; }
 done
-if ! iptables -C INPUT -p udp --dport 443 -j ACCEPT 2>/dev/null; then
-  iptables -I INPUT 5 -p udp --dport 443 -j ACCEPT
-fi
-if command -v netfilter-persistent >/dev/null; then
-  netfilter-persistent save
-fi
+systemctl reload-or-restart ssh
 
-# App folder: compose file, Caddyfile and site come from the deploy; .env is filled by hand.
-install -d -m 750 -o deploy -g deploy /opt/musa /opt/musa/site
-# Caddy reads the website's files as another user, so these are readable by everyone.
-install -d -m 755 -o deploy -g deploy /opt/musa/web /opt/musa/web/releases
+# Firewall: everything closed except SSH and what this server offers.
+ufw default deny incoming
+ufw default allow outgoing
+ufw allow 22/tcp
+ufw allow 80/tcp
+ufw allow 443/tcp
+ufw allow 443/udp
+if [[ "$ROLE" == video ]]; then
+  # Class sound and video (infra/video/docker-compose.yml).
+  ufw allow 7881/tcp
+  ufw allow 7882:7889/udp
+  # LiveKit asks for bigger network buffers than Ubuntu's, so busy classes don't lose packets.
+  cat > /etc/sysctl.d/90-musa-video.conf <<'SYSCTL'
+net.core.rmem_max = 5000000
+net.core.wmem_max = 5000000
+SYSCTL
+  sysctl -q -p /etc/sysctl.d/90-musa-video.conf
+fi
+ufw --force enable
+
+# The app folder: compose file, Caddyfile and site come from the deploy; .env is filled by hand.
+if [[ "$ROLE" == app ]]; then
+  install -d -m 750 -o deploy -g deploy /opt/musa /opt/musa/site
+  # Caddy reads the website's files as another user, so these are readable by everyone.
+  install -d -m 755 -o deploy -g deploy /opt/musa/web /opt/musa/web/releases
+  next="copy infra/deployment/env.example to /opt/musa/.env, fill it in, chmod 600."
+else
+  install -d -m 750 -o deploy -g deploy /opt/musa-video
+  next="copy infra/video to /opt/musa-video and fill in .env (DEPLOYMENT_RUNBOOK §13)."
+fi
 
 echo
-echo "Done. Next: copy infra/deployment/env.example to /opt/musa/.env, fill it in, chmod 600."
+echo "Done. Keep this window open, and check in a NEW one that you can still log in."
+echo "Next: $next"
+if [[ -f /var/run/reboot-required ]]; then echo "Updates need a restart first: sudo reboot"; fi
 echo "Docker: $(docker --version); Compose: $(docker compose version --short)"

@@ -16,11 +16,10 @@ sign up.
 
 | What changed | Effect | What to do |
 | --- | --- | --- |
-| **Oracle cut its Always Free Arm allowance in half** in 2026, from 4 CPUs / 24 GB to **2 CPUs / 12 GB** in total. | Two free VMs of 2 CPU / 12 GB each no longer fit. | Make the staging VM **1 CPU / 6 GB**. That leaves 1 CPU / 6 GB free for production later. API + worker + Redis + Caddy fit easily. |
-| **Oracle London often shows "Out of capacity"** for Arm VMs. | The VM may not create on the first try. | Try each availability domain, or retry later. Many people report that upgrading the account to *Pay As You Go* fixes this; the free resources stay free. If you upgrade, set a £1 budget alert first. |
+| **Hosting is OVHcloud, not Oracle** (2026-12-16). | Two servers: the app and live classes. The images are built for their Intel/AMD processors. | Step 8 below. |
 | **Neon's free plan gives 100 compute-hours a month per project**, and 1 GB of storage per project. | Branches in one project share the same 100 hours. | Make **two projects**, `musa-staging` and `musa-prod`, instead of one project with two branches. Each then gets its own 100 hours. |
 | **The GitHub repository is public.** | Anyone can read the code. No secrets are in it (checked 2026-12-11). On the free plan, GitHub environments, environment secrets and required reviewers only work in public repositories. | Keep it public for now, or make it private and pay for GitHub Pro (about $4/month) so environment secrets still work. Never commit a real key either way. |
-| **Every push to `main` triggers the Deploy workflow.** | Until the staging VM and its GitHub secrets exist, the deploy step fails (red ✗). | This is expected, not a bug. It goes green after step 8 below. |
+| **Every push to `main` triggers the Deploy workflow.** | It builds the images. It deploys only if `staging` has a server; otherwise it skips that. | Nothing. |
 
 ---
 
@@ -29,7 +28,7 @@ sign up.
 | Need | Free option | Best option | Recommended now |
 | --- | --- | --- | --- |
 | Database | **Neon Free** (London): 100 compute-hours and 1 GB per project | Neon Launch (paid, usage-based) when usage passes ~70% | Neon Free, two projects |
-| Server (API, worker, Redis) | **Oracle Always Free** Arm VM in London (2 CPU / 12 GB total) | **Hetzner CAX11** (Arm, about €6.50/month, Germany = EU). Matches our Arm images with no changes. A London x86 VM (DigitalOcean, Vultr; about $6/month) would need the images built for x86 too | Oracle Free; Hetzner if Oracle has no capacity |
+| Servers | None | **OVHcloud**, Germany: VPS-2 for the app (£8.88/month), VPS-3 for live classes (£12.72/month), incl. VAT, no contract | These two |
 | Domain for HTTPS | **DuckDNS** subdomain (e.g. `musa-staging.duckdns.org`) works with our automatic HTTPS | A real domain: the school's own, or a new `.co.uk` (about £5–10/year at a near-cost registrar such as Cloudflare Registrar or Porkbun) | The school's domain if it has one; DuckDNS is fine for staging |
 | File storage + backups | **Cloudflare R2**: 10 GB, 1M writes and 10M reads a month, no download fees. Cloudflare asks for a card to turn R2 on but doesn't charge inside the free tier | Same | R2 |
 | Sign-in texts (SMS) | **Twilio trial**: free credit, but texts go only to numbers you verify one by one, and they start with a "trial account" line | **Twilio, upgraded** (pay as you go). About $0.04–0.06 per UK text; Bangladesh costs more (check the price page) | Trial for the first testers; upgrade before the client's own people join |
@@ -40,7 +39,7 @@ sign up.
 | iOS test builds | **None.** Apple charges for TestFlight and for push | **Apple Developer Program, $99/year** | Required for any iPhone tester |
 | Mac for iOS builds | **Codemagic** free (500 macOS minutes a month, personal account), or GitHub Actions macOS runners (free in a public repository) | Your own Mac (simplest for the Phase 9 iOS screen-share work in Xcode) | Codemagic for builds. Phase 9 needs Xcode once (see §5) |
 | UK data protection | — | **ICO data protection fee** (around £52/year for a small organisation; check ico.org.uk/fee) | Required if the school isn't already registered |
-| Video (Phase 9 testing) | **LiveKit local server** (already in `pnpm db:up`), or **LiveKit Cloud Build** (free, 5,000 minutes, 100 connections) | LiveKit Cloud Ship (from $50/month) for real 150-student classes (decided in Phase 9) | Local server + free Cloud account |
+| Live classes | LiveKit local server (in `pnpm db:up`) for development | Our own LiveKit on the VPS-3 above. LiveKit Cloud would be $236–$573 a month (ADR-010) | Our own |
 
 **Minimum spend to run the beta:** $99/year (Apple), plus a few pounds of SMS. Optional extras:
 $25 for Play, about £5–10 for a domain, and the ICO fee.
@@ -106,43 +105,32 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 4. Add an alert rule: "a new issue is created" → email.
 
 ### Step 7. Domain (10 minutes; free or about £5–10/year)
-- **Free:** duckdns.org → sign in → add `musa-staging` → after step 8, put the VM's IP in it → `API_DOMAIN=musa-staging.duckdns.org`.
+- **Free:** duckdns.org → sign in → add four names: two with the app server's IP (API, join website), two with the video server's (video, turn). Runbook §7.
 - **Best:** in your domain's DNS, add an **A record** `api-staging` → the VM's IP, with **no proxy** (grey cloud on Cloudflare) → `API_DOMAIN=api-staging.<your-domain>`.
 - **The join website** needs its own second name, pointing at the same IP: `musa-staging-join` on DuckDNS, or an A record `join-staging`. Then `WEB_DOMAIN=musa-staging-join.duckdns.org` and `WEB_BASE_URL=https://musa-staging-join.duckdns.org`.
 - `ACME_EMAIL` = an address you read; certificate warnings go there.
 
-### Step 8. The server (45–60 minutes; free on Oracle)
-1. **Oracle:** sign up with home region **UK South (London)** (a card check is needed).
-2. Make the deploy key on your PC:
-   ```powershell
-   ssh-keygen -t ed25519 -C musa-deploy-staging -f "$HOME\.ssh\musa-deploy-staging" -N '""'
-   ```
-   - The `.pub` file is the public half; it goes to the VM.
-   - The other file is the private half; it goes to GitHub (step 9).
-3. Compute → Instances → Create:
-   - **Ubuntu 24.04**, shape **VM.Standard.A1.Flex**, **1 OCPU / 6 GB**, 50 GB boot volume.
-   - Add *your own* SSH public key (not the deploy key).
-   - If you see "Out of capacity", see §0.
-4. The VCN's default security list: allow ingress only on TCP 22, 80 and 443.
-5. Run `bootstrap-vm.sh` with the deploy key's public half, then fill in `/opt/musa/.env` from `infra/deployment/env.example`. Runbook §6 has the commands.
-6. `ssh-keyscan -t ed25519 <vm-ip>` → `SSH_KNOWN_HOSTS`.
-7. **Hetzner instead:** create a CAX11 with Ubuntu 24.04 in Falkenstein or Nuremberg, add your SSH key, and do steps 4–6 the same way (Hetzner's firewall in place of the security list).
+### Step 8. The two servers (about an hour)
+1. The client orders them (their account guide) and forwards both "VPS ready" emails. The first password's link
+   expires, so do step 2 the same day.
+2. Set up both servers, then the app server's `.env`: runbook §6.
+3. The video server's files and `.env`: runbook §13, after step 10 below.
 
 ### Step 9. GitHub (10 minutes, free while the repo is public)
-1. Repository → Settings → *Environments* → create **`staging`**.
-2. Add the environment secrets `SSH_HOST` (VM IP), `SSH_PRIVATE_KEY` (the whole private key file from step 8), and `SSH_KNOWN_HOSTS`.
+1. Repository → Settings → *Environments* → create **`production`**, with *Required reviewers* = you. (Not `staging`: there is one app server, and `staging` deploys on every push.)
+2. Add the environment secrets `SSH_HOST` (the app server's IP), `SSH_PRIVATE_KEY` (the whole private key file from step 8), and `SSH_KNOWN_HOSTS`.
 3. Then delete the private key file from your PC, or keep it only in your password manager.
-4. Later, create **`production`** with *Required reviewers* = you.
+4. Add the environment *variable* `LIVEKIT_HOSTS`: `https://video.<domain> wss://video.<domain>`.
 
 ### Step 10. First deploy and checks (30 minutes)
-1. Re-run the failed **Deploy** workflow (Actions → Deploy → *Re-run*), or push any commit.
+1. Actions → **Deploy** → *Run workflow* → `production`.
 2. Check that these work:
    - `https://<API_DOMAIN>/health` answers ok.
    - `/privacy` shows the notice.
    - On the VM, `docker compose ps` shows `api` and `worker` as healthy.
 3. Create the first admin on the VM:
    `docker compose run --rm worker node dist/cli/admin-create.js --phone <number> --name "<name>"`.
-4. Add an **UptimeRobot** monitor on `https://<API_DOMAIN>/health` every 5 minutes.
+4. Add **UptimeRobot** monitors on `https://<API_DOMAIN>/health` and `https://<VIDEO_DOMAIN>/` every 5 minutes.
 5. Do the **restore test**, runbook §10. Use a new branch in `musa-staging` as the restore target.
 
 ### Step 11. App builds for testers

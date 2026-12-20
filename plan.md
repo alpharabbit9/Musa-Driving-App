@@ -1,4 +1,4 @@
-# Musa Driving Theory Practice Center — Delivery Plan
+# Musa Driving Theory Training Center — Delivery Plan
 
 **Client:** driving school based in **London, United Kingdom**. Testing also happens from Bangladesh.
 **Scope of this plan:** Backend (API + worker) and the Flutter app (Android + iOS).
@@ -54,7 +54,7 @@ The PRD and techspec are older and conflict with the newer architecture docs in 
 | A1 | The **first admin** is created by a seed/CLI script (`pnpm admin:create --phone ...`). After that, admins create instructors and other admins in the app. | Default |
 | A2 | **Join codes:** one code is auto-generated when a meeting is created and shown once to the creator. It is reusable by eligible students and expires when the meeting ends. Admins can rotate or revoke it; the meeting's instructor can also rotate it, which creates a new visible code. Only the hash is stored. Hosts (the assigned instructor and admins) don't need a code. **Changed for Phase 13 (2026-12-15):** hosts can see and share the code and link again at any time; the code is also stored encrypted. | **Confirm before Phase 6.** API_DESIGN lists rotate as admin-only. |
 | A3 | A meeting targets **one group** (`meetings.group_id`). A student **may be enrolled in more than one group.** | Default (DATABASE_DESIGN §7) |
-| A4 | **Attendance:** the threshold `T` is a platform setting with no default value. Until an admin sets it, results show as "pending". The proposed denominator is **actual live duration (start → end)**. Instructors and admins are excluded from student attendance. | Built as proposed (2026-12-15). **Client to confirm** `T` and any reconnect grace period. |
+| A4 | **Attendance:** the threshold `T` is a platform setting, 10% by default. If an admin clears it, results show as "pending". The proposed denominator is **actual live duration (start → end)**. Instructors and admins are excluded from student attendance. | Built as proposed (2026-12-15). `T` = 10% (client, 2026-12-16). **Client to confirm** any reconnect grace period. |
 | A5 | **Time zone:** store UTC; display and validate in **`Europe/London`**, including the GMT ↔ BST clock changes. **Phones:** stored as E.164 with **UK (+44) as the default country** in the input. Other countries are allowed, so Bangladesh testers can sign in. | Default (D7) |
 | A6 | **Token lifetimes** (configurable): access token 15 minutes; refresh token 30 days with rotation; LiveKit token 10 minutes (reconnects call the join endpoint again). | Must be approved before release (ADR-002) |
 | A7 | **SMS:** an `SmsProvider` interface. In development, a console adapter logs "OTP sent" without the code; the code is visible only in a dev-only mailbox endpoint that is disabled in production. Staging/production use a **UK-capable provider** (e.g. Twilio Verify or Vonage), chosen in Phase 8. **This is never free:** it is paid per message. | Provider TBD |
@@ -195,7 +195,7 @@ Each backend module has its own `routes → controller → service → repositor
 | Need | Development | Staging / beta / first production | Free? |
 |---|---|---|---|
 | PostgreSQL | Docker on your PC | **Neon free plan, AWS London (`aws-eu-west-2`)**; a separate Neon project or branch for staging | ✅ |
-| API + worker + Redis | Docker on your PC | **Oracle Cloud Always Free VM, London (`uk-london-1`)** running Docker Compose (API, worker, Redis, Caddy for HTTPS) | ✅ (card check at sign-up; confirm London capacity then) |
+| API + worker + Redis | Docker on your PC | **OVHcloud VPS-2, Germany** running Docker Compose (API, worker, Redis, Caddy for HTTPS); live classes on a VPS-3 (ADR-010) | ❌ £8.88 + £12.72 a month (changed 2026-12-16) |
 | Files + DB backups | MinIO or local folder | **Cloudflare R2**, EU jurisdiction, private buckets | ✅ up to 10 GB |
 | Push | Firebase dev project | Firebase (FCM → APNs) | ✅ |
 | Errors / uptime | — | Sentry free plan + a free uptime monitor | ✅ |
@@ -640,7 +640,7 @@ P0 ─▶ P1 ─▶ P2 ─▶ P3 ─▶ P4 ─▶ P5 ─▶ P6 ─▶ P7 ─▶ 
 | UK clock changes break class times or reminders | UTC storage + Europe/London conversion + dedicated tests (Phase 6) |
 | UK GDPR obligations | §2.5; basics in Phase 8, completion in Phase 12 |
 | SMS cost and delivery | UK-capable provider; long sessions keep SMS volume low; delivery tested in Phase 8 |
-| Attendance threshold not decided | Configurable; results stay "pending" rather than guessed |
+| Attendance threshold may change | Configurable; 10% by default (client, 2026-12-16) |
 | Scope creep (waiting room, reactions, recording) | Explicitly gated in A11/A12 |
 | Dark mode doubles the visual QA and a screen looks wrong in one theme | Colours only through theme tokens (no hard-coded hex); golden tests in both themes; gallery toggle from Phase 1 |
 | Circular reveal stutters on low-end Android (screen capture + clip each frame) | Built and profiled in Phase 1; capture at device pixel ratio once per switch; reduce-motion fallback; cross-fade in the meeting room |
@@ -653,7 +653,7 @@ P0 ─▶ P1 ─▶ P2 ─▶ P3 ─▶ P4 ─▶ P5 ─▶ P6 ─▶ P7 ─▶ 
 | 2 | **SMS provider** and budget for UK OTP | Phase 8 |
 | 3 | **Data retention** periods for attendance, audit logs, sessions (UK GDPR) | Phase 8 |
 | 4 | **Video budget:** LiveKit Cloud paid plan or self-hosted, and the capacity profile (how many students on camera/mic at once, how many classes at the same time) | Phase 9 |
-| 5 | **A4 — Attendance:** minimum percentage `T`; denominator (actual vs scheduled duration); reconnect grace period | Phase 11 |
+| 5 | **A4 — Attendance:** ~~minimum percentage `T`~~ (10%, 2026-12-16); denominator (actual vs scheduled duration); reconnect grace period | Phase 11 |
 | 6 | **Waiting room, raise hand, reactions:** in Release 1 or later? | Phase 11 |
 | 7 | **Minimum OS versions** (Android API level, iOS version) | Phase 9 (informed by the spike) |
 | 8 | **Dark palette sign-off:** approve the dark token values derived from Design.md (§2.6) | Phase 3 |

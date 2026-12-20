@@ -217,14 +217,14 @@ real meeting room. Local setup: [LIVEKIT_SPIKE.md](LIVEKIT_SPIKE.md) §2.
 #### `LIVEKIT_URL`
 1. **Purpose:** the WebSocket address phones connect to.
 2. **Where:** `apps/api/.env`.
-3. **Value:** local server: `ws://localhost:7880` (a real phone needs `ws://<your PC's LAN IP>:7880`). LiveKit Cloud: [cloud.livekit.io](https://cloud.livekit.io) → your project → *Settings* → copy the `wss://<project>.livekit.cloud` URL.
+3. **Value:** local server: `ws://localhost:7880` (a real phone needs `ws://<your PC's LAN IP>:7880`). On the server: `wss://<VIDEO_DOMAIN>` (§2.1). LiveKit Cloud: [cloud.livekit.io](https://cloud.livekit.io) → your project → *Settings* → copy the `wss://<project>.livekit.cloud` URL.
 4. **Format:** `ws://` or `wss://` URL.
 5. **Optional** until the spike (or Phase 10) is on.
 6. **Not a secret.**
 
 #### `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`
 1. **Purpose:** sign the short-lived participant tokens and check the signature on LiveKit's webhooks.
-2. **Where:** `apps/api/.env`. For LiveKit Cloud, also the server's `.env` (staging only during the spike).
+2. **Where:** `apps/api/.env`; on the app server `/opt/musa/.env`, with the same two values as on the video server (§2.1).
 3. **Value:** local server: `devkey` and `musa_local_only_livekit_secret_0123456789` (they match `infra/docker/livekit/livekit.yaml`). LiveKit Cloud: project → *Settings* → *Keys* → *Create key*. The secret is shown once.
 4. **Format:** key: 3+ characters. Secret: 16+ characters.
 5. **Optional** until the spike (or Phase 10) is on.
@@ -248,6 +248,21 @@ real meeting room. Local setup: [LIVEKIT_SPIKE.md](LIVEKIT_SPIKE.md) §2.
 | `WEB_DOMAIN` (**new in Phase 13**) | The join website's hostname. Add a second DNS **A record** (`join`) to the same VM first; Caddy then gets its certificate. Set it together with `WEB_BASE_URL`. | `join-staging.example.co.uk` / `join.example.co.uk`, without `https://` | No. Empty: no website | No |
 | `ACME_EMAIL` | Let's Encrypt contact for certificate expiry warnings. | an address you read | Yes | No (personal data: keep it out of git) |
 
+### 2.1 The video server (`/opt/musa-video/.env`)
+
+**New on 2026-12-16.** Template: `infra/video/env.example`. Steps: [DEPLOYMENT_RUNBOOK.md §13](DEPLOYMENT_RUNBOOK.md).
+All are required; it refuses to start without them.
+
+| Name | Purpose | Value and format | Secret |
+| --- | --- | --- | --- |
+| `VIDEO_IP` | Where phones send sound and video | This server's public IPv4, from OVHcloud's email: `203.0.113.20` | No |
+| `VIDEO_DOMAIN` | Where the app and website connect | DNS A record → this server: `video.example.co.uk` | No |
+| `TURN_DOMAIN` | The way in for networks that allow only port 443 | A **second** name → this server: `turn.example.co.uk` | No |
+| `API_DOMAIN` | Where attendance messages go | The same as on the app server | No |
+| `ACME_EMAIL` | Certificate warnings | An address you read | No (personal data: keep it out of git) |
+| `LIVEKIT_API_KEY` | Names the key | `openssl rand -hex 8`. Same on both servers | No |
+| `LIVEKIT_API_SECRET` | Signs class tickets and attendance messages | `openssl rand -hex 32`. Same on both servers | **Yes** |
+
 ## 3. GitHub environment secrets (deploy workflow)
 
 GitHub → repository → *Settings* → *Environments* → create `staging` and `production`
@@ -255,13 +270,13 @@ GitHub → repository → *Settings* → *Environments* → create `staging` and
 
 | Name | Purpose | How to get it | Format |
 | --- | --- | --- | --- |
-| `SSH_HOST` | The VM to deploy to | Oracle console → Compute → Instances → the VM → "Public IP address" (or its DNS name) | `203.0.113.10` |
-| `SSH_PRIVATE_KEY` | Logs in as the `deploy` user | On your PC: `ssh-keygen -t ed25519 -C musa-deploy-staging -f musa-deploy-staging -N ""`. The **public** half goes to `bootstrap-vm.sh`; paste the **private** file's whole contents here, then delete the file. One key per environment. | `-----BEGIN OPENSSH PRIVATE KEY-----` … |
+| `SSH_HOST` | The app server | OVHcloud → the app server's page → IPv4 | `203.0.113.10` |
+| `SSH_PRIVATE_KEY` | Logs in as the `deploy` user | On your PC: `ssh-keygen -t ed25519 -C musa-deploy -f musa-deploy -N '""'`. The **public** half goes to `bootstrap-vm.sh`; paste the **private** file's whole contents here, then delete the file. One key per environment. | `-----BEGIN OPENSSH PRIVATE KEY-----` … |
 | `SSH_KNOWN_HOSTS` | Pins the server's identity (no blind trust on first connect) | `ssh-keyscan -t ed25519 <vm-ip>` after bootstrapping; paste the line | `203.0.113.10 ssh-ed25519 AAAA…` |
 
-All three are required for deploys; the deploy job fails at "SSH setup" without them.
+All three are required for deploys. Without `SSH_HOST`, `staging` deploys are skipped; `production` fails at "SSH setup".
 Optional *variable* (not a secret), same page: `LIVEKIT_HOSTS`, the addresses browsers use to reach LiveKit,
-only if it isn't LiveKit Cloud: `https://live.example.co.uk wss://live.example.co.uk`.
+**needed with our own video server**: `https://video.example.co.uk wss://video.example.co.uk`. Empty means LiveKit Cloud.
 `SSH_PRIVATE_KEY` is a secret. `GITHUB_TOKEN` (used to pull the images) is provided by GitHub.
 
 ## 4. Mobile app build values (`apps/mobile/config/<env>.json`)

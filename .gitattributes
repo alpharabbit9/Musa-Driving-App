@@ -1,0 +1,4 @@
+# Server files run on Linux: never give them Windows line endings, whatever git is set to.
+*.sh text eol=lf
+infra/** text=auto eol=lf
+apps/api/Dockerfile text eol=lf

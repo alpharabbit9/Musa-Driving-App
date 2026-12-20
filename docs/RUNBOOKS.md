@@ -66,13 +66,14 @@ df -h / && free -h
 
 | What you see | Likely cause | Do |
 | --- | --- | --- |
-| `/health` doesn't answer | API stopped, or the server is down | `docker compose up -d`. Server unreachable: Oracle console → *Instances* → reboot |
+| `/health` doesn't answer | API stopped, or the server is down | `docker compose up -d`. Server unreachable: OVHcloud → the VPS → *Reboot* |
 | `/health` fine, `/ready` fails | Database or Redis | Neon status page and the project's compute limit (§5); `docker compose logs redis` |
 | Started after a deploy | The new version | GitHub → *Actions* → *Deploy* → run again with the previous commit. Database changes stay compatible with one version back |
 | No sign-in texts arrive | Twilio balance, or the country is blocked | Twilio → *Monitor* → *Logs*. The app says "Couldn't send" (503) |
 | "Too many requests" for a whole room | Many first sign-ins on one Wi-Fi | [RATE_LIMITING.md §7](RATE_LIMITING.md). Ask people to use mobile data for the first sign-in |
-| Class opens but no sound or picture | LiveKit | LiveKit dashboard → *Sessions*; check the plan's limits (§5) and the `LIVEKIT_*` values |
-| Attendance stays empty after a class | LiveKit can't reach us | LiveKit dashboard → *Webhooks* must be `https://<API_DOMAIN>/api/v1/webhooks/livekit`. Missing times can be added by hand in the app |
+| Class opens but no sound or picture | Video server | `https://<VIDEO_DOMAIN>/` must show `OK`. On that server: `cd /opt/musa-video && docker compose ps` and `docker compose logs --since 30m`. Both servers must have the same `LIVEKIT_API_KEY` and secret |
+| One person has no sound or picture, others do | Their network | Ask them to switch between Wi-Fi and mobile data, and to turn any VPN off |
+| Attendance stays empty after a class | The video server can't reach the API | On the video server: `docker compose logs livekit \| grep webhook`. `API_DOMAIN` there must be the API's address. Missing times can be added by hand in the app |
 | Reminders don't arrive | Worker stopped, or Firebase | `docker compose ps worker`; `docker compose up -d worker` |
 | Disk full | Old images | `docker image prune -a --filter until=168h` |
 
@@ -117,7 +118,7 @@ Make a new secret with `openssl rand -hex 32`. Staging and production never shar
 | `OTP_HASH_SECRET` | Codes texted in the last 5 minutes stop working | Edit, `docker compose up -d` |
 | `IDENTIFIER_HASH_SECRET` | Nothing. Counters for repeated attempts start again, and codes being typed may need re-sending | Edit, `docker compose up -d` |
 | `JOIN_CODE_HASH_SECRET` | **Every class code and link stops working.** Hosts make a new one on each class page | Edit, `docker compose up -d`, then tell instructors |
-| `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | A live class can't be joined or controlled until done | LiveKit → *Settings* → *Keys* → add a new key → edit both → `docker compose up -d` → set the **webhook** to sign with the new key → delete the old key |
+| `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | A live class can't be joined or controlled until done | Not during a class. Make new ones, put the same two in `.env` on **both** servers, `docker compose up -d` on the video server, then on the app server |
 | `TWILIO_AUTH_TOKEN` | Nothing | Twilio → *Account* → *API keys & tokens* → make a **secondary** token → edit → up → promote it |
 | `FCM_SERVICE_ACCOUNT_JSON` | Nothing | Firebase → *Service accounts* → new key → edit → up → delete the old key in Google Cloud |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Nothing | Cloudflare → *R2 API tokens* → new token → edit → up → `docker compose run --rm worker node dist/cli/backup.js run` must work → delete the old token |
@@ -149,9 +150,9 @@ Moving never needs new code: each service is a setting. Watch these monthly.
 
 | Service | Free limit | Warning sign | Move |
 | --- | --- | --- | --- |
-| **LiveKit Cloud** | 5,000 participant-minutes a month, 100 people connected at once | **Too small for real classes from day one** (60 students for an hour is about 3,700 minutes) | Ship plan, or our own server: [ADR-010](decisions/ADR-010-video-hosting.md). Change the `LIVEKIT_*` values, set the webhook |
 | **Neon** | 100 compute-hours a month and 1 GB per project | The worker's weekly warning at 70% (email from Sentry) | Upgrade in the Neon console: no change here. Expected to be tight: see [CAPACITY.md §4](CAPACITY.md#4-free-plans) |
-| **Oracle VM** | 2 processors and 12 GB in total | Memory over 80%, or `/health` slow | A paid server in London: follow [DEPLOYMENT_RUNBOOK.md §6–8](DEPLOYMENT_RUNBOOK.md) on it, copy `.env`, then point the DNS record at it. The old server can run until DNS has moved, but stop its **worker** first so jobs don't run twice |
+| **App server** (VPS-2, paid) | Its size | Memory over 80%, or `/health` slow | A bigger OVHcloud plan: the account can upgrade in place. To move instead, follow [DEPLOYMENT_RUNBOOK.md §6–8](DEPLOYMENT_RUNBOOK.md) on the new one, copy `.env`, then point DNS at it. Stop the old **worker** first so jobs don't run twice |
+| **Video server** (VPS-3, paid) | Its size | Over 70% of its processors in a class, or students reporting breaks | A bigger plan, and repeat the load test (runbook §13.2) |
 | **Cloudflare R2** | 10 GB | Dashboard | Charged per GB beyond it; nothing to do |
 | **Sentry** | 5,000 errors a month | Errors stop arriving | Fix the noisy error first |
 

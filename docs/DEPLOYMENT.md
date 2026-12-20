@@ -1,6 +1,6 @@
 # Deployment and Operations
 
-> This page is the general policy. What is actually built (Oracle VM with Docker Compose and
+> This page is the general policy. What is actually built (OVHcloud servers with Docker Compose and
 > Caddy, Neon, R2, GitHub Actions) and how to set it up step by step is in
 > [DEPLOYMENT_RUNBOOK.md](DEPLOYMENT_RUNBOOK.md); every variable is in
 > [ENVIRONMENT.md](ENVIRONMENT.md); the pre-beta test is [BETA_CHECKLIST.md](BETA_CHECKLIST.md).

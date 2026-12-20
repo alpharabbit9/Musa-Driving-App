@@ -10,7 +10,7 @@ question as you go.
 
 | | Why | Who |
 | --- | --- | --- |
-| ☐ **App name.** The icon says "Training Center", the documents say "Practice Center", the app says "Musa Theory" | Shown everywhere | Owner |
+| ✅ **App name:** Musa Driving Theory Training Center, as on the icon (§3 for the stores' 30-character limit) | Shown everywhere | Decided 2026-12-16 |
 | ☐ **App ID.** `com.musadrivingtheory.musa_theory` (Android), `com.musadrivingtheory.musaTheory` (iPhone) | **Can never change** after the first upload | Owner |
 | ☐ **Accounts in the business's name.** Apple $99 a year, Google $25 once. Both ask for a free D-U-N-S number | A *personal* Google account must first run a test with 12 people for 14 days | Owner |
 | ☐ **A way for reviewers to sign in** (§2) | Without one, both stores reject the app | Owner decides, then we build |
@@ -35,7 +35,8 @@ Not built: it changes how sign-in is protected, so it needs your yes.
 
 ## 3. Listing text (UK English)
 
-**Name** (30 characters at most): `Musa Theory`
+**Name** (30 characters at most): `Musa Driving Theory Training`. The full name, Musa Driving Theory Training Center, is 35, so
+it goes in the description. Under the icon on phones: `Musa Theory`, as longer names are cut off there.
 **Subtitle** (iPhone, 30): `Live driving theory classes`
 **Short description** (Android, 80): `Join your live driving theory classes, get reminders and see your attendance.`
 **Category:** Education. **Price:** free. **Countries:** United Kingdom (and Bangladesh for testers).
@@ -43,7 +44,7 @@ Not built: it changes how sign-in is protected, so it needs your yes.
 
 **Description**
 
-> Musa Theory is the app for students and instructors of Musa Driving Theory Practice Center.
+> The app for students and instructors of Musa Driving Theory Training Center.
 >
 > For students:
 > • Join live classes with video, sound and the instructor's shared screen

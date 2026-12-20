@@ -1,0 +1,44 @@
+# Certificates are automatic (Let's Encrypt) once both names' DNS A records point at this server.
+{
+	email {$ACME_EMAIL}
+
+	servers :443 {
+		# No HTTP/3: UDP 443 belongs to LiveKit's TURN.
+		protocols h1 h2
+		listener_wrappers {
+			# Schools and offices often allow only port 443. Calls for the TURN name go to LiveKit
+			# with TLS taken off; everything else carries on to the site below.
+			layer4 {
+				@turn tls sni {$TURN_DOMAIN}
+				route @turn {
+					tls
+					proxy {
+						proxy_protocol v2
+						upstream 127.0.0.1:5349
+					}
+				}
+			}
+			tls
+		}
+	}
+}
+
+# The app, the website and the API connect here: LIVEKIT_URL=wss://<VIDEO_DOMAIN>.
+# No access log on purpose: the address carries each person's room ticket.
+{$VIDEO_DOMAIN} {
+	reverse_proxy 127.0.0.1:7880
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+}
+
+# Only here so Caddy gets this name's certificate. Checked over port 80: on 443 this name is LiveKit's.
+{$TURN_DOMAIN} {
+	tls {
+		issuer acme {
+			disable_tlsalpn_challenge
+		}
+	}
+	respond 404
+}

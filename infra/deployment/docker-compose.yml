@@ -1,4 +1,5 @@
-# Staging and production on one Oracle Cloud Always Free VM each (plan.md Phase 8).
+# The app server: one OVHcloud VPS (docs/DEPLOYMENT_RUNBOOK.md §6). Live classes run on a second
+# one (infra/video).
 # Lives on the server as /opt/musa/docker-compose.yml next to /opt/musa/.env (never in git).
 #
 #   docker compose pull

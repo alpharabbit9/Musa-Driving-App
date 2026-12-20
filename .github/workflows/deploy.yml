@@ -8,8 +8,9 @@ name: Deploy
 #   SSH_HOST         the VM's public IP or hostname
 #   SSH_PRIVATE_KEY  the `deploy` user's private key (ed25519)
 #   SSH_KNOWN_HOSTS  the line from `ssh-keyscan -t ed25519 <host>`
-# Optional variable (not secret): LIVEKIT_HOSTS, where browsers reach LiveKit, only if it isn't
-# LiveKit Cloud (e.g. "https://live.example.co.uk wss://live.example.co.uk").
+# And one variable (not secret): LIVEKIT_HOSTS, where browsers reach our video server
+# ("https://video.example.co.uk wss://video.example.co.uk"). Empty: LiveKit Cloud.
+# Until staging has a server (no SSH_HOST), its deploys are skipped rather than failing.
 # The server's own settings live in /opt/musa/.env on each VM, never in GitHub.
 
 on:
@@ -63,10 +64,6 @@ jobs:
           echo "sha=${{ github.event.workflow_run.head_sha }}" >> "$GITHUB_OUTPUT"
           echo "prefix=$(echo '${{ env.IMAGE_PREFIX }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
 
-      # The Oracle Always Free VM is ARM (Ampere A1).
-      - uses: docker/setup-qemu-action@v3
-        with:
-          platforms: arm64
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -80,7 +77,7 @@ jobs:
           context: .
           file: apps/api/Dockerfile
           target: runtime
-          platforms: linux/arm64
+          platforms: linux/amd64
           push: true
           build-args: GIT_SHA=${{ steps.meta.outputs.sha }}
           tags: |
@@ -95,7 +92,7 @@ jobs:
           context: .
           file: apps/api/Dockerfile
           target: migrate
-          platforms: linux/arm64
+          platforms: linux/amd64
           push: true
           tags: |
             ${{ steps.meta.outputs.prefix }}/musa-migrate:${{ steps.meta.outputs.sha }}
@@ -103,11 +100,34 @@ jobs:
           cache-from: type=gha,scope=migrate
           cache-to: type=gha,scope=migrate,mode=max
 
+  # Only staging deploys by itself, so only staging can be asked to deploy before it has a server.
+  staging:
+    name: Is there a staging server?
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      deployment: false
+    permissions: {}
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+        run: |
+          if [ -n "$SSH_HOST" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "No staging server yet (the SSH_HOST secret is empty): nothing deployed." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   deploy:
     name: Deploy to ${{ github.event.inputs.environment || 'staging' }}
-    needs: build
+    needs: [build, staging]
     # Runs after a build, or on its own for a manual promotion.
-    if: always() && (needs.build.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.build.result == 'skipped'))
+    if: always() && ((needs.build.result == 'success' && needs.staging.outputs.ready == 'true') || (github.event_name == 'workflow_dispatch' && needs.build.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:

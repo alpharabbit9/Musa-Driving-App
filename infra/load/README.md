@@ -58,6 +58,4 @@ docker rm -f lk-load && docker network rm lkload
 ```
 
 On one PC this is only clean up to about 25 people watching: the simulated phones use more power than
-the server. **For the real test**, run the `livekit-cli` line from a second machine with a fast
-connection, with the real server's URL and a key made for the test. On LiveKit Cloud that uses
-paid minutes: 150 people for 15 minutes is about 2,300.
+the server. **For the real test**, see [DEPLOYMENT_RUNBOOK.md §13.2](../../docs/DEPLOYMENT_RUNBOOK.md).

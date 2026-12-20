@@ -66,7 +66,7 @@ COPY --from=build --chown=node:node /app/apps/api/package.json ./apps/api/packag
 WORKDIR /app/apps/api
 ARG GIT_SHA=unknown
 ENV SENTRY_RELEASE=${GIT_SHA}
-LABEL org.opencontainers.image.source="https://github.com/alpharabbit9/musa-driving-theory" \
+LABEL org.opencontainers.image.source="https://github.com/alpharabbit9/Musa-Driving-App" \
       org.opencontainers.image.revision="${GIT_SHA}"
 USER node
 EXPOSE 3000

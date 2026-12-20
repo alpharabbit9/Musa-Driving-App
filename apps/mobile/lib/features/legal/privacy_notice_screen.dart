@@ -13,7 +13,7 @@ class PrivacyNoticeScreen extends StatelessWidget {
   const PrivacyNoticeScreen({super.key});
 
   /// Shown in the screen and checked by a test against the web page.
-  static const lastUpdated = '15 December 2026';
+  static const lastUpdated = '16 December 2026';
 
   @override
   Widget build(BuildContext context) {
@@ -76,13 +76,13 @@ class PrivacyNoticeScreen extends StatelessWidget {
             const SizedBox(height: AppSpace.s3),
             para(
               'This notice explains what personal information the Musa '
-              'Driving Theory Practice Center app uses, why, who it is shared '
+              'Driving Theory Training Center app uses, why, who it is shared '
               'with, how long it is kept and what your rights are. It applies '
               'to students, instructors and administrators.',
             ),
             heading('Who is responsible'),
             para(
-              'Musa Driving Theory Practice Center is the data controller. '
+              'Musa Driving Theory Training Center is the data controller. '
               'For anything about your data, contact the school office.',
             ),
             heading('What we collect'),
@@ -153,23 +153,23 @@ class PrivacyNoticeScreen extends StatelessWidget {
             ),
             table(const [
               ('Neon', 'Database hosting, London (UK).'),
-              ('Oracle Cloud', 'Server hosting, London (UK).'),
+              (
+                'OVHcloud',
+                'Our servers, Germany. They also carry sound, pictures and '
+                    'chat between people in a live class, with your name, '
+                    'and do not keep them.',
+              ),
               ('Cloudflare R2', 'Profile photos and backups, European Union.'),
               (
                 'Twilio',
                 'Sends sign-in codes by text message: your number and the '
                     'code.',
               ),
-              (
-                'LiveKit',
-                'Carries sound, pictures and chat between people in a live '
-                    'class, with your name. It does not keep them.',
-              ),
               ('Google Firebase', 'Delivers notifications to your phone.'),
               ('Sentry', 'Error reports, with personal details removed.'),
             ]),
             para(
-              'Twilio, LiveKit and Google may process data in the United States, '
+              'Twilio and Google may process data in the United States, '
               'protected by the UK International Data Transfer Addendum or the '
               'UK–US data bridge.',
             ),
