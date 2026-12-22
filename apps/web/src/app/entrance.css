@@ -1,0 +1,191 @@
+/*
+ * The admin sign-in: a picture on one side, the form on the other. On a narrow screen the picture
+ * sits on top and the form rises over its lower edge.
+ */
+.split {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background: var(--canvas);
+}
+
+.scene {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 320px;
+  overflow: hidden;
+  background: #09090b;
+}
+
+.scene__picture {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 22%;
+}
+
+/* The road is dark already; this keeps the words readable however the picture is cropped. */
+.scene::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(to top, rgb(9 9 11 / 0.92), rgb(9 9 11 / 0.7) 35%, transparent 65%);
+}
+
+.scene__words {
+  padding: 24px max(20px, env(safe-area-inset-right)) 52px max(20px, env(safe-area-inset-left));
+}
+
+.scene__title {
+  max-width: 14em;
+  font-size: 1.5rem;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.scene__lead {
+  max-width: 34em;
+  margin-top: 8px;
+  color: #d1d1d6;
+  font-size: 0.9375rem;
+  text-wrap: balance;
+}
+
+.scene__signs {
+  display: none;
+}
+
+.split .page {
+  flex: 1;
+  min-height: 0;
+  margin-top: -28px;
+  border-radius: 28px 28px 0 0;
+  border-top: 1px solid var(--card-border);
+}
+
+.split .page::before {
+  position: absolute;
+  border-radius: inherit;
+}
+
+/* The form is the whole of its side, so it needs no card around it. */
+.split .card {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.split .page__main {
+  max-width: 420px;
+}
+
+.note--icon {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.note--icon svg {
+  flex: none;
+}
+
+/* A button that leads onwards: its arrow sits in a disc of the opposite colour. */
+.button--onward {
+  position: relative;
+  min-height: 60px;
+  padding-inline: 64px;
+  font-size: 1.0625rem;
+  box-shadow: 0 10px 24px -8px rgb(0 0 0 / 0.35);
+}
+
+.button__onward {
+  position: absolute;
+  inset-block: 7px;
+  inset-inline-end: 7px;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--on-primary);
+  color: var(--primary);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .button__onward svg {
+    transition: translate 150ms ease-out;
+  }
+
+  .button--onward:hover:not(:disabled) .button__onward svg {
+    translate: 3px 0;
+  }
+}
+
+@media (width >= 900px) {
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(440px, 1fr);
+  }
+
+  .scene {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    min-height: 0;
+  }
+
+  .scene__picture {
+    object-position: 45% 50%;
+  }
+
+  .scene__words {
+    padding: 48px 48px 32px;
+  }
+
+  .scene__title {
+    font-size: clamp(2.25rem, 3.6vw, 3.25rem);
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+  }
+
+  .scene__lead {
+    margin-top: 16px;
+    font-size: 1.0625rem;
+  }
+
+  .scene__signs {
+    display: block;
+    width: min(320px, calc(100% - 96px));
+    margin: 0 48px 48px;
+    color: rgb(255 255 255 / 0.38);
+  }
+
+  .split .page {
+    margin-top: 0;
+    border-radius: 0;
+    border-top: 0;
+  }
+
+  .split .title {
+    font-size: 2.25rem;
+    letter-spacing: -0.03em;
+  }
+}
+
+/* A short, wide window: the words matter more than the pattern. */
+@media (width >= 900px) and (height < 620px) {
+  .scene__signs {
+    display: none;
+  }
+}

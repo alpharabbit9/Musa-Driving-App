@@ -73,6 +73,9 @@ export async function createSpikeToken(
 
 // Class tokens (Phase 10) ----------------------------------------------------------------------
 
+/** The participant attribute that names the sign-in behind a ticket. */
+export const SESSION_ATTRIBUTE = 'session';
+
 export type ClassRole = 'HOST' | 'STUDENT';
 
 /** What a person may publish in a class. */
@@ -102,6 +105,11 @@ export interface ClassTokenInput {
   capabilities: PublishCapabilities;
   /** Signed link to their profile photo, for others in the room. */
   photoUrl?: string | null;
+  /**
+   * The sign-in this ticket belongs to. Staff can have two, so the room guard needs to know which
+   * one is in the class when an admin signs one of them out. Only an id: it opens nothing.
+   */
+  sessionId?: string;
   ttlSeconds: number;
 }
 
@@ -131,6 +139,7 @@ export async function createClassToken(
     attributes: {
       role: input.role.toLowerCase(),
       ...(input.photoUrl ? { photo: input.photoUrl } : {}),
+      ...(input.sessionId ? { [SESSION_ATTRIBUTE]: input.sessionId } : {}),
     },
   });
   const sources =
@@ -272,6 +281,8 @@ export interface RoomModeration {
    * them out.
    */
   remove(roomName: string, identity: string): Promise<{ inRoom: boolean }>;
+  /** The sign-in this person is in the room with. Null: not in the room, or not known. */
+  sessionInRoom(roomName: string, identity: string): Promise<string | null>;
 }
 
 /** Calls in flight at once when one action covers a whole class. */
@@ -392,6 +403,11 @@ export class LiveKitRooms implements RoomStateProvider, RoomControl, RoomModerat
       if (isRoomGone(err)) return { inRoom: false };
       throw err;
     }
+  }
+
+  async sessionInRoom(roomName: string, identity: string): Promise<string | null> {
+    const person = (await this.list(roomName)).find((p) => p.identity === identity);
+    return person?.attributes[SESSION_ATTRIBUTE] ?? null;
   }
 
   /** The people in a room; nobody when the room doesn't exist. */

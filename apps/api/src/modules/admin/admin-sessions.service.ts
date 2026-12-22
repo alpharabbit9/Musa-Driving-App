@@ -18,8 +18,8 @@ import {
 import type { AccessChanged } from '../meetings/room-guard.js';
 
 /**
- * Device & Session Management (plan.md A8, D4). There is at most one active session per user;
- * a person who lost their phone can't sign in elsewhere until an admin revokes the old session
+ * Device & Session Management (plan.md A8, D4). Students have at most one active session, staff
+ * one in the app and one on the website; a person who lost their phone can't sign in elsewhere until an admin revokes the old session
  * here. Revocation is immediate: the next request with that session's token fails.
  */
 

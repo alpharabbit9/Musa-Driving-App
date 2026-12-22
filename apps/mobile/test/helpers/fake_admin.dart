@@ -69,7 +69,7 @@ AdminUserDetail detailOf(AdminUser user, {AdminSession? session}) =>
         for (final role in user.roles)
           RoleAssignment(role: role, assignedAt: _t0, assignedBy: null),
       ],
-      activeSession: session,
+      activeSessions: [?session],
     );
 
 Paged<T> pageOf<T>(List<T> items) => Paged(

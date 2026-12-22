@@ -64,7 +64,9 @@ export interface AdminUserDetailView extends AdminUserView {
   approvedBy: PersonRef | null;
   createdBy: PersonRef | null;
   roleAssignments: { role: RoleName; assignedAt: Date; assignedBy: PersonRef | null }[];
+  /** The newest one. Kept for app versions from before staff could have two. */
   activeSession: AdminSessionView | null;
+  activeSessions: AdminSessionView[];
 }
 
 const personRef = { select: { id: true, name: true } } as const;
@@ -164,7 +166,6 @@ export function userDetailSelect(now: Date) {
       where: activeSessionWhere(now),
       select: sessionSelect,
       orderBy: { createdAt: 'desc' },
-      take: 1,
     },
   } as const satisfies Prisma.UserSelect;
 }
@@ -172,7 +173,7 @@ export function userDetailSelect(now: Date) {
 type UserDetailRow = Prisma.UserGetPayload<{ select: ReturnType<typeof userDetailSelect> }>;
 
 export function toUserDetailView(row: UserDetailRow, now: Date): AdminUserDetailView {
-  const session = row.sessions[0];
+  const sessions = row.sessions.map((session) => toSessionView(session, now));
   const order = sortRoles(row.roles.map((entry) => entry.role.name));
   return {
     ...toUserView(row),
@@ -187,6 +188,7 @@ export function toUserDetailView(row: UserDetailRow, now: Date): AdminUserDetail
         assignedAt: entry.assignedAt,
         assignedBy: entry.assignedBy,
       })),
-    activeSession: session ? toSessionView(session, now) : null,
+    activeSession: sessions[0] ?? null,
+    activeSessions: sessions,
   };
 }

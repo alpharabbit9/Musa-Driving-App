@@ -1,6 +1,7 @@
 import type {
   AccountStatus,
   RoleName,
+  SessionClient,
   SessionRevocationReason,
   SessionScope,
 } from '../../generated/prisma/client.js';
@@ -11,6 +12,8 @@ export interface LoadedSession {
   id: string;
   userId: string;
   scope: SessionScope;
+  /** Where they signed in: the app or the website. */
+  client: SessionClient;
   expiresAt: Date;
   revokedAt: Date | null;
   revocationReason: SessionRevocationReason | null;
@@ -35,6 +38,7 @@ export class PrismaSessionLoader implements SessionLoader {
         id: true,
         userId: true,
         scope: true,
+        client: true,
         expiresAt: true,
         revokedAt: true,
         revocationReason: true,
@@ -48,6 +52,7 @@ export class PrismaSessionLoader implements SessionLoader {
       id: row.id,
       userId: row.userId,
       scope: row.scope,
+      client: row.client,
       expiresAt: row.expiresAt,
       revokedAt: row.revokedAt,
       revocationReason: row.revocationReason,

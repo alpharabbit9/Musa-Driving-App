@@ -1,6 +1,7 @@
 import type {
   AccountStatus,
   DevicePlatform,
+  RoleName,
   SessionClient,
   SessionRevocationReason,
 } from '../../generated/prisma/client.js';
@@ -31,14 +32,16 @@ import type { AccessChanged } from '../meetings/room-guard.js';
 /**
  * Sessions (ADR-002, ADR-006).
  *
- * - One active session per user, enforced by the partial unique index
- *   `sessions_one_active_per_user_uq`. A second sign-in while a FULL session is active gets
- *   409 ACTIVE_SESSION_EXISTS; it never replaces the first (lost devices: admin only, D4).
+ * - Students: one active session, in the app or on the website. Instructors and admins: one in
+ *   the app and one on the website, together. Two partial unique indexes enforce it
+ *   (`sessions_one_active_per_user_uq`, `sessions_one_active_per_client_uq`). A sign-in beyond
+ *   that gets 409 ACTIVE_SESSION_EXISTS; it never replaces the first (lost devices: admin only,
+ *   D4).
  * - STATUS_ONLY sessions (accounts waiting for approval) grant no platform access, so a newer
  *   sign-in replaces them instead of being blocked.
  * - Refresh tokens rotate on every use. Presenting the previous token again is reuse: the
  *   session is revoked and a security event recorded.
- * - Website sessions (Phase 13) count as the one active session too. Their cookie token is not
+ * - Website sessions (Phase 13) count as a student's one active session too. Their cookie token is not
  *   rotated (two tabs would look like reuse), so they last 14 days instead of 30, and one that
  *   hasn't refreshed for 30 minutes is taken as closed: a new sign-in replaces it.
  * - App and website refresh tokens only work on their own routes.
@@ -89,7 +92,10 @@ export interface SessionServiceDeps {
   now?: () => Date;
 }
 
-const ACTIVE_SESSION_INDEX = 'sessions_one_active_per_user_uq';
+const ACTIVE_SESSION_INDEXES = [
+  'sessions_one_active_per_user_uq',
+  'sessions_one_active_per_client_uq',
+];
 const PHONE_INDEX = 'users_phone_e164_uq';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -137,8 +143,9 @@ export class SessionService {
       try {
         return await this.signInOnce(input);
       } catch (err) {
-        if (isUniqueViolation(err, ACTIVE_SESSION_INDEX)) {
-          // Another sign-in for the same account committed first (concurrent logins).
+        if (ACTIVE_SESSION_INDEXES.some((index) => isUniqueViolation(err, index))) {
+          // Another sign-in for the same account committed first. The row lock below makes this
+          // rare; the indexes are what guarantee it.
           const winner = await this.deps.db.session.findFirst({
             where: { user: { phoneE164: input.phoneE164 }, revokedAt: null },
             select: { client: true },
@@ -166,6 +173,9 @@ export class SessionService {
     const refreshTokenExpiresAt = new Date(now.getTime() + days * DAY_MS);
 
     const result = await withTransaction(this.deps, async (tx, ctx) => {
+      // One sign-in at a time per account, and never while an admin is changing its roles.
+      await tx.$queryRaw`
+        SELECT id FROM users WHERE phone_e164 = ${input.phoneE164} FOR NO KEY UPDATE`;
       let user = await tx.user.findUnique({
         where: { phoneE164: input.phoneE164 },
         select: userSelect,
@@ -209,7 +219,9 @@ export class SessionService {
       }
       const scope = user.status === 'ACTIVE' ? 'FULL' : 'STATUS_ONLY';
 
-      const existing = await tx.session.findFirst({
+      const staff = isStaff(user.roles.map((entry) => entry.role.name));
+
+      const open = await tx.session.findMany({
         where: { userId: user.id, revokedAt: null },
         select: {
           id: true,
@@ -220,7 +232,7 @@ export class SessionService {
           lastRefreshedAt: true,
         },
       });
-      if (existing) {
+      for (const existing of open) {
         if (existing.expiresAt <= now) {
           // Expired but never marked: tidy it up so it no longer counts as active.
           await revokeSession(tx, existing.id, { reason: 'EXPIRED', now });
@@ -230,8 +242,10 @@ export class SessionService {
             now,
           });
         } else if (isClosedWebSession(existing, now)) {
+          // Staff keep a quiet website session when it's the app they are signing in to.
+          if (staff && client !== 'WEB') continue;
           await revokeSession(tx, existing.id, { reason: 'SUPERSEDED', now });
-        } else {
+        } else if (!staff || existing.client === client) {
           throw activeSessionExists(existing.client);
         }
       }
@@ -254,6 +268,7 @@ export class SessionService {
           deviceId: device.id,
           scope,
           client,
+          staff,
           refreshTokenHash: refresh.hash,
           expiresAt: refreshTokenExpiresAt,
           createdAt: now,
@@ -466,6 +481,11 @@ export class SessionService {
     });
     await this.deps.accessChanged?.(session.userId);
   }
+}
+
+/** Who may be signed in on the app and the website at the same time (ADR-002 amendment). */
+export function isStaff(roles: readonly RoleName[]): boolean {
+  return roles.includes('INSTRUCTOR') || roles.includes('ADMIN');
 }
 
 function isBlocked(

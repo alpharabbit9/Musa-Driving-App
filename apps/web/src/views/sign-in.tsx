@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, Hourglass, Info } from 'lucide-react';
+import { ArrowRight, Hourglass, Info, ShieldCheck } from 'lucide-react';
 import { type SubmitEvent, useEffect, useState } from 'react';
 import { type Api, Failure, type Me, type OtpChallenge } from '@/lib/api';
 import { codeFromText, isWholeCode } from '@/lib/join-code';
@@ -73,11 +73,14 @@ export function PhoneForm({
   api,
   initial,
   notice,
+  forAdmin,
   onSent,
 }: {
   api: Api;
   initial: string;
   notice: string | null;
+  /** On the way to the admin pages, not to a class. */
+  forAdmin: boolean;
   onSent: (challenge: Challenge) => void;
 }) {
   const [phone, setPhone] = useState(initial);
@@ -105,8 +108,12 @@ export function PhoneForm({
   return (
     <form className="card stack" onSubmit={(event) => void submit(event)} noValidate>
       <div>
-        <Title focus={false}>Sign in to join</Title>
-        <p className="lead">Enter your mobile number and we’ll text you a code.</p>
+        <Title focus={false}>{forAdmin ? 'Admin sign in' : 'Sign in to join'}</Title>
+        <p className="lead">
+          {forAdmin
+            ? 'Enter your mobile number and we’ll text you a code. No password needed.'
+            : 'Enter your mobile number and we’ll text you a code.'}
+        </p>
       </div>
       {notice && (
         <p className="banner" role="status">
@@ -129,14 +136,21 @@ export function PhoneForm({
           setError(null);
         }}
       />
-      <Button type="submit" wide busy={busy}>
+      <Button type="submit" wide busy={busy} onward={forAdmin}>
         Send code
-        <ArrowRight size={20} aria-hidden />
+        {!forAdmin && <ArrowRight size={20} aria-hidden />}
       </Button>
-      <p className="note">
-        New to the school? Sign in with your number and ask to be approved. Only approved students
-        can join a class.
-      </p>
+      {forAdmin ? (
+        <p className="note note--icon">
+          <ShieldCheck size={18} aria-hidden />
+          Only the school’s admins can open the admin pages.
+        </p>
+      ) : (
+        <p className="note">
+          New to the school? Sign in with your number and ask to be approved. Only approved students
+          can join a class.
+        </p>
+      )}
     </form>
   );
 }
@@ -144,6 +158,7 @@ export function PhoneForm({
 export function OtpForm({
   api,
   challenge,
+  forAdmin,
   onSignedIn,
   onBlocked,
   onResent,
@@ -151,6 +166,8 @@ export function OtpForm({
 }: {
   api: Api;
   challenge: Challenge;
+  /** On the way to the admin pages, not to a class. */
+  forAdmin: boolean;
   onSignedIn: (me: Me) => Promise<void>;
   /** The number is right but this account can't come in. */
   onBlocked: (failure: Failure) => boolean;
@@ -223,7 +240,7 @@ export function OtpForm({
           if (digits.length === challenge.codeLength) void verify(digits);
         }}
       />
-      <Button type="submit" wide busy={busy}>
+      <Button type="submit" wide busy={busy} onward={forAdmin}>
         Continue
       </Button>
       <div className="actions">

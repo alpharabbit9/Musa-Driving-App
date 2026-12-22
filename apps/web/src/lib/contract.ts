@@ -8655,7 +8655,7 @@ export interface components {
         INSTRUCTOR: number;
         STUDENT: number;
       };
-      /** @description Sessions not revoked and not expired. */
+      /** @description People signed in now. Someone on both the app and the website counts once. */
       activeSessions: number;
     };
     AdminUser: {
@@ -8772,12 +8772,81 @@ export interface components {
         assignedAt: string;
         assignedBy: components['schemas']['PersonRef'];
       }[];
-      activeSession: components['schemas']['AdminSession'];
+      /** @description The newest of activeSessions. For app versions from before there could be two. */
+      activeSession: {
+        /** Format: uuid */
+        id: string;
+        user: {
+          /** Format: uuid */
+          id: string;
+          name: string | null;
+          phoneE164: string;
+        };
+        scope: components['schemas']['SessionScope'];
+        /** @description Not revoked and not expired. */
+        active: boolean;
+        /**
+         * Format: date-time
+         * @example 2026-12-08T10:15:00.000Z
+         */
+        createdAt: string;
+        /**
+         * Format: date-time
+         * @example 2026-12-08T10:15:00.000Z
+         */
+        expiresAt: string;
+        /**
+         * Format: date-time
+         * @example 2026-12-08T10:15:00.000Z
+         */
+        lastRotatedAt: string | null;
+        /**
+         * Format: date-time
+         * @example 2026-12-08T10:15:00.000Z
+         */
+        revokedAt: string | null;
+        revocationReason: components['schemas']['SessionRevocationReason'];
+        revokedBy: components['schemas']['PersonRef'];
+        device: components['schemas']['AdminDevice'];
+      } | null;
+      /** @description Students: at most one. Instructors and admins: one app and one website session. */
+      activeSessions: components['schemas']['AdminSession'][];
     };
     PersonRef: {
       /** Format: uuid */
       id: string;
       name: string | null;
+    } | null;
+    /** @enum {string|null} */
+    SessionRevocationReason:
+      | 'LOGOUT'
+      | 'ADMIN_REVOKED'
+      | 'ACCOUNT_SUSPENDED'
+      | 'ACCOUNT_DEACTIVATED'
+      | 'ACCOUNT_STATUS_CHANGED'
+      | 'REFRESH_TOKEN_REUSE'
+      | 'EXPIRED'
+      | 'SUPERSEDED'
+      | null;
+    AdminDevice: {
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      platform: 'ANDROID' | 'IOS' | 'WEB';
+      model: string | null;
+      osVersion: string | null;
+      appVersion: string | null;
+      /**
+       * Format: date-time
+       * @example 2026-12-08T10:15:00.000Z
+       */
+      firstSeenAt: string;
+      /**
+       * Format: date-time
+       * @description Updated on every token refresh.
+       * @example 2026-12-08T10:15:00.000Z
+       */
+      lastSeenAt: string;
     } | null;
     AdminSession: {
       /** Format: uuid */
@@ -8814,38 +8883,7 @@ export interface components {
       revocationReason: components['schemas']['SessionRevocationReason'];
       revokedBy: components['schemas']['PersonRef'];
       device: components['schemas']['AdminDevice'];
-    } | null;
-    /** @enum {string|null} */
-    SessionRevocationReason:
-      | 'LOGOUT'
-      | 'ADMIN_REVOKED'
-      | 'ACCOUNT_SUSPENDED'
-      | 'ACCOUNT_DEACTIVATED'
-      | 'ACCOUNT_STATUS_CHANGED'
-      | 'REFRESH_TOKEN_REUSE'
-      | 'EXPIRED'
-      | 'SUPERSEDED'
-      | null;
-    AdminDevice: {
-      /** Format: uuid */
-      id: string;
-      /** @enum {string} */
-      platform: 'ANDROID' | 'IOS' | 'WEB';
-      model: string | null;
-      osVersion: string | null;
-      appVersion: string | null;
-      /**
-       * Format: date-time
-       * @example 2026-12-08T10:15:00.000Z
-       */
-      firstSeenAt: string;
-      /**
-       * Format: date-time
-       * @description Updated on every token refresh.
-       * @example 2026-12-08T10:15:00.000Z
-       */
-      lastSeenAt: string;
-    } | null;
+    };
     RejectRegistration: {
       /**
        * @description Shown to the person in the app.

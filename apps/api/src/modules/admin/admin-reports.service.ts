@@ -56,7 +56,7 @@ export class AdminReportsService {
           _count: { select: { users: { where: { user: { status: 'ACTIVE' } } } } },
         },
       }),
-      db.session.count({ where: activeSessionWhere(this.now()) }),
+      db.user.count({ where: { sessions: { some: activeSessionWhere(this.now()) } } }),
     ]);
 
     const usersByStatus = Object.fromEntries(STATUSES.map((status) => [status, 0])) as Record<

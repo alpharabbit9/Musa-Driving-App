@@ -275,8 +275,8 @@ class _DetailsState extends ConsumerState<_Details> {
       title: 'Sign out this device?',
       message:
           '${_user.displayName} is signed out of '
-          '${session.device?.label ?? 'their device'}. They can then sign '
-          'in on a new phone with a code.',
+          '${session.device?.label ?? 'their device'}. They can sign in '
+          'again with a code.',
       confirmLabel: 'Sign out device',
       destructive: true,
     );
@@ -295,7 +295,9 @@ class _DetailsState extends ConsumerState<_Details> {
     final colors = context.colors;
     final type = context.type;
     final isMe = _isMe;
-    final session = detail.activeSession;
+    final sessions = detail.activeSessions;
+    final staff =
+        user.roles.contains(Role.instructor) || user.roles.contains(Role.admin);
 
     return ListView(
       padding: EdgeInsets.fromLTRB(
@@ -438,28 +440,36 @@ class _DetailsState extends ConsumerState<_Details> {
         ],
         const SizedBox(height: AppSpace.sectionGap),
         GroupedSection(
-          header: 'Device',
-          footer: session == null
+          header: sessions.length > 1 ? 'Devices' : 'Device',
+          footer: sessions.isEmpty
               ? null
+              : staff
+              ? 'Instructors and admins can use the app and the website at '
+                    'the same time, one of each. Sign out a device they have '
+                    'lost.'
               : 'Only one device can be signed in at a time. Sign this one '
                     'out if they have lost it or changed phone.',
           children: [
-            if (session == null)
+            if (sessions.isEmpty)
               const ListRow(
                 title: 'Not signed in',
                 leadingIcon: LucideIcons.smartphone,
-              )
-            else ...[
+              ),
+            for (final session in sessions) ...[
               ListRow(
                 title: session.device?.label ?? 'Unknown device',
                 subtitle:
                     'Signed in ${whenLabel(session.createdAt)}'
                     '${session.device?.appVersion == null ? '' : '\nApp ${session.device!.appVersion}'}',
-                leadingIcon: LucideIcons.smartphone,
+                leadingIcon: session.device?.platform == 'WEB'
+                    ? LucideIcons.laptop
+                    : LucideIcons.smartphone,
               ),
               if (!isMe)
                 ListRow(
-                  title: 'Sign out this device',
+                  title: session.device?.platform == 'WEB'
+                      ? 'Sign out of the website'
+                      : 'Sign out this device',
                   leadingIcon: LucideIcons.logOut,
                   destructive: true,
                   showChevron: false,

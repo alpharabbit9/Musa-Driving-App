@@ -69,9 +69,8 @@ abstract final class Routes {
       '$instructorHome/groups/$groupId';
   static String studentGroup(String groupId) => '$studentHome/groups/$groupId';
 
-  // Classes (plan.md Phase 6). Students and instructors have them in their
-  // Classes tab; admins open them from Home. Detail, join and edit screens
-  // sit on top of the list.
+  // Classes (plan.md Phase 6): every role's Classes tab. Detail, join and
+  // edit screens sit on top of the list.
   static const adminClasses = '/admin/classes';
 
   /// The list of classes for [role].

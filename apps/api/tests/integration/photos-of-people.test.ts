@@ -146,6 +146,7 @@ describe('photos of other people', () => {
     ).verify(res.body.data.connection.token as string);
     expect(token.attributes).toEqual({
       role: 'student',
+      session: student.sessionId,
       photo: `https://storage.test/files/${key}?X-Amz-Expires=43200`,
     });
   });

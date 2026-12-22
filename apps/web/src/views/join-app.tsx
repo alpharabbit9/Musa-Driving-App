@@ -6,6 +6,7 @@ import {
   Api,
   endsSession,
   Failure,
+  isAdmin,
   type JoinEligibility,
   type Me,
   type MeetingDetail,
@@ -14,6 +15,7 @@ import { codeFromPath } from '@/lib/join-code';
 import { remember, remembered } from '@/lib/memory';
 import { classTime, moment } from '@/lib/time';
 import { RoomSession } from '@/room/room-session';
+import { AdminScene } from './admin-scene';
 import { ClassPage } from './class-page';
 import { Button, Message, Page } from './parts';
 import {
@@ -71,6 +73,25 @@ export function JoinApp() {
     [api],
   );
 
+  /** An admin's own way in, from a class in the admin pages: hosts need no code. */
+  const openRoom = useCallback(
+    async (id: string) => {
+      try {
+        const meeting = await api.meeting(id);
+        setView({ name: 'class', meeting, session: new RoomSession(api, meeting, null) });
+      } catch (error) {
+        if (!(error instanceof Failure)) throw error;
+        if (endsSession(error)) return;
+        if (error.code === 'NETWORK') setView({ name: 'offline' });
+        else {
+          remember({ meeting: undefined });
+          setView({ name: 'code', error: error.message });
+        }
+      }
+    },
+    [api],
+  );
+
   /** Where a signed-in person goes next. */
   const enter = useCallback(
     async (person: Me) => {
@@ -88,28 +109,39 @@ export function JoinApp() {
         return;
       }
       setMe(person);
-      const { code } = remembered();
+      const { code, admin, meeting } = remembered();
+      const toAdmin = !code && !meeting && isAdmin(person) && location.hash !== CODE_HASH;
+      if (toAdmin) {
+        // Still remembered, so this page keeps its look until the admin pages open and forget it.
+        location.replace(admin ?? '/admin');
+        return;
+      }
+      remember({ admin: undefined });
       if (code) await check(code);
+      else if (!isAdmin(person)) setView({ name: 'code', error: admin ? NOT_ADMIN : null });
+      else if (meeting) await openRoom(meeting);
       else setView({ name: 'code', error: null });
     },
-    [api, check],
+    [api, check, openRoom],
   );
 
   const open = useCallback(async () => {
     const linked = codeFromPath(location.pathname);
-    if (linked) remember({ code: linked });
+    if (linked) remember({ code: linked, admin: undefined, meeting: undefined });
     // The code stays out of the address bar, the history and anything that reads them.
     if (location.pathname !== '/') history.replaceState(null, '', '/');
     try {
       await enter(await api.refresh());
     } catch (error) {
       if (!(error instanceof Failure)) throw error;
-      const { code, challenge } = remembered();
+      const { code, admin, challenge } = remembered();
       if (error.code === 'NETWORK') setView({ name: 'offline' });
       else if (isBlock(error)) setView({ name: 'blocked', failure: error });
       else if (challenge && Date.parse(challenge.expiresAt) > Date.now()) {
         setView({ name: 'otp', challenge });
-      } else setView(code ? { name: 'phone', notice: null } : { name: 'code', error: null });
+      } else {
+        setView(code || admin ? { name: 'phone', notice: null } : { name: 'code', error: null });
+      }
     }
   }, [api, enter]);
 
@@ -148,10 +180,15 @@ export function JoinApp() {
     setView(remembered().code ? { name: 'phone', notice: null } : { name: 'code', error: null });
   }
 
-  /** Forgets this class and asks for another code. */
+  /** Forgets this class and asks for another code, or goes back to the admin pages. */
   function another() {
     if (view.name === 'class') view.session.dispose();
-    remember({ code: undefined });
+    const { meeting } = remembered();
+    remember({ code: undefined, meeting: undefined });
+    if (meeting) {
+      location.assign(`/admin/classes/${meeting}`);
+      return;
+    }
     setView({ name: 'code', error: null });
   }
 
@@ -162,7 +199,16 @@ export function JoinApp() {
   }, [api]);
 
   if (view.name === 'class') {
-    return <ClassPage key={view.meeting.id} {...view} api={api} me={me} onDone={another} />;
+    return (
+      <ClassPage
+        key={view.meeting.id}
+        {...view}
+        api={api}
+        me={me}
+        onDone={another}
+        fromAdmin={remembered().meeting !== undefined}
+      />
+    );
   }
 
   const account = signedIn && view.name !== 'pending' && view.name !== 'register' && (
@@ -171,8 +217,38 @@ export function JoinApp() {
     </button>
   );
 
+  // Signing in on the way to the admin pages. Not while loading: the server's page can't know.
+  const forAdmin =
+    (view.name === 'phone' || view.name === 'otp' || view.name === 'blocked') &&
+    !remembered().code &&
+    remembered().admin !== undefined;
+
   return (
-    <Page key={view.name} foot={account}>
+    <Page
+      name={view.name}
+      scene={forAdmin && <AdminScene />}
+      foot={
+        <>
+          {account}
+          {view.name === 'code' && (!me || isAdmin(me)) && (
+            <a href="/admin">{me ? 'Admin pages' : 'Admin sign in'}</a>
+          )}
+          {forAdmin && (
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                keepChallenge(undefined);
+                remember({ admin: undefined });
+                setView({ name: 'code', error: null });
+              }}
+            >
+              Join a class instead
+            </button>
+          )}
+        </>
+      }
+    >
       {view.name === 'loading' && <Loading />}
       {view.name === 'offline' && (
         <Message
@@ -211,6 +287,7 @@ export function JoinApp() {
           api={api}
           initial={remembered().phone ?? ''}
           notice={view.notice}
+          forAdmin={forAdmin}
           onSent={(challenge) => {
             keepChallenge(challenge);
             setView({ name: 'otp', challenge });
@@ -222,6 +299,7 @@ export function JoinApp() {
           key={view.challenge.challengeId}
           api={api}
           challenge={view.challenge}
+          forAdmin={forAdmin}
           onSignedIn={async (person) => {
             keepChallenge(undefined);
             await enter(person);
@@ -330,6 +408,12 @@ function Refused({
   );
 }
 
+/** The admin pages' way to the code form; without it, this page sends admins to them. */
+const CODE_HASH = '#code';
+
+const NOT_ADMIN =
+  'The admin pages are for the school’s admins. Enter a class code to join a class.';
+
 const APPROVED = 'You’re approved. Sign in once more to join your class.';
 
 const BLOCKS = [
@@ -375,7 +459,7 @@ function blockedCopy(failure: Failure) {
             tone: 'warning' as const,
             title: 'Signed in on another browser',
             message:
-              'You can use one device at a time. Sign out there, or close that page and try again in 30 minutes.',
+              'You can use one browser at a time. Sign out there, or close that page and try again in 30 minutes.',
           }
         : {
             icon: <Smartphone size={28} />,

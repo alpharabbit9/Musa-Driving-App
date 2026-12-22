@@ -2,7 +2,7 @@
 
 **Client:** driving school based in **London, United Kingdom**. Testing also happens from Bangladesh.
 **Scope of this plan:** Backend (API + worker) and the Flutter app (Android + iOS).
-**Website:** a small Next.js site only for joining a class from a link or code (Phase 13, planned 2026-12-15). It is not a web version of the app.
+**Website:** a small Next.js site only for joining a class from a link or code (Phase 13, planned 2026-12-15). It is not a web version of the app, with one exception for admins: since 2026-12-21 every admin control is also on the website (Phase 14).
 **Last updated:** 2026-12-08
 **Source documents:** everything in `docs/` and `docs/decisions/` (ADR-001 to ADR-004).
 
@@ -42,7 +42,7 @@ The PRD and techspec are older and conflict with the newer architecture docs in 
 | Topic | PRD / techspec said | Newer docs say (followed) |
 |---|---|---|
 | Registration | Admin creates or invites accounts; self-registration TBD | **Students self-register (phone + OTP) and stay `PENDING_APPROVAL` until an admin approves them** (SYSTEM_ARCHITECTURE, AUTHENTICATION) |
-| Sessions | Don't enforce one device until confirmed | **One active session per user across all platforms; a second login is rejected with `409 ACTIVE_SESSION_EXISTS`** (ADR-002) |
+| Sessions | Don't enforce one device until confirmed | **One active session per user across all platforms; a second login is rejected with `409 ACTIVE_SESSION_EXISTS`** (ADR-002). Since 2026-12-21, instructors and admins may have one on the app and one on the website (Phase 14) |
 | Meeting entry | Link + auth + enrollment | **Join code + auth + active account + enrollment/access + not restricted + capacity** (AUTHORIZATION §7) |
 | Account states | `INVITED`, `PENDING_APPROVAL`, `ACTIVE`, `SUSPENDED`, `DEACTIVATED` | `PENDING_APPROVAL`, `ACTIVE`, `REJECTED`, `SUSPENDED`, `DEACTIVATED`. Instructor and admin accounts are created by an admin directly as `ACTIVE`. |
 | Architecture | — | Modular monolith + separate BullMQ worker (ADR-001); PostgreSQL is the source of truth (ADR-004); LiveKit for media (ADR-003) |
@@ -599,7 +599,20 @@ Because of the one-device rule, hosts can also **start and end** a class on the 
 
 **Exit:** an instructor shares one WhatsApp message; a student with the app lands in the class in the app, an approved student without it joins in the browser, and an unapproved person with the same link is refused.
 
-**Not included:** creating or editing classes, class lists, attendance, notifications, profiles and admin tools on the website; guests without an account; recording; a marketing site.
+**Not included:** creating or editing classes, class lists, attendance, notifications and profiles on the website for students and instructors; guests without an account; recording; a marketing site. Admin tools were added later, in Phase 14.
+
+### Phase 14 — Admin on the website, and staff on two devices
+
+> Product owner decision, 2026-12-21: [ADR-002](docs/decisions/ADR-002-session-management.md) and [ADR-011](docs/decisions/ADR-011-join-website-and-links.md) amendments.
+
+- **App:** admins get a Classes tab. Their bottom bar is Home, Classes, People, Profile.
+- **Website, admins only (`/admin`):** everything an admin can do in the app: registrations, people, instructors, groups, classes, attendance, announcements, devices, settings and the activity log. Admins can enter a class from its page without a code. The sign-in has its own page, with a picture on one side.
+- **Website, students and instructors:** joining and running a class only, as before. The API enforces it with an allow list, whatever the page shows.
+- **Signed in on both:** instructors and admins can use one phone **and** one browser together. A second phone or a second browser is refused. Someone who is both student and instructor follows the instructor rule.
+- **Students:** no change. One place at a time; the second sign-in is refused.
+- If staff open the same live class in both places, the newest one takes over.
+
+**Exit:** an admin approves a student, schedules a class and corrects attendance from a computer while signed in on the phone; a student and an instructor who open `/admin` are sent to the join page, and the API answers 403.
 
 ---
 

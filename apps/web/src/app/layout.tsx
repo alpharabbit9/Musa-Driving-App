@@ -3,6 +3,7 @@ import localFont from 'next/font/local';
 import type { ReactNode } from 'react';
 import './globals.css';
 import './room.css';
+import './entrance.css';
 
 // Sora, bundled like the app's (SIL OFL 1.1, fonts/OFL.txt): nothing loads from another site.
 const sora = localFont({

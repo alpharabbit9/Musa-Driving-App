@@ -433,6 +433,168 @@ describe('website sign-in', () => {
       expect((await webVerify(phoneE164)).status).toBe(200);
     });
   });
+
+  describe('what the website can do', () => {
+    async function onWebsite(roles: ('STUDENT' | 'INSTRUCTOR' | 'ADMIN')[]) {
+      const { phoneE164 } = await createUser(db, { roles, name: 'Priya Shah' });
+      const res = await webVerify(phoneE164);
+      return { accessToken: res.body.data.accessToken as string };
+    }
+    const SCHOOL_PAGES = [
+      '/admin/dashboard',
+      '/admin/users',
+      '/admin/settings',
+      '/groups',
+      '/meetings',
+      '/attendance/meetings',
+    ];
+
+    it('admins have the admin pages', async () => {
+      const browser = await onWebsite(['ADMIN']);
+      for (const path of SCHOOL_PAGES) {
+        expect((await get(browser, path)).status, path).toBe(200);
+      }
+      const made = await post(browser, '/groups', { name: 'Mornings' });
+      expect(made.status).toBe(201);
+    });
+
+    it.each([[['STUDENT'] as const], [['INSTRUCTOR'] as const]])(
+      '%s have classes and nothing else, though the app gives them more',
+      async (roles) => {
+        const browser = await onWebsite([...roles]);
+        for (const path of [
+          ...SCHOOL_PAGES,
+          '/users/me',
+          '/users/me/groups',
+          '/notifications',
+          '/instructor/groups',
+        ]) {
+          expect((await get(browser, path)).status, path).toBe(403);
+        }
+        expect((await get(instructor, '/instructor/groups')).status).toBe(200);
+        expect((await get(browser, '/auth/me')).status).toBe(200);
+        // Signed in and allowed to ask: the answer is about the code.
+        const code = await post(browser, '/meetings/join-by-code', { code: 'ABCD-EFGH' });
+        expect(code.status).toBe(404);
+      },
+    );
+
+    it('an instructor runs a class but can’t schedule, change or cancel one', async () => {
+      const scheduled = await post(admin, '/meetings', {
+        groupId,
+        title: 'Road signs',
+        type: 'SCHEDULED',
+        startsAtLocal: '2026-12-08T10:30',
+        durationMinutes: 60,
+      });
+      expect(scheduled.status, JSON.stringify(scheduled.body)).toBe(201);
+      const id = scheduled.body.data.meeting.id as string;
+      const owner = await db.user.findUniqueOrThrow({ where: { id: instructor.userId } });
+      const res = await webVerify(owner.phoneE164);
+      const browser = { accessToken: res.body.data.accessToken as string };
+
+      expect((await get(browser, `/meetings/${id}`)).status).toBe(200);
+      expect((await get(browser, `/meetings/${id}/join-code`)).status).toBe(200);
+      expect((await get(browser, `/meetings/${id}/attendance`)).status).toBe(403);
+      expect((await post(browser, `/meetings/${id}/cancel`)).status).toBe(403);
+      expect((await post(browser, `/meetings/${id}/join-codes`)).status).toBe(403);
+      expect((await post(browser, '/meetings', {})).status).toBe(403);
+      const changed = await request(api.app)
+        .patch(`/api/v1/meetings/${id}`)
+        .set(...bearer(browser.accessToken))
+        .send({ title: 'Changed' });
+      expect(changed.status).toBe(403);
+      expect((await post(browser, `/meetings/${id}/start`)).status).toBe(200);
+      expect((await post(browser, `/meetings/${id}/end`)).status).toBe(200);
+    });
+  });
+
+  describe('instructors and admins: the app and the website together', () => {
+    async function staff(roles: ('STUDENT' | 'INSTRUCTOR' | 'ADMIN')[]) {
+      const user = await createUser(db, { roles, name: 'Priya Shah' });
+      const app = await signIn(api, user.phoneE164);
+      const onWeb = await webVerify(user.phoneE164);
+      expect(onWeb.status, JSON.stringify(onWeb.body)).toBe(200);
+      const browser = { accessToken: onWeb.body.data.accessToken as string };
+      return { user, app, browser, cookie: cookieOf(onWeb) };
+    }
+
+    it('both work at once, in either order', async () => {
+      for (const roles of [['INSTRUCTOR'], ['ADMIN'], ['STUDENT', 'INSTRUCTOR']] as const) {
+        const { app, browser } = await staff([...roles]);
+        expect((await get(app, '/auth/me')).status).toBe(200);
+        expect((await get(browser, '/auth/me')).status).toBe(200);
+      }
+
+      const { phoneE164 } = await createUser(db, { roles: ['ADMIN'], name: 'Tom Reid' });
+      const cookie = cookieOf(await webVerify(phoneE164));
+      // Even a website left closed for a while isn't ended by signing in to the app.
+      api.clock.advance(45 * MINUTE);
+      await signIn(api, phoneE164);
+      expect((await web('/refresh').set('Cookie', cookie)).status).toBe(200);
+    });
+
+    it('but never two phones, or two browsers', async () => {
+      const { user } = await staff(['INSTRUCTOR']);
+      api.clock.advance(61_000);
+      expect((await verifyFor(api, user.phoneE164)).body.error.details).toEqual({
+        signedInOn: 'APP',
+      });
+      expect((await webVerify(user.phoneE164)).body.error.details).toEqual({ signedInOn: 'WEB' });
+      expect(await db.session.count({ where: { userId: user.id, revokedAt: null } })).toBe(2);
+    });
+
+    it('signing out of one leaves the other', async () => {
+      const { app, browser, cookie } = await staff(['ADMIN']);
+      expect((await web('/logout').set('Cookie', cookie)).status).toBe(204);
+      expect((await get(browser, '/auth/me')).status).toBe(401);
+      expect((await get(app, '/auth/me')).status).toBe(200);
+    });
+
+    it('an admin sees both, counted as one person, and can end either', async () => {
+      const before = (await get(admin, '/admin/dashboard')).body.data.activeSessions as number;
+      const { user, app, browser } = await staff(['INSTRUCTOR']);
+      const detail = (await get(admin, `/admin/users/${user.id}`)).body.data;
+      const sessions = detail.activeSessions as { id: string; device: { platform: string } }[];
+      expect(sessions.map((session) => session.device.platform)).toEqual(['WEB', 'ANDROID']);
+      expect(detail.activeSession.id).toBe(sessions[0]?.id);
+      expect((await get(admin, '/admin/dashboard')).body.data.activeSessions).toBe(before + 1);
+
+      await post(admin, `/admin/sessions/${sessions[1]?.id ?? ''}/revoke`);
+      expect((await get(app, '/auth/me')).status).toBe(401);
+      expect((await get(browser, '/auth/me')).status).toBe(200);
+    });
+
+    it('suspending ends both', async () => {
+      const { user, app, browser } = await staff(['INSTRUCTOR']);
+      await post(admin, `/admin/users/${user.id}/suspend`);
+      for (const who of [app, browser]) expect((await get(who, '/auth/me')).status).not.toBe(200);
+      expect(await db.session.count({ where: { userId: user.id, revokedAt: null } })).toBe(0);
+    });
+
+    it('back to one place when they are only a student again', async () => {
+      const removeRole = (userId: string, role: string) =>
+        request(api.app)
+          .delete(`/api/v1/admin/users/${userId}/roles/${role}`)
+          .set(...bearer(admin.accessToken));
+      const { user, app, browser } = await staff(['STUDENT', 'INSTRUCTOR']);
+      expect((await removeRole(user.id, 'INSTRUCTOR')).status).toBe(200);
+      expect((await get(app, '/auth/me')).status).toBe(200);
+      expect((await get(browser, '/auth/me')).status).toBe(401);
+      expect((await webVerify(user.phoneE164)).status).toBe(409);
+    });
+
+    it('a student gets one place, even when both sign-ins arrive together', async () => {
+      const { phoneE164, id } = await newPerson();
+      const service = api.services.sessions;
+      const results = await Promise.allSettled([
+        service.signIn({ phoneE164, client: 'APP', device: { platform: 'ANDROID' } }),
+        service.signIn({ phoneE164, client: 'WEB', device: { platform: 'WEB' } }),
+      ]);
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      expect(await db.session.count({ where: { userId: id, revokedAt: null } })).toBe(1);
+    });
+  });
 });
 
 describe('without WEB_BASE_URL', () => {

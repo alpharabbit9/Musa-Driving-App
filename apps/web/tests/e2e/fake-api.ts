@@ -1,6 +1,6 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import type { BrowserContext, Route } from '@playwright/test';
-import type { JoinEligibility, Me, MeetingDetail, OtpChallenge } from '@/lib/api';
+import type { JoinEligibility, Me, MeetingDetail, OtpChallenge, Schemas } from '@/lib/api';
 
 /**
  * Stands in for the API, for one browser. Holds just enough state for the pages, and gives out
@@ -77,6 +77,9 @@ export class FakeApi {
   name: string | null = 'Oliver Bennett';
   status: Me['user']['status'] = 'ACTIVE';
   host = false;
+  admin = false;
+  /** Who is waiting for approval, for the admin pages. */
+  waiting = [person('Jack Thompson', '+447700900201'), person('Emily Davies', '+447700900202')];
   scope: Me['session']['scope'] = 'FULL';
   /** Set to refuse: by path, after `/api/v1`. */
   refuse: Record<string, Refusal | 'offline' | undefined> = {};
@@ -163,6 +166,7 @@ export class FakeApi {
       case '/mute-all':
         return { muted: await group.muteStudents() };
     }
+    if (path.startsWith('/admin/') || path === '/meetings') return this.adminPages(path);
     const act = /\/participants\/([^/]+)\/(mute|remove)$/.exec(path);
     if (act?.[2] === 'mute') return { muted: await group.muteStudents() };
     if (act?.[1]) {
@@ -170,6 +174,35 @@ export class FakeApi {
       return {};
     }
     throw new Error(`The fake API has no ${path}`);
+  }
+
+  private adminPages(path: string): unknown {
+    if (!this.admin) return refusal(403, 'FORBIDDEN', 'Only admins can do this.');
+    switch (path) {
+      case '/meetings':
+        return [];
+      case '/admin/dashboard':
+        return {
+          pendingRegistrations: this.waiting.length,
+          usersByStatus: {
+            PENDING_APPROVAL: this.waiting.length,
+            ACTIVE: 9,
+            REJECTED: 0,
+            SUSPENDED: 0,
+            DEACTIVATED: 0,
+          },
+          activeUsersByRole: { ADMIN: 1, INSTRUCTOR: 2, STUDENT: 6 },
+          activeSessions: 1,
+        } satisfies Schemas['AdminDashboard'];
+      case '/admin/registrations':
+      case '/admin/users':
+        return this.waiting;
+    }
+    const id = /^\/admin\/registrations\/([^/]+)\/approve$/.exec(path)?.[1];
+    const user = this.waiting.find((each) => each.id === id);
+    if (!user) throw new Error(`The fake API has no ${path}`);
+    this.waiting = this.waiting.filter((each) => each !== user);
+    return { changed: true, user: { ...user, status: 'ACTIVE' } };
   }
 
   private session() {
@@ -183,7 +216,7 @@ export class FakeApi {
         name: this.name,
         phoneE164: '+447700900123',
         status: this.status,
-        roles: [this.host ? 'INSTRUCTOR' : 'STUDENT'],
+        roles: [this.admin ? 'ADMIN' : this.host ? 'INSTRUCTOR' : 'STUDENT'],
         createdAt: inMinutes(-60),
       },
       session: { id: randomUUID(), scope: this.scope, expiresAt: inMinutes(60) },
@@ -271,6 +304,21 @@ export class FakeApi {
 }
 
 const inMinutes = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+
+function person(name: string, phoneE164: string): Schemas['AdminUser'] {
+  const at = inMinutes(-60);
+  return {
+    id: randomUUID(),
+    name,
+    phoneE164,
+    status: 'PENDING_APPROVAL',
+    statusReason: null,
+    roles: ['STUDENT'],
+    signedIn: false,
+    createdAt: at,
+    statusChangedAt: at,
+  } as Schemas['AdminUser'];
+}
 
 function refusal(status: number, code: string, message: string, details?: unknown): Refusal {
   return { status, code, message, details };

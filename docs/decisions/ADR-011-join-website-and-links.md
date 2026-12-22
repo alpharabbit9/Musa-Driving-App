@@ -43,3 +43,11 @@ Recommended for convenience, but the product owner chose to keep one device at a
 ### Joining as a guest
 
 Rejected: only approved accounts may enter a class.
+
+## Amendment: the admin pages (2026-12-21, approved)
+
+- The website also has every admin control in the app, under `/admin`, for admins only. For students and instructors it stays a place to join and run a class.
+- The limit is in the API, not the pages. A website session without the admin role can only call the paths in `apps/api/src/shared/auth/website-access.ts`; anything else is 403. It is an allow list, so a new route is closed to the website until someone adds it.
+- `/admin/*` is one static page. Caddy serves `admin.html` for every address under it and passes the admin API paths on.
+- Addresses hold ids only, never names, numbers or searches.
+- "App and website signed in together" is now allowed for staff ([ADR-002](ADR-002-session-management.md)).

@@ -233,7 +233,12 @@ export const AdminUserDetailSchema = AdminUserSchema.extend({
       assignedBy: PersonRefSchema.nullable(),
     }),
   ),
-  activeSession: AdminSessionSchema.nullable(),
+  activeSession: AdminSessionSchema.nullable().meta({
+    description: 'The newest of activeSessions. For app versions from before there could be two.',
+  }),
+  activeSessions: z.array(AdminSessionSchema).meta({
+    description: 'Students: at most one. Instructors and admins: one app and one website session.',
+  }),
 }).meta({ id: 'AdminUserDetail' });
 
 export const AdminUserActionSchema = z
@@ -279,7 +284,9 @@ export const AdminDashboardSchema = z
       DEACTIVATED: count,
     }),
     activeUsersByRole: z.object({ ADMIN: count, INSTRUCTOR: count, STUDENT: count }),
-    activeSessions: count.meta({ description: 'Sessions not revoked and not expired.' }),
+    activeSessions: count.meta({
+      description: 'People signed in now. Someone on both the app and the website counts once.',
+    }),
   })
   .meta({ id: 'AdminDashboard' });
 

@@ -79,16 +79,21 @@ beforeEach(async () => {
 });
 
 /** LiveKit lets them in (it only checks the signature) and tells the API. */
-async function joins(who: SignedIn, eventId: string = randomUUID()) {
+async function joins(who: SignedIn, eventId: string = randomUUID(), sessionId = who.sessionId) {
   const identity = identityForUser(who.userId);
-  api.rooms.present.set(identity, { micOn: true });
+  api.rooms.present.set(identity, { micOn: true, sessionId });
   const now = api.clock.now().getTime();
   const raw = JSON.stringify({
     event: 'participant_joined',
     id: eventId,
     createdAt: Math.floor(now / 1000),
     room: { name: roomNameForMeeting(id), sid: 'RM_1' },
-    participant: { sid: `PA_${randomUUID()}`, identity, joinedAtMs: String(now) },
+    participant: {
+      sid: `PA_${randomUUID()}`,
+      identity,
+      joinedAtMs: String(now),
+      attributes: { session: sessionId },
+    },
   });
   const jwt = new AccessToken(LIVEKIT.LIVEKIT_API_KEY, LIVEKIT.LIVEKIT_API_SECRET);
   jwt.sha256 = createHash('sha256').update(raw).digest('base64');
@@ -171,6 +176,28 @@ describe('losing access during a class', () => {
 
     await joins(student);
     expect(inRoom(student)).toBe(false);
+  });
+
+  it('signing out the phone of a teacher who is also on the website', async () => {
+    const onWeb = await api.services.sessions.signIn({
+      phoneE164: (await db.user.findUniqueOrThrow({ where: { id: instructor.userId } })).phoneE164,
+      client: 'WEB',
+      device: { platform: 'WEB' },
+    });
+    const browser = onWeb.me.session.id;
+    // Teaching from the laptop: signing out the idle phone doesn't interrupt the class.
+    await joins(instructor, randomUUID(), browser);
+    await as(admin).post(`/admin/sessions/${instructor.sessionId}/revoke`);
+    expect(inRoom(instructor)).toBe(true);
+
+    // The phone's old ticket no longer works, though its owner is still signed in elsewhere.
+    await joins(instructor);
+    expect(inRoom(instructor)).toBe(false);
+
+    // And the sign-in that is in the class is taken out of it.
+    await joins(instructor, randomUUID(), browser);
+    await as(admin).post(`/admin/sessions/${browser}/revoke`);
+    expect(inRoom(instructor)).toBe(false);
   });
 
   it('a stolen refresh token being used twice', async () => {

@@ -1,5 +1,5 @@
 // Serves out/ the way Caddy does in production (infra/deployment/Caddyfile): one page at
-// /join/<code>, the API's few paths passed on, the same headers. For Playwright and local checks.
+// /join/<code>, one at every address under /admin, the API's few paths passed on, the same headers. For Playwright and local checks.
 //
 //   PORT (3100), API_ORIGIN (http://localhost:3000)
 import { createReadStream } from 'node:fs';
@@ -11,7 +11,8 @@ const out = new URL('../out/', import.meta.url);
 const port = Number(process.env.PORT || 3100);
 const api = new URL(process.env.API_ORIGIN || 'http://localhost:3000');
 
-const PASSED_ON = /^\/api\/v1\/(auth\/web\/|auth\/otp\/request$|auth\/registration|meetings\/)/;
+const PASSED_ON =
+  /^\/api\/v1\/(auth\/web\/|auth\/otp\/request$|auth\/registration|(meetings|groups)(\/|$)|attendance\/|admin\/)/;
 const TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.html': 'text/html; charset=utf-8',
@@ -47,7 +48,12 @@ createServer(async (incoming, response) => {
     return void incoming.pipe(upstream);
   }
 
-  const name = pathname === '/' || pathname.startsWith('/join/') ? '/index.html' : pathname;
+  const name =
+    pathname === '/' || pathname.startsWith('/join/')
+      ? '/index.html'
+      : pathname === '/admin' || pathname.startsWith('/admin/')
+        ? '/admin.html'
+        : pathname;
   const file = new URL(`.${decodeURI(name)}`, out);
   const found =
     file.href.startsWith(out.href) && (await stat(file).catch(() => null))?.isFile() === true;

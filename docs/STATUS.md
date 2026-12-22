@@ -1199,3 +1199,18 @@ Setup files for both, rehearsed on two pretend servers in Docker. **Not yet run 
 
 Results: [DEPLOYMENT_RUNBOOK.md §15](DEPLOYMENT_RUNBOOK.md).
 **Still to do on the real servers:** the setup, a class with real phones, and the 60-person load test (runbook §13.2).
+
+## Admin on the website, and staff on two devices (2026-12-21)
+
+Phase 14 in plan.md. **Built and tested on this computer; not live yet.**
+
+- **App:** a Classes tab for admins.
+- **Website:** every admin control in the app, at `/admin`, for admins only, and a sign-in page with a picture. The API
+  refuses everyone else, with an allow list (`website-access.ts`).
+- **Signing in:** instructors and admins can use one phone and one browser together. Students are unchanged.
+- **Tried in Chrome against the local server:** every admin page in light and dark, laptop and phone size, with an
+  accessibility check on each; approving, rejecting, adding a person and a group, enrolling, scheduling, editing,
+  cancelling, starting, entering, leaving and ending a class, an announcement and the settings.
+- **To go live:** the migration `20261221120000_staff_app_and_web` runs with the deploy. Release the API before the new
+  app. No new settings. Staff who are already signed in need to do nothing.
+- Not tried: a real phone and a computer signed in together, and Safari or Firefox.

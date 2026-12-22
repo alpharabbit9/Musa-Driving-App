@@ -1,6 +1,6 @@
 'use client';
 
-import { CircleAlert } from 'lucide-react';
+import { ArrowRight, CircleAlert } from 'lucide-react';
 import {
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
@@ -16,24 +16,39 @@ export function Page({
   children,
   wide = false,
   obsidian = false,
+  name,
+  scene,
   foot,
 }: {
   children: ReactNode;
   wide?: boolean;
   obsidian?: boolean;
+  /** Which step this is: a new one enters with motion, while the frame stays put. */
+  name?: string;
+  /** Fills the other half of the screen, or the top of a narrow one. */
+  scene?: ReactNode;
   foot?: ReactNode;
 }) {
-  return (
+  const frame = (
     <div className={obsidian ? 'page obsidian' : 'page'}>
       <header className="page__brand">
         <img src="/logo.webp" alt="" width={44} height={44} />
         <span>Musa Driving Theory Training Center</span>
       </header>
-      <main className={`page__main enter${wide ? ' page__main--wide' : ''}`}>{children}</main>
+      <main key={name} className={`page__main enter${wide ? ' page__main--wide' : ''}`}>
+        {children}
+      </main>
       <footer className="page__foot">
         {foot}
         <a href="/privacy">Privacy notice</a>
       </footer>
+    </div>
+  );
+  if (!scene) return frame;
+  return (
+    <div className="split">
+      {scene}
+      {frame}
     </div>
   );
 }
@@ -57,6 +72,8 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   compact?: boolean;
   busy?: boolean;
   icon?: ReactNode;
+  /** Ends in a round arrow: the step onwards. */
+  onward?: boolean;
 };
 
 export function Button({
@@ -65,6 +82,7 @@ export function Button({
   compact = false,
   busy = false,
   icon,
+  onward = false,
   children,
   ...rest
 }: ButtonProps) {
@@ -72,6 +90,7 @@ export function Button({
   if (look !== 'primary') names.push(`button--${look}`);
   if (wide) names.push('button--wide');
   if (compact) names.push('button--compact');
+  if (onward) names.push('button--onward');
   return (
     <button
       type="button"
@@ -80,8 +99,13 @@ export function Button({
       disabled={rest.disabled === true || busy}
       aria-busy={busy || undefined}
     >
-      {busy ? <span className="spinner" aria-hidden /> : icon}
+      {!onward && (busy ? <span className="spinner" aria-hidden /> : icon)}
       {children}
+      {onward && (
+        <span className="button__onward" aria-hidden>
+          {busy ? <span className="spinner" /> : <ArrowRight size={20} />}
+        </span>
+      )}
     </button>
   );
 }

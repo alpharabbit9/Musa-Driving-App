@@ -63,6 +63,8 @@ Do not expose stack traces or sensitive internal details to clients.
 
 ## 3. Endpoint map
 
+Website sessions (`/auth/web/*`) of people who aren't admins can use only the paths for joining and running a class; the rest answer 403. See [AUTHORIZATION.md §6](AUTHORIZATION.md).
+
 ### App version
 
 | Method | Endpoint | Purpose | Access |
@@ -90,11 +92,11 @@ Do not expose stack traces or sensitive internal details to clients.
 |---|---|---|---|
 | GET | `/users/me` | Read own profile | Active user |
 | PATCH | `/users/me` | Update allowed profile fields | Active user |
-| GET | `/admin/registrations` | List pending registrations | Admin |
-| POST | `/admin/registrations/:userId/approve` | Approve student | Admin |
 | POST | `/users/me/photo/upload-url` | Start a profile photo upload (signed PUT link) | Active user, or waiting for approval |
 | PUT | `/users/me/photo` | Use the uploaded file as the profile photo | Active user, or waiting for approval |
 | DELETE | `/users/me/photo` | Remove the profile photo | Active user, or waiting for approval |
+| GET | `/admin/registrations` | List pending registrations | Admin |
+| POST | `/admin/registrations/:userId/approve` | Approve student | Admin |
 | POST | `/admin/registrations/:userId/reject` | Reject student | Admin |
 | POST | `/admin/users/:userId/suspend` | Suspend account | Admin |
 | POST | `/admin/users/:userId/reactivate` | Reactivate account, if policy allows | Admin |

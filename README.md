@@ -242,7 +242,10 @@ python tool/make_brand_assets.py ../../assets/logo.png assets/branding; dart run
 ## Good to know
 
 - **Time:** everything is stored in UTC and shown in UK time (Europe/London), whatever the phone's own time zone.
-- **One device at a time:** each person can be signed in on one device. An admin can sign out a lost one.
+- **Signing in:** students can be signed in on one device. Instructors and admins can use the app and the website
+  together, one of each. An admin can sign out a lost one.
+- **Admin on a computer:** admins have the same controls on the website, at `/admin`. Students and instructors use the
+  website only for classes.
 - **Attendance:** a student counts as present after 10% of the class's live time. Admins can change this.
 - **Privacy:** sign-in codes, join codes and tokens stay out of the logs. Students can delete their own account in the
   app. See [Security](docs/SECURITY.md) and [UK GDPR](docs/UK_GDPR.md).

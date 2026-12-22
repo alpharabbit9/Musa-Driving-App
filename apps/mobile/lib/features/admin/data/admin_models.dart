@@ -124,7 +124,7 @@ class AdminUserDetail {
     required this.approvedBy,
     required this.createdBy,
     required this.roleAssignments,
-    required this.activeSession,
+    required this.activeSessions,
   });
 
   factory AdminUserDetail.fromJson(Map<String, dynamic> json) =>
@@ -143,11 +143,10 @@ class AdminUserDetail {
                 assignedBy: PersonRef.maybe(entry['assignedBy']),
               ),
         ],
-        activeSession: json['activeSession'] is Map<String, dynamic>
-            ? AdminSession.fromJson(
-                json['activeSession'] as Map<String, dynamic>,
-              )
-            : null,
+        activeSessions: [
+          for (final session in (json['activeSessions'] as List? ?? const []))
+            AdminSession.fromJson(session as Map<String, dynamic>),
+        ],
       );
 
   final AdminUser user;
@@ -156,7 +155,10 @@ class AdminUserDetail {
   final PersonRef? approvedBy;
   final PersonRef? createdBy;
   final List<RoleAssignment> roleAssignments;
-  final AdminSession? activeSession;
+
+  /// Newest first. Students have at most one; instructors and admins can be
+  /// signed in on the app and the website together.
+  final List<AdminSession> activeSessions;
 
   RoleAssignment? assignment(Role role) {
     for (final entry in roleAssignments) {
@@ -214,8 +216,9 @@ class AdminDevice {
     _ => platform,
   };
 
-  /// e.g. "Pixel 7 · Android 15".
+  /// e.g. "Pixel 7 · Android 15", or "Chrome · Windows" for the website.
   String get label {
+    if (platform == 'WEB') return [model ?? 'Browser', ?osVersion].join(' · ');
     final os = osVersion == null ? platformLabel : '$platformLabel $osVersion';
     return model == null ? os : '$model · $os';
   }

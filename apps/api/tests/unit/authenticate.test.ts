@@ -20,6 +20,7 @@ function session(overrides: Partial<LoadedSession> = {}): LoadedSession {
     id: SESSION_ID,
     userId: USER_ID,
     scope: 'FULL',
+    client: 'APP',
     expiresAt: new Date('2027-01-07T10:00:00Z'),
     revokedAt: null,
     revocationReason: null,

@@ -49,7 +49,30 @@ export async function revokeSession(
   return result.count === 1;
 }
 
-/** Revokes the user's active session, if any (there is at most one). Returns how many. */
+/**
+ * Someone stopped being an instructor or admin, so the one-session rule applies again. The app
+ * stays signed in and the website is signed out; with only one of them open, nothing ends.
+ */
+export async function keepOneSession(client: DbClient, userId: string, now: Date): Promise<void> {
+  const open = await client.session.findMany({
+    where: { userId, revokedAt: null },
+    select: { id: true, client: true, expiresAt: true },
+  });
+  const live = open.filter((session) => session.expiresAt > now);
+  for (const session of open) {
+    if (!live.includes(session)) {
+      await revokeSession(client, session.id, { reason: 'EXPIRED', now });
+    } else if (live.length > 1 && session.client === 'WEB') {
+      await revokeSession(client, session.id, { reason: 'ACCOUNT_STATUS_CHANGED', now });
+    }
+  }
+  await client.session.updateMany({
+    where: { userId, revokedAt: null },
+    data: { staff: false },
+  });
+}
+
+/** Revokes the user's active sessions, if any. Returns how many. */
 export async function revokeUserSessions(
   client: DbClient,
   userId: string,

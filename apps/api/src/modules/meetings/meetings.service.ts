@@ -815,6 +815,7 @@ export class MeetingsService {
           person?.profilePhoto?.storageKey,
           PHOTO_LIMITS.roomUrlSeconds,
         )) ?? null,
+      sessionId: auth.sessionId,
       ttlSeconds: CLASS_TOKEN_TTL_SECONDS,
     });
     return {

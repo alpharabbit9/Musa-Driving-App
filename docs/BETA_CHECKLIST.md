@@ -51,8 +51,11 @@ can be found in Sentry and the logs.
 | 3.6 | Tap the link on a phone **with** the app | The app opens at that class (iPhone: needs the Apple account, until then the website) | | | | | |
 | 3.7 | Tap it on a phone or computer **without** the app | The website; after signing in, the camera check, then the class | | | | | |
 | 3.8 | Same link, number the school doesn't know | Asks for a name, then "Waiting for approval". Approve, sign in again: the class opens | | | | | |
-| 3.9 | Sign in on the website while signed in on the app | Refused: "You're signed in on the app" | | | | | |
-| 3.10 | Close the website, wait 30 minutes, sign in on the app | Signs in | | | | | |
+| 3.9 | As a **student**, sign in on the website while signed in on the app | Refused: "You're signed in on the app" | | | | | |
+| 3.10 | As a **student**, close the website, wait 30 minutes, sign in on the app | Signs in | | | | | |
+| 3.11 | As an **instructor** or **admin**, sign in on the website while signed in on the app | Both stay signed in | | | | | |
+| 3.12 | As an **admin**, open `/admin` on a computer: approve a student, schedule a class, enter it and leave | Each works; leaving returns to the class's page | | | | | |
+| 3.13 | As a **student** and as an **instructor**, open `/admin` | Sent to the join page | | | | | |
 | 3.11 | Instructor on a laptop: start the class, share slides, end it | Students see the slides; everyone sees "The class has finished" | | | | | |
 
 ## 4. Profile, privacy and admin data tools

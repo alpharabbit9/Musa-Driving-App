@@ -75,7 +75,7 @@ Do not silently revoke the first session to allow the second login.
 
 Implementation requirements:
 
-- Enforce one active session per user in PostgreSQL, not only in application memory.
+- Enforce one active session per user in PostgreSQL, not only in application memory. Instructors and admins may have one on the app and one on the website (ADR-002, 2026-12-21).
 - Make session creation atomic to prevent concurrent login races.
 - Return a stable error such as `ACTIVE_SESSION_EXISTS`.
 - Provide an authenticated logout-current-session operation.
@@ -84,7 +84,7 @@ Implementation requirements:
 - Detect refresh-token reuse after rotation and revoke the affected session according to the security policy.
 - If the device is lost, provide a secure recovery/support process to revoke its session.
 
-**Website sessions** (Phase 13, ADR-002): the join website counts as the one device. It refreshes every 10 minutes while open; once it has been closed for 30 minutes, a new sign-in replaces it. An app session is never replaced this way. `ACTIVE_SESSION_EXISTS` says where the person is signed in (`signedInOn`: `APP` or `WEB`).
+**Website sessions** (Phase 13, ADR-002): for students, the website counts as the one device. Instructors and admins can use the app and the website together, one of each. It refreshes every 10 minutes while open; once it has been closed for 30 minutes, a new sign-in replaces it. An app session is never replaced this way. `ACTIVE_SESSION_EXISTS` says where the person is signed in (`signedInOn`: `APP` or `WEB`).
 
 A device record is useful for displaying session context, but the session record is the authority.
 

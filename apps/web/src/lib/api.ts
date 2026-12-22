@@ -2,7 +2,7 @@ import { describeBrowser } from './browser';
 import type { components } from './contract';
 
 /** Types come from the API contract (packages/api-contract); `pnpm generate` refreshes them. */
-type Schemas = components['schemas'];
+export type Schemas = components['schemas'];
 export type Me = Schemas['Me'];
 export type OtpChallenge = Schemas['OtpChallenge'];
 export type RegistrationStatus = Schemas['RegistrationStatus'];
@@ -37,7 +37,24 @@ const TIMEOUT_MS = 20_000;
 /** A token this close to its end is replaced before it is used. */
 const EARLY_MS = 60_000;
 
-type Method = 'GET' | 'POST' | 'PATCH';
+type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+
+/** May use the admin pages. The API checks the role itself, on every call. */
+export const isAdmin = ({ user, session }: Me) =>
+  user.status === 'ACTIVE' && session.scope === 'FULL' && user.roles.includes('ADMIN');
+
+/** One page of a list. */
+export interface Paged<T> {
+  items: T[];
+  page: number;
+  total: number;
+  totalPages: number;
+}
+
+interface Envelope<T> {
+  data: T;
+  meta?: Omit<Paged<T>, 'items'>;
+}
 
 /**
  * Calls to the API, on this site's own origin (Caddy passes them on). The access token lives only
@@ -161,6 +178,29 @@ export class Api {
     });
   }
 
+  // ---- Admin pages (src/admin) --------------------------------------------
+
+  get<T>(path: string): Promise<T> {
+    return this.authed('GET', path);
+  }
+
+  async list<T>(path: string, page: number): Promise<Paged<T>> {
+    const url = `${path}${path.includes('?') ? '&' : '?'}page=${page}`;
+    // A student's attendance carries its list with their totals; every other list is the data.
+    const { data, meta } = await this.authedEnvelope<T[] | { records: T[] }>('GET', url);
+    const items = Array.isArray(data) ? data : data.records;
+    return {
+      items,
+      page: meta?.page ?? 1,
+      total: meta?.total ?? items.length,
+      totalPages: meta?.totalPages ?? 1,
+    };
+  }
+
+  change<T>(method: Exclude<Method, 'GET'>, path: string, body?: unknown): Promise<T> {
+    return this.authed(method, path, body);
+  }
+
   // ---- Plumbing ----------------------------------------------------------
 
   private keep(session: { accessToken: string; accessTokenExpiresAt: string }): void {
@@ -172,14 +212,22 @@ export class Api {
 
   /** With the access token, refreshed first when it is about to end, or once after a 401. */
   private async authed<T>(method: Method, path: string, body?: unknown): Promise<T> {
+    return (await this.authedEnvelope<T>(method, path, body)).data;
+  }
+
+  private async authedEnvelope<T>(
+    method: Method,
+    path: string,
+    body?: unknown,
+  ): Promise<Envelope<T>> {
     try {
       if (!this.token || this.token.expiresAt - Date.now() < EARLY_MS) await this.refresh();
       try {
-        return await this.send<T>(method, path, body, true);
+        return await this.request<T>(method, path, body, true);
       } catch (error) {
         if (!(error instanceof Failure) || error.status !== 401) throw error;
         await this.refresh();
-        return await this.send<T>(method, path, body, true);
+        return await this.request<T>(method, path, body, true);
       }
     } catch (error) {
       if (error instanceof Failure && endsSession(error)) this.ended(error);
@@ -192,7 +240,16 @@ export class Api {
     this.signedOut?.(failure);
   }
 
-  private async send<T>(method: Method, path: string, body?: unknown, auth = false): Promise<T> {
+  private async send<T>(method: Method, path: string, body?: unknown): Promise<T> {
+    return (await this.request<T>(method, path, body)).data;
+  }
+
+  private async request<T>(
+    method: Method,
+    path: string,
+    body?: unknown,
+    auth = false,
+  ): Promise<Envelope<T>> {
     const headers: Record<string, string> = {};
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (auth && this.token) headers['Authorization'] = `Bearer ${this.token.value}`;
@@ -214,8 +271,7 @@ export class Api {
     } catch {
       throw new Failure(OFFLINE, 'NETWORK');
     }
-    const envelope = payload as {
-      data?: T;
+    const envelope = payload as Envelope<T> & {
       error?: { code: string; message: string; details?: unknown };
     };
     if (!response.ok) {
@@ -227,7 +283,7 @@ export class Api {
         error?.details,
       );
     }
-    return envelope.data as T;
+    return envelope;
   }
 }
 

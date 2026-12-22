@@ -71,7 +71,7 @@ export class FakeRoomControl implements RoomControl, RoomModeration {
   }
 
   /** Who is "in" the room: identity → whether their microphone is on. */
-  present = new Map<string, { micOn: boolean }>();
+  present = new Map<string, { micOn: boolean; sessionId?: string }>();
   muted: { room: string; identity: string; source: MediaSource }[] = [];
   removed: { room: string; identity: string }[] = [];
   /** The last permissions the API gave each person in the room. */
@@ -109,6 +109,10 @@ export class FakeRoomControl implements RoomControl, RoomModeration {
     const inRoom = this.present.delete(identity);
     if (inRoom) this.removed.push({ room, identity });
     return Promise.resolve({ inRoom });
+  }
+  sessionInRoom(_room: string, identity: string): Promise<string | null> {
+    if (this.failing) return Promise.reject(new Error('connect ECONNREFUSED'));
+    return Promise.resolve(this.present.get(identity)?.sessionId ?? null);
   }
 }
 

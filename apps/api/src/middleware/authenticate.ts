@@ -3,7 +3,8 @@ import type { AppLogger } from '../infrastructure/logger/logger.js';
 import type { AccessTokenClaims } from '../shared/auth/access-token.js';
 import type { AuthContext } from '../shared/auth/auth-context.js';
 import type { SessionLoader } from '../shared/auth/session-loader.js';
-import { UnauthenticatedError } from '../shared/errors/app-error.js';
+import { allowedOnWebsite } from '../shared/auth/website-access.js';
+import { ForbiddenError, UnauthenticatedError } from '../shared/errors/app-error.js';
 import { ErrorCode } from '../shared/errors/error-codes.js';
 import { SecurityEventType, type SecurityEventInput } from '../shared/security/security-events.js';
 import { clientIp } from '../infrastructure/rate-limit/rate-limiter.js';
@@ -34,6 +35,8 @@ function bearerToken(req: Request): string | null {
  * `authenticate`: verify the access token, then load the session it names and the account
  * behind it from PostgreSQL (ADR-006). The session row is the authority, so sign-out, admin
  * revocation and suspension take effect on the very next request.
+ *
+ * On the website, everyone except admins can only join and run classes (ADR-011).
  *
  * Sets `req.auth`. It does NOT check the account status or role: chain `requireActive()` and
  * `requireRole()` (or use `protect()`, which does the first for you).
@@ -91,6 +94,15 @@ export function authenticate(deps: AuthenticateDeps): RequestHandler {
       roles: session.user.roles,
     };
     req.auth = auth;
+    if (
+      session.client === 'WEB' &&
+      !auth.roles.includes('ADMIN') &&
+      !allowedOnWebsite(req.method, req.originalUrl)
+    ) {
+      throw new ForbiddenError(
+        'Use the Musa Theory app for this. The website is for joining classes.',
+      );
+    }
     next();
   };
 }

@@ -706,7 +706,7 @@
           "activeSessions": {
             "type": "integer",
             "minimum": 0,
-            "description": "Sessions not revoked and not expired."
+            "description": "People signed in now. Someone on both the app and the website counts once."
           }
         },
         "required": [
@@ -984,7 +984,102 @@
             }
           },
           "activeSession": {
-            "$ref": "#/components/schemas/AdminSession"
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "user": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "phoneE164": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "phoneE164"
+                ]
+              },
+              "scope": {
+                "$ref": "#/components/schemas/SessionScope"
+              },
+              "active": {
+                "type": "boolean",
+                "description": "Not revoked and not expired."
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "example": "2026-12-08T10:15:00.000Z"
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time",
+                "example": "2026-12-08T10:15:00.000Z"
+              },
+              "lastRotatedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "example": "2026-12-08T10:15:00.000Z"
+              },
+              "revokedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "example": "2026-12-08T10:15:00.000Z"
+              },
+              "revocationReason": {
+                "$ref": "#/components/schemas/SessionRevocationReason"
+              },
+              "revokedBy": {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              "device": {
+                "$ref": "#/components/schemas/AdminDevice"
+              }
+            },
+            "required": [
+              "id",
+              "user",
+              "scope",
+              "active",
+              "createdAt",
+              "expiresAt",
+              "lastRotatedAt",
+              "revokedAt",
+              "revocationReason",
+              "revokedBy",
+              "device"
+            ],
+            "description": "The newest of activeSessions. For app versions from before there could be two."
+          },
+          "activeSessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminSession"
+            },
+            "description": "Students: at most one. Instructors and admins: one app and one website session."
           }
         },
         "required": [
@@ -1005,7 +1100,8 @@
           "approvedBy",
           "createdBy",
           "roleAssignments",
-          "activeSession"
+          "activeSession",
+          "activeSessions"
         ]
       },
       "PersonRef": {
@@ -1030,11 +1126,83 @@
           "name"
         ]
       },
-      "AdminSession": {
+      "SessionRevocationReason": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "enum": [
+          "LOGOUT",
+          "ADMIN_REVOKED",
+          "ACCOUNT_SUSPENDED",
+          "ACCOUNT_DEACTIVATED",
+          "ACCOUNT_STATUS_CHANGED",
+          "REFRESH_TOKEN_REUSE",
+          "EXPIRED",
+          "SUPERSEDED",
+          null
+        ]
+      },
+      "AdminDevice": {
         "type": [
           "object",
           "null"
         ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "ANDROID",
+              "IOS",
+              "WEB"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "osVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "appVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "firstSeenAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-08T10:15:00.000Z"
+          },
+          "lastSeenAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-08T10:15:00.000Z",
+            "description": "Updated on every token refresh."
+          }
+        },
+        "required": [
+          "id",
+          "platform",
+          "model",
+          "osVersion",
+          "appVersion",
+          "firstSeenAt",
+          "lastSeenAt"
+        ]
+      },
+      "AdminSession": {
+        "type": "object",
         "properties": {
           "id": {
             "type": "string",
@@ -1118,81 +1286,6 @@
           "revocationReason",
           "revokedBy",
           "device"
-        ]
-      },
-      "SessionRevocationReason": {
-        "type": [
-          "string",
-          "null"
-        ],
-        "enum": [
-          "LOGOUT",
-          "ADMIN_REVOKED",
-          "ACCOUNT_SUSPENDED",
-          "ACCOUNT_DEACTIVATED",
-          "ACCOUNT_STATUS_CHANGED",
-          "REFRESH_TOKEN_REUSE",
-          "EXPIRED",
-          "SUPERSEDED",
-          null
-        ]
-      },
-      "AdminDevice": {
-        "type": [
-          "object",
-          "null"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "platform": {
-            "type": "string",
-            "enum": [
-              "ANDROID",
-              "IOS",
-              "WEB"
-            ]
-          },
-          "model": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "osVersion": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "appVersion": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "firstSeenAt": {
-            "type": "string",
-            "format": "date-time",
-            "example": "2026-12-08T10:15:00.000Z"
-          },
-          "lastSeenAt": {
-            "type": "string",
-            "format": "date-time",
-            "example": "2026-12-08T10:15:00.000Z",
-            "description": "Updated on every token refresh."
-          }
-        },
-        "required": [
-          "id",
-          "platform",
-          "model",
-          "osVersion",
-          "appVersion",
-          "firstSeenAt",
-          "lastSeenAt"
         ]
       },
       "RejectRegistration": {
@@ -5069,6 +5162,7 @@
           "Users"
         ],
         "summary": "Remove my profile photo",
+        "description": "Also open to an applicant waiting for approval.",
         "security": [
           {
             "bearerAuth": []
@@ -5162,7 +5256,6 @@
                     "data": {
                       "$ref": "#/components/schemas/AdminDashboard"
                     },
-        "description": "Also open to an applicant waiting for approval.",
                     "meta": {
                       "$ref": "#/components/schemas/ResponseMeta"
                     }

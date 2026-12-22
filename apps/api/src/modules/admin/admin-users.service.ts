@@ -18,6 +18,8 @@ import { ErrorCode } from '../../shared/errors/error-codes.js';
 import { findPage, type Page } from '../../shared/http/pagination.js';
 import { maskPhone, normalizePhone } from '../../shared/phone/phone.js';
 import { sortRoles } from '../auth/me.js';
+import { keepOneSession } from '../auth/session-revocation.js';
+import { isStaff } from '../auth/session.service.js';
 import { lockUser, setAccountStatus } from '../users/account-status.js';
 import type {
   CreateUserBody,
@@ -386,6 +388,7 @@ export class AdminUsersService {
       await tx.userRole.delete({ where: { userId_roleId: { userId, roleId: entry.roleId } } });
       if (role === 'ADMIN') await assertAnAdminRemains(tx);
       const remaining = current.filter((item) => item.name !== role).map((item) => item.name);
+      if (!isStaff(remaining)) await keepOneSession(tx, userId, this.now());
       await writeAuditLog(tx, {
         actor: { userId: actor.userId },
         action: AuditAction.ROLE_REMOVED,

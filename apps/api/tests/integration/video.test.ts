@@ -125,7 +125,7 @@ describe('room tokens', () => {
     const token = await claims(connection.token as string);
     expect(token.sub).toBe(`user:${student.userId}`);
     expect(token.name).toBe('Amelia Clarke');
-    expect(token.attributes).toEqual({ role: 'student' });
+    expect(token.attributes).toEqual({ role: 'student', session: student.sessionId });
     expect(token.video).toMatchObject({
       room: `meeting-${id}`,
       roomJoin: true,
@@ -164,7 +164,7 @@ describe('room tokens', () => {
       const res = await join(host, id);
       expect(res.body.data.role).toBe('HOST');
       const token = await claims(res.body.data.connection.token as string);
-      expect(token.attributes).toEqual({ role: 'host' });
+      expect(token.attributes).toEqual({ role: 'host', session: host.sessionId });
       expect(token.video).toMatchObject({
         canPublish: true,
         canPublishSources: ['microphone', 'camera', 'screen_share'],

@@ -751,6 +751,13 @@ Hero photos: `assets/images/hero_road.webp` (dusk, dark theme) and
 `hero_road_day.webp` (daylight, light theme), rendered by
 `apps/mobile/tool/make_hero_road.py`.
 
+Admin sign-in on the website (2026-12-21): two halves on a wide screen, the
+picture `apps/web/public/learner-road.webp` with a heading, one line and a row
+of UK road-sign outlines on one side, the bare form on the other. On a phone
+the picture is a banner and the form rises over it. The picture is AI-generated,
+always dark, in both themes. The main button there ends in a round arrow of the
+opposite colour (`Button onward`).
+
 ### 16.4 Shape and spacing
 
 | Property | Value |

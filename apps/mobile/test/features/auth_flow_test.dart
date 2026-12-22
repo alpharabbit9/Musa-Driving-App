@@ -202,7 +202,7 @@ void main() {
 
       expect(find.text('Already signed in elsewhere'), findsOneWidget);
       expect(
-        find.textContaining('Contact the school to sign out your other device'),
+        find.textContaining('Contact the school to sign out your other phone'),
         findsOneWidget,
       );
       expect(store.hasTokens, isFalse);

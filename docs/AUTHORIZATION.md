@@ -91,6 +91,10 @@ Administrative operations should require explicit admin permission and be audite
 
 Consider step-up authentication for especially sensitive administrative actions if the threat model warrants it.
 
+### On the website
+
+Admins have every admin operation on the website too. Students and instructors can only join and run classes there: `authenticate` refuses any other path for a website session without the admin role (403), from an allow list in `apps/api/src/shared/auth/website-access.ts`. The app isn't affected.
+
 ## 7. Meeting authorization sequence
 
 Before issuing a LiveKit token, the API must:
@@ -133,11 +137,11 @@ mute, block or remove other hosts.
 Automate tests for:
 
 - Pending student attempting to list courses.
+- Pending applicant setting their own photo (allowed) but reading their profile or groups (refused).
 - Student attempting to view another student's private data.
 - Instructor attempting to edit a meeting outside their assigned group.
 - Instructor attempting to issue admin-level actions.
 - Suspended user attempting to join a meeting.
-- Pending applicant setting their own photo (allowed) but reading their profile or groups (refused).
 - User with a valid code but no approved account.
 - User with a valid code for a different meeting.
 - Banned participant attempting to rejoin.

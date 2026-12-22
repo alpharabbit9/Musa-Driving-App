@@ -101,9 +101,8 @@ class BlockedCopy {
     BlockKind.signedInElsewhere => const BlockedCopy(
       title: 'Already signed in elsewhere',
       message:
-          'Your account is signed in on another device. You can use one '
-          'device at a time. Contact the school to sign out your other '
-          'device.',
+          'Your account is signed in on another phone. You can use one at a '
+          'time. Contact the school to sign out your other phone.',
       icon: LucideIcons.smartphone,
       warning: true,
     ),

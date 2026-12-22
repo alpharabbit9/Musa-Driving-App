@@ -172,26 +172,32 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ],
       ),
       _roleShell(
-        tabs: const [
-          _Tab(
+        tabs: [
+          const _Tab(
             Routes.adminHome,
             AppNavItem(label: 'Home', icon: LucideIcons.house),
             AdminHomeScreen(),
             routes: _adminHomeRoutes,
           ),
           _Tab(
+            Routes.adminClasses,
+            const AppNavItem(label: 'Classes', icon: LucideIcons.calendarDays),
+            const MeetingsScreen(),
+            routes: () => _classRoutes(root),
+          ),
+          const _Tab(
             Routes.adminPeople,
             AppNavItem(label: 'People', icon: LucideIcons.users),
             UsersScreen(),
           ),
-          _Tab(
+          const _Tab(
             Routes.adminProfile,
             AppNavItem(label: 'Profile', icon: LucideIcons.circleUser),
             ProfileScreen(),
           ),
         ],
       ),
-      ..._adminRoutes(root),
+      ..._adminRoutes(),
       GoRoute(
         path: Routes.settings,
         builder: (context, state) => const SettingsScreen(),
@@ -220,7 +226,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
 /// Admin tools opened on top of the admin tabs. The redirect keeps them to
 /// admins (they sit under `/admin/`), and the API re-checks every call.
-List<RouteBase> _adminRoutes(GlobalKey<NavigatorState> root) => [
+List<RouteBase> _adminRoutes() => [
   GoRoute(
     path: Routes.adminRegistrations,
     builder: (context, state) => const RegistrationsScreen(),
@@ -274,11 +280,6 @@ List<RouteBase> _adminRoutes(GlobalKey<NavigatorState> root) => [
         ],
       ),
     ],
-  ),
-  GoRoute(
-    path: Routes.adminClasses,
-    builder: (context, state) => const MeetingsScreen(),
-    routes: _classRoutes(root),
   ),
   GoRoute(
     path: Routes.adminInstructors,

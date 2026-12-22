@@ -27,13 +27,17 @@ export interface ClassProps {
   me: Me | null;
   meeting: MeetingDetail;
   session: RoomSession;
-  /** Finished with this class: back to the code page. */
+  /** Finished with this class: back to the code page, or to the admin pages. */
   onDone: () => void;
+  /** They came from the admin pages, so `onDone` goes back there. */
+  fromAdmin: boolean;
 }
+
+const TO_ADMIN = 'Back to the admin pages';
 
 /** One class, from the camera check to the end (S5 / I7 in the app). Always Obsidian Glass. */
 export function ClassPage(props: ClassProps) {
-  const { meeting, session, onDone } = props;
+  const { meeting, session, onDone, fromAdmin } = props;
   const view = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot);
 
   if (!meeting.features.videoEnabled) {
@@ -44,7 +48,7 @@ export function ClassPage(props: ClassProps) {
           title="Video classes aren’t on yet"
           actions={
             <Button wide look="secondary" onClick={onDone}>
-              Use another code
+              {fromAdmin ? TO_ADMIN : 'Use another code'}
             </Button>
           }
         >
@@ -80,6 +84,7 @@ export function ClassPage(props: ClassProps) {
             title={meeting.title}
             onAgain={() => void session.enter()}
             onDone={onDone}
+            fromAdmin={fromAdmin}
           />
         </Page>
       );
@@ -100,7 +105,7 @@ export function ClassPage(props: ClassProps) {
                   Try again
                 </Button>
                 <Button wide look="secondary" onClick={onDone}>
-                  Use another code
+                  {fromAdmin ? TO_ADMIN : 'Use another code'}
                 </Button>
               </>
             }
@@ -118,7 +123,15 @@ export function ClassPage(props: ClassProps) {
   }
 }
 
-function PreJoin({ api, me, meeting, session, view, onDone }: ClassProps & { view: RoomView }) {
+function PreJoin({
+  api,
+  me,
+  meeting,
+  session,
+  view,
+  onDone,
+  fromAdmin,
+}: ClassProps & { view: RoomView }) {
   const [sharing, setSharing] = useState(false);
   const waiting = view.phase === 'waiting';
   const joining = view.phase === 'connecting';
@@ -208,7 +221,7 @@ function PreJoin({ api, me, meeting, session, view, onDone }: ClassProps & { vie
             </Button>
           )}
           <Button look="plain" disabled={joining} onClick={onDone}>
-            Use another code
+            {fromAdmin ? TO_ADMIN : 'Use another code'}
           </Button>
         </div>
         {!waiting && (
@@ -283,11 +296,13 @@ function Closed({
   title,
   onAgain,
   onDone,
+  fromAdmin,
 }: {
   exit: Exit;
   title: string;
   onAgain: () => void;
   onDone: () => void;
+  fromAdmin: boolean;
 }) {
   const copy = CLOSED[exit];
   return (
@@ -303,7 +318,7 @@ function Closed({
             </Button>
           )}
           <Button wide look={copy.again ? 'secondary' : 'primary'} onClick={onDone}>
-            Join another class
+            {fromAdmin ? TO_ADMIN : 'Join another class'}
           </Button>
         </>
       }

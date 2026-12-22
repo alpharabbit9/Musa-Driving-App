@@ -51,8 +51,8 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
       title: 'Sign out this device?',
       message:
           '${session.userDisplayName} is signed out of '
-          '${session.device?.label ?? 'this device'}. They can then sign in '
-          'on another phone with a code.',
+          '${session.device?.label ?? 'this device'}. They can sign in '
+          'again with a code.',
       confirmLabel: 'Sign out device',
       destructive: true,
     );
@@ -91,8 +91,9 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'Each person can be signed in on one device. If someone '
-                      'lost their phone or sees “Already signed in '
+                      'Students can be signed in on one device. Instructors '
+                      'and admins can use the app and the website together. '
+                      'If someone lost their phone or sees “Already signed in '
                       'elsewhere”, sign out the old device here.',
                       style: context.type.subheadline.copyWith(
                         color: context.colors.textSecondary,

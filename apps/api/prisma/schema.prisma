@@ -329,6 +329,8 @@ model Session {
   deviceId                 String?                  @map("device_id") @db.Uuid
   scope                    SessionScope
   client                   SessionClient            @default(APP)
+  /// Opened by an instructor or admin, who may be signed in on the app and the website together.
+  staff                    Boolean                  @default(false)
   /// HMAC-SHA256(REFRESH_TOKEN_HASH_SECRET, token), hex. Only the current token.
   refreshTokenHash         String                   @unique(map: "sessions_refresh_token_hash_uq") @map("refresh_token_hash") @db.Char(64)
   /// The token this one replaced. Presenting it again is refresh-token reuse (ADR-006).
@@ -350,9 +352,10 @@ model Session {
   device    Device? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
   revokedBy User?   @relation("SessionRevokedBy", fields: [revokedById], references: [id], onDelete: Restrict)
 
-  /// One active session per user across all platforms (ADR-002). An expired session must be
-  /// marked revoked (reason EXPIRED) before a new one is created.
-  @@unique([userId], map: "sessions_one_active_per_user_uq", where: raw("revoked_at IS NULL"))
+  /// Students: one active session across the app and the website (ADR-002). Staff: one of each.
+  /// An expired session must be marked revoked (reason EXPIRED) before a new one is created.
+  @@unique([userId], map: "sessions_one_active_per_user_uq", where: raw("revoked_at IS NULL AND NOT staff"))
+  @@unique([userId, client], map: "sessions_one_active_per_client_uq", where: raw("revoked_at IS NULL"))
   @@index([userId, createdAt(sort: Desc)], map: "sessions_user_created_idx")
   @@index([expiresAt], map: "sessions_expires_idx")
   @@map("sessions")

@@ -7,6 +7,10 @@ import type { OtpChallenge } from './api';
 interface Remembered {
   code?: string;
   phone?: string;
+  /** The admin page to go back to after signing in. */
+  admin?: string;
+  /** The class an admin chose to enter, by id. */
+  meeting?: string;
   challenge?: OtpChallenge & { sentAt: number };
 }
 

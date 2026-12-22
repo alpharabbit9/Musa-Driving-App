@@ -61,3 +61,12 @@ Access-token lifetime, refresh-token lifetime, idle timeout and recovery verific
 - A website session that hasn't been refreshed for **30 minutes** can be replaced by a new sign-in. Otherwise someone who closed a browser without signing out would be locked out of the app until an admin helped. An open website page refreshes well within that time.
 - An app session is never replaced this way.
 - The conflict answer says whether the other sign-in is the app or the website.
+
+## Amendment: instructors and admins on the app and the website (2026-12-21, approved)
+
+- Instructors and admins can be signed in on the app **and** the website at once: one session of each. A second phone, or a second browser, is still refused.
+- Students keep one active session across both. Someone with a student role and a staff role follows the staff rule.
+- `sessions.staff` is set at sign-in and follows role changes. Partial unique indexes enforce both rules in PostgreSQL. When a person stops being staff while signed in on both, one session ends.
+- A website session closed for 30 minutes still gives way to a new website sign-in, and for students to an app sign-in.
+- If a person opens the same live class in both places, the newest connection takes over.
+- This replaces "One session per device: rejected" above for staff only.

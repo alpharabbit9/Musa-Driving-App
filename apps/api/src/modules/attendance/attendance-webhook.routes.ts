@@ -2,6 +2,7 @@ import express, { Router } from 'express';
 import type { Database } from '../../infrastructure/database/prisma.js';
 import {
   LiveKitWebhookVerifier,
+  SESSION_ATTRIBUTE,
   WebhookRejectedError,
   type LiveKitConfig,
 } from '../../infrastructure/livekit/livekit.js';
@@ -86,7 +87,11 @@ export function liveKitWebhookRouter(deps: LiveKitWebhookDeps): Router {
     const userId = userIdFromIdentity(event.participant?.identity ?? null);
     const denied =
       event.event === 'participant_joined' && userId && event.room?.name
-        ? await deps.guard?.joined(event.room.name, userId)
+        ? await deps.guard?.joined(
+            event.room.name,
+            userId,
+            event.participant?.attributes[SESSION_ATTRIBUTE],
+          )
         : null;
     deps.logger.info(
       {

@@ -30,7 +30,7 @@ export type RoomDenial =
 export interface RoomGuardDeps {
   db: Database;
   logger: AppLogger;
-  rooms: Pick<RoomModeration, 'remove' | 'setCapabilities'>;
+  rooms: Pick<RoomModeration, 'remove' | 'setCapabilities' | 'sessionInRoom'>;
   now: () => Date;
 }
 
@@ -58,7 +58,14 @@ interface GuardedMeeting {
 }
 
 /** Why this person may not be in the room, or what they may publish (null: a host, anything). */
-type Verdict = { denial: RoomDenial } | { denial: null; capabilities: PublishCapabilities | null };
+type Verdict =
+  | { denial: RoomDenial }
+  | {
+      denial: null;
+      capabilities: PublishCapabilities | null;
+      /** Their sign-ins that still work. */
+      sessionIds: string[];
+    };
 
 const ROOMS_AT_ONCE = 5;
 
@@ -68,14 +75,20 @@ export class RoomGuard {
   /**
    * LiveKit says this person joined. Throws if LiveKit can't be told to remove them, so the
    * webhook fails and LiveKit sends it again.
+   *
+   * `sessionId` is the sign-in their ticket was made for. Being signed in somewhere else as well
+   * doesn't make a signed-out phone's old ticket good again.
    */
-  async joined(roomName: string, userId: string): Promise<RoomDenial | null> {
+  async joined(roomName: string, userId: string, sessionId?: string): Promise<RoomDenial | null> {
     const meeting = await this.deps.db.meeting.findUnique({
       where: { providerRoomName: roomName },
       select: meetingSelect,
     });
     if (!meeting) return null; // Not one of our classes.
-    const verdict = await this.check(meeting, userId);
+    let verdict = await this.check(meeting, userId);
+    if (!verdict.denial && sessionId && !verdict.sessionIds.includes(sessionId)) {
+      verdict = { denial: 'SIGNED_OUT' };
+    }
     if (verdict.denial) {
       await this.remove(meeting, userId, verdict.denial);
     } else if (verdict.capabilities) {
@@ -96,7 +109,7 @@ export class RoomGuard {
         select: meetingSelect,
       });
       await mapLimit(live, ROOMS_AT_ONCE, async (meeting) => {
-        const { denial } = await this.check(meeting, userId);
+        const denial = await this.checkInRoom(meeting, userId);
         if (denial) await this.remove(meeting, userId, denial);
       });
     } catch (err) {
@@ -116,11 +129,24 @@ export class RoomGuard {
     });
     if (meeting?.status !== 'LIVE' || !meeting.providerRoomName) return 0;
     const removed = await mapLimit(meeting.attendance, ROOMS_AT_ONCE, async ({ userId }) => {
-      const { denial } = await this.check(meeting, userId);
+      const denial = await this.checkInRoom(meeting, userId);
       if (denial) await this.remove(meeting, userId, denial);
       return denial !== null;
     });
     return removed.filter(Boolean).length;
+  }
+
+  /** `check`, for someone already in the room: is the sign-in they came in with still good? */
+  private async checkInRoom(meeting: GuardedMeeting, userId: string): Promise<RoomDenial | null> {
+    const verdict = await this.check(meeting, userId);
+    if (verdict.denial) return verdict.denial;
+    // Only hosts can have two sign-ins, so only for them is there anything to ask LiveKit.
+    if (verdict.capabilities || !meeting.providerRoomName) return null;
+    const inRoom = await this.deps.rooms.sessionInRoom(
+      meeting.providerRoomName,
+      identityForUser(userId),
+    );
+    return inRoom && !verdict.sessionIds.includes(inRoom) ? 'SIGNED_OUT' : null;
   }
 
   private async check(meeting: GuardedMeeting, userId: string): Promise<Verdict> {
@@ -154,7 +180,8 @@ export class RoomGuard {
 
     const roles = new Set(user.roles.map((entry) => entry.role.name));
     const host = roles.has('ADMIN') || (roles.has('INSTRUCTOR') && user.assignments.length > 0);
-    if (host) return { denial: null, capabilities: null };
+    const sessionIds = user.sessions.map((session) => session.id);
+    if (host) return { denial: null, capabilities: null, sessionIds };
 
     const student =
       roles.has('STUDENT') && (user.enrollments.length > 0 || user.meetingAccess.length > 0);
@@ -163,7 +190,11 @@ export class RoomGuard {
     const restrictions =
       (await activeRestrictions(this.deps.db, meeting.id, now, userId)).get(userId) ?? [];
     if (restrictions.includes('BANNED')) return { denial: 'BANNED' };
-    return { denial: null, capabilities: studentCapabilities(meeting, restrictions) };
+    return {
+      denial: null,
+      capabilities: studentCapabilities(meeting, restrictions),
+      sessionIds,
+    };
   }
 
   private async remove(meeting: GuardedMeeting, userId: string, denial: RoomDenial): Promise<void> {

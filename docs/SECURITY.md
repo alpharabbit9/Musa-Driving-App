@@ -47,10 +47,12 @@ The API must require a valid authenticated session, active account, applicable e
 
 A host can read an active code again (Phase 13). It is kept encrypted (AES-256-GCM, bound to its class), with a key derived from `JOIN_CODE_HASH_SECRET`; finding a class by code uses a separate keyed hash. The database alone reveals no code.
 
-**The join website** ([ADR-011](decisions/ADR-011-join-website-and-links.md)) is static files on their own domain, with no access of its own:
+**The join website** ([ADR-011](decisions/ADR-011-join-website-and-links.md)) is static files on their own domain, with no access of its own. Since 2026-12-21 it also holds the admin pages:
 
 - Only the API paths it uses are passed on; every other `/api` path is a 404 there.
 - Its policy allows only its own scripts, by hash, and connections only to itself and LiveKit. It can't be framed.
+- A website session without the admin role can call only an allow list of paths (`apps/api/src/shared/auth/website-access.ts`); everything else is 403, even if the API is called directly. Admin routes check the role as well.
+- Admin page addresses hold ids only: no names, numbers or searches.
 - It removes the code from the address bar as soon as it has read it, sends no referrer, and the web server's log leaves codes out.
 - Cookie and request checks: [AUTHENTICATION.md §7](AUTHENTICATION.md).
 
