@@ -17,6 +17,7 @@ import 'package:musa_theory/features/groups/data/groups_models.dart';
 import 'package:musa_theory/features/meetings/data/meetings_models.dart';
 import 'package:musa_theory/features/notifications/data/notifications_api.dart';
 import 'package:musa_theory/features/profile/data/profile_api.dart';
+import 'package:musa_theory/features/profile/photo_picker.dart';
 
 import 'fake_admin.dart';
 import 'fake_attendance.dart';
@@ -304,6 +305,7 @@ class ScreenWorld {
   late final FakeAdminNotificationsApi adminNotifications;
   late final FakePushMessaging push;
   late final FakeProfileApi profile;
+  final picker = FakePhotoPicker();
   final versions = FakeVersionPolicyApi();
 
   /// Opens the app as [who] in [theme], goes to [location] and lets it load.
@@ -336,6 +338,7 @@ class ScreenWorld {
         adminNotificationsApiProvider.overrideWithValue(adminNotifications),
         pushMessagingProvider.overrideWithValue(push),
         profileApiProvider.overrideWithValue(profile),
+        photoPickerProvider.overrideWithValue(picker),
       ],
     );
     final container = ProviderScope.containerOf(

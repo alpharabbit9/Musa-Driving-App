@@ -31,6 +31,16 @@ const common = {
   ...errorResponses,
 };
 
+/** The photo routes are also open to an applicant waiting for approval. */
+const photoCommon = {
+  ...common,
+  403: errorResponse('The account is rejected, suspended or deactivated', [
+    'ACCOUNT_REJECTED',
+    'ACCOUNT_SUSPENDED',
+    'ACCOUNT_DEACTIVATED',
+  ]),
+};
+
 registry.registerPath({
   method: 'get',
   path: '/api/v1/users/me',
@@ -78,14 +88,16 @@ registry.registerPath({
   summary: 'Start a profile photo upload',
   description:
     'Returns a signed URL for exactly this type and size (up to 2 MB), valid for 10 minutes. ' +
-    'Upload the bytes there, then call PUT /users/me/photo with the file id.',
+    'Upload the bytes there, then call PUT /users/me/photo with the file id. ' +
+    'Also open to an applicant waiting for approval (any session), so they can add a photo ' +
+    'while signing up.',
   security: bearerSecurity,
   request: { body: json(photoUploadBody) },
   responses: {
     201: { description: 'Upload URL', ...json(envelope(PhotoUploadSchema)) },
     400: errorResponse('Wrong type or too big', ['VALIDATION_ERROR']),
     503: errorResponse('Photos are not available (no storage configured)', ['SERVICE_UNAVAILABLE']),
-    ...common,
+    ...photoCommon,
   },
 });
 
@@ -96,7 +108,8 @@ registry.registerPath({
   summary: 'Use an uploaded file as my profile photo',
   description:
     'Checks the stored file (present, the declared size, really a JPEG, PNG or WebP) and ' +
-    'makes it the profile photo. The previous photo is deleted.',
+    'makes it the profile photo. The previous photo is deleted. Also open to an applicant ' +
+    'waiting for approval.',
   security: bearerSecurity,
   request: { body: json(photoConfirmBody) },
   responses: {
@@ -106,7 +119,7 @@ registry.registerPath({
       'FILE_INVALID',
       'INVALID_STATE_TRANSITION',
     ]),
-    ...common,
+    ...photoCommon,
   },
 });
 
@@ -115,9 +128,10 @@ registry.registerPath({
   path: '/api/v1/users/me/photo',
   tags,
   summary: 'Remove my profile photo',
+  description: 'Also open to an applicant waiting for approval.',
   security: bearerSecurity,
   responses: {
     200: { description: 'Updated profile', ...json(envelope(ProfileSchema)) },
-    ...common,
+    ...photoCommon,
   },
 });

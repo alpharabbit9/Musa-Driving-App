@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -11,7 +10,7 @@ import '../../core/widgets/widgets.dart';
 import '../../core/network/app_failure.dart';
 import '../auth/phone_number.dart';
 import 'my_profile_controller.dart';
-import 'photo_picker.dart';
+import 'photo_choice.dart';
 
 /// My Profile (S8 for students, A4 for admins; instructors share it): who
 /// is signed in, the photo and name to edit, and the way to Settings.
@@ -22,56 +21,11 @@ class ProfileScreen extends ConsumerStatefulWidget {
   ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-enum _PhotoAction { camera, library, remove }
-
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   bool _busy = false;
 
   Future<void> _changePhoto({required bool hasPhoto}) async {
-    final action = await showModalBottomSheet<_PhotoAction>(
-      context: context,
-      // Above the floating tab bar, not under it.
-      useRootNavigator: true,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpace.pageInset,
-            0,
-            AppSpace.pageInset,
-            AppSpace.s4,
-          ),
-          child: GroupedSection(
-            header: 'Profile photo',
-            footer:
-                'People in your groups and classes, and the school, can see '
-                'it. Location details are removed before it is uploaded.',
-            children: [
-              ListRow(
-                title: 'Take a photo',
-                leadingIcon: LucideIcons.camera,
-                onTap: () => Navigator.pop(context, _PhotoAction.camera),
-                showChevron: false,
-              ),
-              ListRow(
-                title: 'Choose from library',
-                leadingIcon: LucideIcons.images,
-                onTap: () => Navigator.pop(context, _PhotoAction.library),
-                showChevron: false,
-              ),
-              if (hasPhoto)
-                ListRow(
-                  title: 'Remove photo',
-                  leadingIcon: LucideIcons.trash2,
-                  destructive: true,
-                  onTap: () => Navigator.pop(context, _PhotoAction.remove),
-                  showChevron: false,
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
+    final action = await showPhotoActionSheet(context, hasPhoto: hasPhoto);
     if (action == null || !mounted) return;
 
     final controller = ref.read(myProfileProvider.notifier);
@@ -80,7 +34,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(text)));
 
-    if (action == _PhotoAction.remove) {
+    if (action == PhotoAction.remove) {
       final ok = await showConfirmDialog(
         context,
         title: 'Remove your photo?',
@@ -93,24 +47,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       return;
     }
 
-    final Uint8List? picked;
-    try {
-      picked = await ref
-          .read(photoPickerProvider)
-          .pick(
-            action == _PhotoAction.camera
-                ? PhotoSource.camera
-                : PhotoSource.library,
-          );
-    } on Object {
-      // Usually camera or photo access was turned off in the phone's settings.
-      say(
-        action == _PhotoAction.camera
-            ? "Couldn't open the camera. Check camera access in your phone's settings."
-            : "Couldn't open your photos. Check photo access in your phone's settings.",
-      );
-      return;
-    }
+    final picked = await pickPhoto(ref, action, say);
     if (picked == null || !mounted) return;
     final photo = picked;
     await _run(() => controller.setPhoto(photo), say, 'Photo updated');

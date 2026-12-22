@@ -3,7 +3,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Database } from '../../src/infrastructure/database/prisma.js';
 import { bearer, buildApi, signIn, type SignedIn, type TestApi } from '../helpers/api.js';
-import { connectTestDb, createUser, resetDatabase } from '../helpers/db.js';
+import { connectTestDb, createUser, nextPhone, resetDatabase } from '../helpers/db.js';
 import { FakeObjectStorage, fakeImage } from '../helpers/fake-storage.js';
 
 /**
@@ -158,5 +158,50 @@ describe('photos of other people', () => {
     expect((await as(instructor).send('delete', '/users/me/photo')).status).toBe(200);
     const group = await as(student).get(`/groups/${groupId}`);
     expect(group.body.data.instructors[0].photoUrl).toBeNull();
+  });
+});
+
+describe('a photo while signing up', () => {
+  it('lets an applicant add their own photo, which the school sees when reviewing', async () => {
+    const phone = nextPhone();
+    const applicant = await signIn(api, phone);
+    await as(applicant).send('patch', '/auth/registration', { name: 'Ella Brown' });
+    const key = await addPhoto(applicant);
+
+    const queue = await as(admin).get('/admin/registrations');
+    const waiting = (queue.body.data as { id: string; photoUrl: string | null }[]).find(
+      (p) => p.id === applicant.userId,
+    );
+    expect(waiting?.photoUrl).toContain(key);
+
+    // The photo routes are the only /users routes open to them.
+    const profile = await as(applicant).get('/users/me');
+    expect(profile.status).toBe(403);
+    expect(profile.body.error.code).toBe('ACCOUNT_PENDING_APPROVAL');
+
+    // They can change their mind before approval.
+    expect((await as(applicant).send('delete', '/users/me/photo')).status).toBe(200);
+    const replaced = await addPhoto(applicant);
+    expect(storage.objects.has(key)).toBe(false);
+
+    // Approved, they sign in again with a full session and keep it.
+    await as(admin).send('post', `/admin/registrations/${applicant.userId}/approve`);
+    const approved = await signIn(api, phone);
+    const mine = await as(approved).get('/users/me');
+    expect(mine.status).toBe(200);
+    expect(mine.body.data.photoUrl).toContain(replaced);
+  });
+
+  it('still refuses suspended accounts', async () => {
+    const user = await createUser(db, { roles: ['STUDENT'], name: 'Liam Hughes' });
+    const signedIn = await signIn(api, user.phoneE164);
+    await db.user.update({ where: { id: user.id }, data: { status: 'SUSPENDED' } });
+
+    const res = await as(signedIn).send('post', '/users/me/photo/upload-url', {
+      contentType: 'image/jpeg',
+      sizeBytes: 1000,
+    });
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('ACCOUNT_SUSPENDED');
   });
 });

@@ -1,10 +1,30 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:musa_theory/core/auth/auth_models.dart';
 import 'package:musa_theory/core/network/app_failure.dart';
 import 'package:musa_theory/core/widgets/app_theme_toggle.dart';
+import 'package:musa_theory/core/widgets/person_avatar.dart';
+import 'package:musa_theory/features/profile/data/profile_api.dart';
+import 'package:musa_theory/features/profile/photo_picker.dart';
 
 import '../helpers/fake_auth.dart';
+import '../helpers/fake_photos.dart';
+import '../helpers/fake_profile.dart';
+
+final _png = Uint8List.fromList([
+  0x89,
+  0x50,
+  0x4e,
+  0x47,
+  0x0d,
+  0x0a,
+  0x1a,
+  0x0a,
+  0,
+  0,
+]);
 
 /// The real app, router and guards over a fake API: the Phase 3 exit
 /// criteria, plus the phone, code and state screens.
@@ -54,10 +74,103 @@ void main() {
       expect(find.text('Welcome'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField), 'Amelia  Clarke');
-      await tapLabel(tester, 'Send registration');
+      await tapLabel(tester, 'Continue');
+      // The photo is optional: skipping sends the registration.
+      expect(find.text('Add a photo'), findsWidgets);
+      expect(api.submittedNames, isEmpty);
+      await tapLabel(tester, 'Skip for now');
       expect(api.submittedNames, ['Amelia Clarke']);
       expect(find.text('Waiting for approval'), findsOneWidget);
       expect(find.text('Pending approval'), findsOneWidget);
+    });
+
+    testWidgets('a new applicant can add a photo before sending', (
+      tester,
+    ) async {
+      final profile = FakeProfileApi();
+      final picker = FakePhotoPicker()..next = _png;
+      PersonAvatar.debugImage = testPhotoImage;
+      addTearDown(() => PersonAvatar.debugImage = null);
+      api.onVerify = (_) => SignInResult(
+        newAccount: true,
+        tokens: tokens(),
+        me: fakeMe(
+          status: AccountStatus.pendingApproval,
+          scope: SessionScope.statusOnly,
+          name: null,
+        ),
+      );
+      await tester.pumpMusaApp(
+        api,
+        store,
+        overrides: [
+          profileApiProvider.overrideWithValue(profile),
+          photoPickerProvider.overrideWithValue(picker),
+        ],
+      );
+      await enterNumberAndSend(tester, '07700 900123');
+      await enterCode(tester, '123456');
+
+      // A name is needed before the photo step.
+      await tapLabel(tester, 'Continue');
+      expect(find.text('Enter your name.'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Amelia Clarke');
+      await tapLabel(tester, 'Continue');
+      expect(find.text('Step 2 of 2'), findsOneWidget);
+
+      // Back keeps the name.
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpSteps();
+      expect(find.text('Step 1 of 2'), findsOneWidget);
+      expect(find.text('Amelia Clarke'), findsOneWidget);
+      await tapLabel(tester, 'Continue');
+
+      await tester.tap(find.bySemanticsLabel('Add a profile photo'));
+      await tester.pumpSteps();
+      await tapLabel(tester, 'Choose from library');
+      expect(picker.sources, [PhotoSource.library]);
+      expect(profile.uploads.single.type, PhotoType.png);
+      expect(find.text('Skip for now'), findsNothing);
+      expect(find.text('Change photo'), findsOneWidget);
+
+      await tapLabel(tester, 'Send registration');
+      expect(api.submittedNames, ['Amelia Clarke']);
+      expect(find.text('Waiting for approval'), findsOneWidget);
+    });
+
+    testWidgets('a failed upload says why and still lets them skip', (
+      tester,
+    ) async {
+      final profile = FakeProfileApi()
+        ..failUpload = apiFailure(503, 'SERVICE_UNAVAILABLE');
+      final picker = FakePhotoPicker()..next = _png;
+      api.onVerify = (_) => SignInResult(
+        newAccount: true,
+        tokens: tokens(),
+        me: fakeMe(
+          status: AccountStatus.pendingApproval,
+          scope: SessionScope.statusOnly,
+          name: null,
+        ),
+      );
+      await tester.pumpMusaApp(
+        api,
+        store,
+        overrides: [
+          profileApiProvider.overrideWithValue(profile),
+          photoPickerProvider.overrideWithValue(picker),
+        ],
+      );
+      await enterNumberAndSend(tester, '07700 900123');
+      await enterCode(tester, '123456');
+      await tester.enterText(find.byType(TextField), 'Amelia Clarke');
+      await tapLabel(tester, 'Continue');
+
+      await tapLabel(tester, 'Add a photo');
+      await tapLabel(tester, 'Choose from library');
+      expect(find.byType(SnackBar), findsOneWidget);
+      await tapLabel(tester, 'Skip for now');
+      expect(api.submittedNames, ['Amelia Clarke']);
     });
 
     testWidgets('the admin lands in the admin shell', (tester) async {

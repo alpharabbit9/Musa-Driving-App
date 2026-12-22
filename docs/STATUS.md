@@ -573,6 +573,9 @@ locally in Docker. Setting up the accounts, servers and store listings is a step
 - **Profile photo (A13)**: `POST /users/me/photo/upload-url` (JPEG, PNG or WebP, up to 2 MB;
   rate-limited as `file_upload`), then `PUT /users/me/photo` to confirm (the file is claimed
   only once), and `DELETE /users/me/photo`.
+  An applicant waiting for approval may use these three too (any session scope), so the app's
+  sign-up asks for an optional photo after the name (2026-12-22); the school sees it on the
+  registrations screen. Rejected applicants lose it with the rest when they are erased.
   The confirm step reads the stored object back and refuses it if its size or real file type
   differs from what was announced. `GET /users/me` returns a signed `photoUrl` valid for an
   hour. Old photos are deleted from storage.

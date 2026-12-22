@@ -158,4 +158,7 @@ abstract final class AppSize {
 
   /// Avatar in the profile header.
   static const double avatar = 56;
+
+  /// The photo being added on the sign-up step.
+  static const double avatarLarge = 112;
 }

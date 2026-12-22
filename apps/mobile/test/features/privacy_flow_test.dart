@@ -329,17 +329,6 @@ void main() {
 // -----------------------------------------------------------------------------
 // Fakes
 
-class FakePhotoPicker implements PhotoPicker {
-  Uint8List? next;
-  final sources = <PhotoSource>[];
-
-  @override
-  Future<Uint8List?> pick(PhotoSource source) async {
-    sources.add(source);
-    return next;
-  }
-}
-
 class FakeSharer implements DataExportSharer {
   final shared = <({Map<String, dynamic> export, String fileName})>[];
 

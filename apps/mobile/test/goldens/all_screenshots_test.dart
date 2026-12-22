@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -13,6 +14,7 @@ import 'package:musa_theory/core/update/app_update.dart';
 import 'package:musa_theory/core/utils/uk_time.dart';
 
 import '../helpers/fake_auth.dart';
+import '../helpers/fake_photos.dart';
 import '../helpers/screen_world.dart';
 
 /// Phone-resolution screenshots of every screen, in light and dark, for sharing and review. Not a comparison test: it
@@ -71,6 +73,32 @@ Future<void> _enterCode(WidgetTester tester) async {
   await tester.pumpSteps();
 }
 
+/// A new number, on its way to the registration screen.
+ScreenWorld _applicant() {
+  final world = ScreenWorld(Who.signedOut);
+  world.auth.onVerify = (_) => SignInResult(
+    newAccount: true,
+    tokens: tokens(),
+    me: fakeMe(
+      status: AccountStatus.pendingApproval,
+      scope: SessionScope.statusOnly,
+      name: null,
+    ),
+  );
+  return world;
+}
+
+Future<void> _toPhotoStep(
+  WidgetTester tester,
+  ScreenWorld world,
+  ThemeMode theme,
+) async {
+  await _toCodeScreen(tester, world, theme);
+  await _enterCode(tester);
+  await tester.enterText(find.byType(TextField), 'Amelia Clarke');
+  await tapLabel(tester, 'Continue');
+}
+
 /// Screens the golden list leaves out because they need a sign-in step or
 /// are dev-only.
 final _extra = <String, _Shot>{
@@ -96,6 +124,33 @@ final _extra = <String, _Shot>{
     );
     await _toCodeScreen(tester, world, theme);
     await _enterCode(tester);
+  }),
+  'photo': _Shot('signed-out', 'registration_photo', (tester, theme) async {
+    await _toPhotoStep(tester, _applicant(), theme);
+  }),
+  'photo_added': _Shot('signed-out', 'registration_photo_added', (
+    tester,
+    theme,
+  ) async {
+    final world = _applicant();
+    world.picker.next = Uint8List.fromList([
+      0x89,
+      0x50,
+      0x4e,
+      0x47,
+      0x0d,
+      0x0a,
+      0x1a,
+      0x0a,
+      0,
+      0,
+    ]);
+    world.profile.uploadedUrl = testPhoto('amelia');
+    await _toPhotoStep(tester, world, theme);
+    await tapLabel(tester, 'Add a photo');
+    await tapLabel(tester, 'Choose from library');
+    // Past the snack bar's entrance.
+    await tester.pump(const Duration(seconds: 1));
   }),
   'blocked': _Shot('signed-out', 'blocked_suspended', (tester, theme) async {
     final world = ScreenWorld(Who.signedOut);
@@ -127,6 +182,8 @@ List<_Shot> _allShots() {
     _fromCase(_case(Who.signedOut, 'sign_in')),
     _extra['code']!,
     _extra['details']!,
+    _extra['photo']!,
+    _extra['photo_added']!,
     _fromCase(_case(Who.pending, 'waiting')),
     _extra['blocked']!,
     _extra['update']!,

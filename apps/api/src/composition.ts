@@ -348,6 +348,7 @@ export function mountApiRoutes(v1: Router, services: ApiServices): void {
       groups: services.groups,
       photos: services.photos,
       limiter: services.limiter,
+      authenticate: authenticate(services.authDeps),
       protect: protect(services.authDeps),
     }),
   );

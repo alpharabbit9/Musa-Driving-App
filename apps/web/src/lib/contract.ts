@@ -1072,7 +1072,7 @@ export interface paths {
     put?: never;
     /**
      * Start a profile photo upload
-     * @description Returns a signed URL for exactly this type and size (up to 2 MB), valid for 10 minutes. Upload the bytes there, then call PUT /users/me/photo with the file id.
+     * @description Returns a signed URL for exactly this type and size (up to 2 MB), valid for 10 minutes. Upload the bytes there, then call PUT /users/me/photo with the file id. Also open to an applicant waiting for approval (any session), so they can add a photo while signing up.
      */
     post: {
       parameters: {
@@ -1121,7 +1121,7 @@ export interface paths {
             'application/json': components['schemas']['ErrorResponse'];
           };
         };
-        /** @description The account is not active. Codes: ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED. */
+        /** @description The account is rejected, suspended or deactivated. Codes: ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED. */
         403: {
           headers: {
             [name: string]: unknown;
@@ -1175,7 +1175,7 @@ export interface paths {
     get?: never;
     /**
      * Use an uploaded file as my profile photo
-     * @description Checks the stored file (present, the declared size, really a JPEG, PNG or WebP) and makes it the profile photo. The previous photo is deleted.
+     * @description Checks the stored file (present, the declared size, really a JPEG, PNG or WebP) and makes it the profile photo. The previous photo is deleted. Also open to an applicant waiting for approval.
      */
     put: {
       parameters: {
@@ -1214,7 +1214,7 @@ export interface paths {
             'application/json': components['schemas']['ErrorResponse'];
           };
         };
-        /** @description The account is not active. Codes: ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED. */
+        /** @description The account is rejected, suspended or deactivated. Codes: ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED. */
         403: {
           headers: {
             [name: string]: unknown;
@@ -1262,7 +1262,10 @@ export interface paths {
       };
     };
     post?: never;
-    /** Remove my profile photo */
+    /**
+     * Remove my profile photo
+     * @description Also open to an applicant waiting for approval.
+     */
     delete: {
       parameters: {
         query?: never;
@@ -1293,7 +1296,7 @@ export interface paths {
             'application/json': components['schemas']['ErrorResponse'];
           };
         };
-        /** @description The account is not active. Codes: ACCOUNT_PENDING_APPROVAL, ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED. */
+        /** @description The account is rejected, suspended or deactivated. Codes: ACCOUNT_REJECTED, ACCOUNT_SUSPENDED, ACCOUNT_DEACTIVATED. */
         403: {
           headers: {
             [name: string]: unknown;

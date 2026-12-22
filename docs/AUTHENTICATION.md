@@ -28,7 +28,7 @@ flowchart TD
   M --> N[Return registration-pending result]
 ```
 
-For an already active account, a verified login proceeds to session checks. For a pending account, the user may only access the limited registration-status experience.
+For an already active account, a verified login proceeds to session checks. For a pending account, the user may only access the limited registration-status experience: their status, their name, and their own profile photo (optional, added on the second sign-up step so the school sees it when reviewing).
 
 ## 3. OTP security requirements
 

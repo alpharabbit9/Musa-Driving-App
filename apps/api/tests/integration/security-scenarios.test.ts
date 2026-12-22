@@ -436,6 +436,10 @@ describe('every route', () => {
       // Their phone can be registered, so the "you're approved" push can arrive.
       'POST /api/v1/notifications/push-tokens',
       'POST /api/v1/notifications/push-tokens/unregister',
+      // Their own photo, so the school sees it with the registration.
+      'POST /api/v1/users/me/photo/upload-url',
+      'PUT /api/v1/users/me/photo',
+      'DELETE /api/v1/users/me/photo',
     ]);
     for (const route of routes.filter((each) => !each.open && !theirs.has(each.name))) {
       const res = await request(api.app)

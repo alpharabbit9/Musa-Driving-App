@@ -73,6 +73,10 @@ A student may access protected course and meeting data only when:
 
 A join code must not bypass the account approval check.
 
+An applicant waiting for approval (`PENDING_APPROVAL`, any session scope) may use only: `GET /auth/me`,
+their registration status and name, deleting their own account, push token registration, and their
+own profile photo (`/users/me/photo/*`). Nothing else under `/users` or any other module.
+
 ## 6. Admin access
 
 Administrative operations should require explicit admin permission and be audited. High-impact operations include:
@@ -133,6 +137,7 @@ Automate tests for:
 - Instructor attempting to edit a meeting outside their assigned group.
 - Instructor attempting to issue admin-level actions.
 - Suspended user attempting to join a meeting.
+- Pending applicant setting their own photo (allowed) but reading their profile or groups (refused).
 - User with a valid code but no approved account.
 - User with a valid code for a different meeting.
 - Banned participant attempting to rejoin.

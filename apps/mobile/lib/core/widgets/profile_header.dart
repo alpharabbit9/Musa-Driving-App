@@ -106,22 +106,25 @@ class ProfileHeader extends StatelessWidget {
 
 /// The small mark on an avatar that can be changed (camera) or added (plus).
 class PhotoBadge extends StatelessWidget {
-  const PhotoBadge({super.key, required this.icon});
+  const PhotoBadge({super.key, required this.icon, this.size = 22});
 
   final IconData icon;
+
+  /// 22 on a profile avatar; larger on the sign-up photo.
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Container(
-      width: 22,
-      height: 22,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         color: colors.surface,
         shape: BoxShape.circle,
         border: Border.all(color: colors.separator),
       ),
-      child: Icon(icon, size: 12, color: colors.textPrimary),
+      child: Icon(icon, size: size * 0.55, color: colors.textPrimary),
     );
   }
 }
