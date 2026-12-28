@@ -18,6 +18,7 @@ export function Page({
   obsidian = false,
   name,
   scene,
+  top,
   foot,
 }: {
   children: ReactNode;
@@ -27,6 +28,8 @@ export function Page({
   name?: string;
   /** Fills the other half of the screen, or the top of a narrow one. */
   scene?: ReactNode;
+  /** At the end of the top bar: the way in, where people look for it. */
+  top?: ReactNode;
   foot?: ReactNode;
 }) {
   const frame = (
@@ -34,6 +37,7 @@ export function Page({
       <header className="page__brand">
         <img src="/logo.webp" alt="" width={44} height={44} />
         <span>Musa Driving Theory Training Center</span>
+        {top}
       </header>
       <main key={name} className={`page__main enter${wide ? ' page__main--wide' : ''}`}>
         {children}
@@ -50,6 +54,19 @@ export function Page({
       {scene}
       {frame}
     </div>
+  );
+}
+
+/** The top bar's one button, as a link. Its arrow glides through the disc on hover. */
+export function TopLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a className="button top-link" href={href}>
+      {children}
+      <span className="top-link__disc" aria-hidden>
+        <ArrowRight size={16} strokeWidth={2.25} />
+        <ArrowRight size={16} strokeWidth={2.25} />
+      </span>
+    </a>
   );
 }
 

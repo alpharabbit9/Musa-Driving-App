@@ -17,7 +17,7 @@ import { classTime, moment } from '@/lib/time';
 import { RoomSession } from '@/room/room-session';
 import { AdminScene } from './admin-scene';
 import { ClassPage } from './class-page';
-import { Button, Message, Page } from './parts';
+import { Button, Message, Page, TopLink } from './parts';
 import {
   type Challenge,
   CodeForm,
@@ -227,12 +227,13 @@ export function JoinApp() {
     <Page
       name={view.name}
       scene={forAdmin && <AdminScene />}
+      top={
+        view.name === 'code' &&
+        (!me || isAdmin(me)) && <TopLink href="/admin">{me ? 'Admin pages' : 'Sign in'}</TopLink>
+      }
       foot={
         <>
           {account}
-          {view.name === 'code' && (!me || isAdmin(me)) && (
-            <a href="/admin">{me ? 'Admin pages' : 'Admin sign in'}</a>
-          )}
           {forAdmin && (
             <button
               type="button"

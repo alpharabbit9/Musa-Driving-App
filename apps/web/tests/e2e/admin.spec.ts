@@ -57,7 +57,7 @@ for (const host of [false, true]) {
     await signIn(page);
     await expect(page.getByRole('heading', { name: 'Join your class' })).toBeVisible();
     await expect(page.getByText('The admin pages are for the school’s admins.')).toBeVisible();
-    await expect(page.getByRole('link', { name: /Admin/ })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /Admin|Sign in/ })).toHaveCount(0);
     expect(api.calls.filter((call) => call.includes('/admin/'))).toEqual([]);
 
     // Their class still opens.
@@ -72,7 +72,10 @@ test('from the admin sign-in to joining a class, and back', async ({ page, api }
   await page.getByRole('button', { name: 'Join a class instead' }).click();
   await expect(page.getByRole('heading', { name: 'Join your class' })).toBeVisible();
   await expect(page.locator('.scene__picture')).toHaveCount(0);
-  await page.getByRole('link', { name: 'Admin sign in' }).click();
+  const signInLink = page.getByRole('banner').getByRole('link', { name: 'Sign in' });
+  await expect(signInLink).toBeInViewport();
+  await expectAccessible(page);
+  await signInLink.click();
   await expect(page.getByRole('heading', { name: 'Admin sign in' })).toBeVisible();
   expect(api.calls).not.toContain('POST /auth/otp/request');
 });

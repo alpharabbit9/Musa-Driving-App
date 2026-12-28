@@ -122,6 +122,87 @@
   color: var(--primary);
 }
 
+/* The way in, at the end of the top bar: a small onward button. */
+.top-link {
+  flex: none;
+  min-height: 48px;
+  margin-inline-start: auto;
+  padding: 7px 7px 7px 20px;
+  font-size: 0.9375rem;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px -6px rgb(0 0 0 / 0.35);
+}
+
+.top-link__disc {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--on-primary);
+  color: var(--primary);
+}
+
+/* Beside the button on a phone, the school's name takes two or three short lines. */
+@media (width < 480px) {
+  .page__brand:has(.top-link) {
+    font-size: 0.875rem;
+    line-height: 1.3;
+  }
+}
+
+/* Two arrows share the disc: one waits outside it and takes over from the other on hover. */
+.top-link__disc svg {
+  grid-area: 1 / 1;
+}
+
+.top-link__disc svg:first-child {
+  translate: -32px 0;
+}
+
+@media (hover: hover) {
+  .top-link:hover {
+    box-shadow: 0 12px 24px -8px rgb(0 0 0 / 0.5);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .top-link {
+    transition:
+      scale 150ms ease-out,
+      translate 200ms var(--ease),
+      background-color 150ms ease-out,
+      box-shadow 200ms var(--ease);
+    animation: top-link-in 300ms ease-out backwards;
+  }
+
+  .top-link__disc svg {
+    transition: translate 300ms var(--ease);
+  }
+
+  @keyframes top-link-in {
+    from {
+      opacity: 0;
+      translate: 0 -12px;
+    }
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .top-link:hover {
+    translate: 0 -2px;
+  }
+
+  .top-link:hover .top-link__disc svg:first-child {
+    translate: 0 0;
+  }
+
+  .top-link:hover .top-link__disc svg:last-child {
+    translate: 32px 0;
+  }
+}
+
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .button__onward svg {
     transition: translate 150ms ease-out;

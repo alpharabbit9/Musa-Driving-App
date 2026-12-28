@@ -758,6 +758,11 @@ the picture is a banner and the form rises over it. The picture is AI-generated,
 always dark, in both themes. The main button there ends in a round arrow of the
 opposite colour (`Button onward`).
 
+The way there from the join page (2026-12-28) is a filled **Sign in** button at
+the end of the top bar, never a footer link (`TopLink`). On hover it lifts 2px
+and its arrow glides through the disc; it presses to 0.96. Signed-in admins see
+**Admin pages** in the same place.
+
 ### 16.4 Shape and spacing
 
 | Property | Value |
