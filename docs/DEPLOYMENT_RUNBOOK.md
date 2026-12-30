@@ -139,7 +139,7 @@ Do this for **each** server, in PowerShell on your PC, from the project folder.
    | `turn` | video server | `TURN_DOMAIN` (§13) |
 
    DuckDNS (free) is fine for testing: four names there. Before the store release use a real domain, because the
-   API's address is built into the app.
+   API's address is built into the app. Production uses `musatheory.co.uk` (§7.2).
 2. Push the repository to GitHub. CI runs on every push and pull request.
 3. *Settings* → *Environments*: `staging` and `production` (production with *Required
    reviewers*). Add `SSH_HOST`, `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`, and the *variable* `LIVEKIT_HOSTS`
@@ -161,6 +161,24 @@ Do this for **each** server, in PowerShell on your PC, from the project folder.
    shows the address as verified. Codes made before this setup have no link: make a new one.
 
 A server bootstrapped before Phase 13 needs nothing extra; the deploy makes `/opt/musa/web`.
+
+### 7.2 Moving production to `musatheory.co.uk`
+
+Names: the website on `musatheory.co.uk` itself, plus `www`, `api`, `video` and `turn`. The DNS is at Namecheap; the
+same domain runs the school's Google email, so leave its MX and TXT records alone. Do this when no class is on, in
+this order. The old DuckDNS names keep working throughout.
+
+1. All five A records answer (`nslookup api.musatheory.co.uk`), or the certificates fail.
+2. Video server, `/opt/musa-video/.env`: `VIDEO_DOMAIN=video.musatheory.co.uk, musatheory-video.duckdns.org` (both),
+   `TURN_DOMAIN=turn.musatheory.co.uk`, `API_DOMAIN=api.musatheory.co.uk`. Then `docker compose up -d`.
+3. GitHub variable `LIVEKIT_HOSTS`: `https://video.musatheory.co.uk wss://video.musatheory.co.uk`.
+4. App server, `/opt/musa/.env`: `API_DOMAIN=api.musatheory.co.uk`, `WEB_DOMAIN=musatheory.co.uk`,
+   `WEB_BASE_URL=https://musatheory.co.uk`, `LIVEKIT_URL=wss://video.musatheory.co.uk`,
+   `OLD_API_DOMAIN=musatheory-api.duckdns.org`,
+   `REDIRECT_DOMAINS=www.musatheory.co.uk, musatheory-join.duckdns.org`.
+5. Deploy straight away (§8): it applies step 4 and the new website together.
+6. Build the app with the new `prod.json`. Website users sign in once more.
+7. Drop the DuckDNS names only when nobody uses an app built before this.
 
 ## 8. Deploying
 

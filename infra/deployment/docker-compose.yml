@@ -107,6 +107,9 @@ services:
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
       # The join website. Not set yet: a name nobody can reach, so Caddy asks for no certificate.
       WEB_DOMAIN: ${WEB_DOMAIN:-http://website.invalid}
+      # Names from before a move, and www. Not set: names nobody can reach, as above.
+      OLD_API_DOMAIN: ${OLD_API_DOMAIN:-http://old-api.invalid}
+      REDIRECT_DOMAINS: ${REDIRECT_DOMAINS:-http://redirect.invalid}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./site:/srv/site:ro

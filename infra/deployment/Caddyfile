@@ -41,7 +41,8 @@
 	}
 }
 
-{$API_DOMAIN} {
+# The API's site, the same under its current and its previous name.
+(api_site) {
 	encode zstd gzip
 	import privacy
 
@@ -52,6 +53,24 @@
 		reverse_proxy api:3000
 	}
 
+	import hardening
+	import private_log
+}
+
+{$API_DOMAIN} {
+	import api_site
+}
+
+# The API's previous name after moving to another domain: the name is built into the app, so phones
+# that haven't updated still call it. Off until OLD_API_DOMAIN is set.
+{$OLD_API_DOMAIN:http://old-api.invalid} {
+	import api_site
+}
+
+# Other names for the website (www, and its previous one): sent to the real one, so there is a
+# single address to sign in on and old class links still work. Off until REDIRECT_DOMAINS is set.
+{$REDIRECT_DOMAINS:http://redirect.invalid} {
+	redir https://{$WEB_DOMAIN:website.invalid}{uri}
 	import hardening
 	import private_log
 }

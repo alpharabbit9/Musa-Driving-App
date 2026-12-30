@@ -1,7 +1,7 @@
 {
   "APP_ENV": "prod",
-  "API_BASE_URL": "https://musatheory-api.duckdns.org",
-  "WEB_BASE_URL": "https://musatheory-join.duckdns.org",
+  "API_BASE_URL": "https://api.musatheory.co.uk",
+  "WEB_BASE_URL": "https://musatheory.co.uk",
   "FIREBASE_PROJECT_ID": "musa-prod-50d84",
   "FIREBASE_MESSAGING_SENDER_ID": "147852921702",
   "FIREBASE_ANDROID_APP_ID": "1:147852921702:android:0856c245e999252c3196a7",

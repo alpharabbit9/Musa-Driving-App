@@ -246,6 +246,8 @@ real meeting room. Local setup: [LIVEKIT_SPIKE.md](LIVEKIT_SPIKE.md) §2.
 | `API_IMAGE`, `MIGRATE_IMAGE` | Which images to run. **Written by `deploy.sh`** on every deploy; set by hand only for a manual run. | `ghcr.io/<github-owner>/musa-api:<git-sha>` and `…/musa-migrate:<git-sha>` | Yes (compose refuses to start without them) | No |
 | `API_DOMAIN` | The public API hostname. Caddy gets its HTTPS certificate for it. Point a DNS **A record** at the VM's public IP first. | `api-staging.example.co.uk` / `api.example.co.uk` | Yes | No |
 | `WEB_DOMAIN` (**new in Phase 13**) | The join website's hostname. Add a second DNS **A record** (`join`) to the same VM first; Caddy then gets its certificate. Set it together with `WEB_BASE_URL`. | `join-staging.example.co.uk` / `join.example.co.uk`, without `https://` | No. Empty: no website | No |
+| `OLD_API_DOMAIN` | The API's previous name, after moving to another domain. The name is built into the app, so keep it until everyone has the new version. | Production: `musatheory-api.duckdns.org` | No. Empty: off | No |
+| `REDIRECT_DOMAINS` | Names that send people to `WEB_DOMAIN`, separated by a comma and a space. Each needs an A record to this VM. | Production: `www.musatheory.co.uk, musatheory-join.duckdns.org` | No. Empty: off | No |
 | `ACME_EMAIL` | Let's Encrypt contact for certificate expiry warnings. | an address you read | Yes | No (personal data: keep it out of git) |
 
 ### 2.1 The video server (`/opt/musa-video/.env`)
